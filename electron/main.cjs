@@ -5,6 +5,10 @@ const zlib = require('zlib');
 const os = require('os');
 const { scryptSync, randomBytes, timingSafeEqual, randomUUID } = require('crypto');
 
+process.env['ELECTRON_DISABLE_SECURITY_WARNINGS'] = 'true';
+app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
+app.disableHardwareAcceleration();
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  CRYPTOGRAPHIE — Hachage scrypt (Node.js natif, sans dépendances)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -3603,15 +3607,17 @@ function registerIpcHandlers() {
 //  FENETRES
 // ─────────────────────────────────────────────────────────────────────────────
 function createWindow() {
+  console.log('[ECOLISA] Creation de la fenetre principale...');
   const iconPath = path.join(__dirname, '../public/assets/logo_epst_rdc.png');
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    width: 1366,
+    height: 768,
     minWidth: 1024,
     minHeight: 700,
-    show: true, // Fenêtre visible immédiatement dès la création
-    frame: false,
-    titleBarStyle: 'hidden',
+    center: true,
+    show: true,
+    frame: true,
+    autoHideMenuBar: true,
     title: 'ECOLISA - ERP Scolaire Enterprise (Offline-First)',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
@@ -3621,6 +3627,12 @@ function createWindow() {
       sandbox: false
     },
     backgroundColor: '#0b0f19'
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    console.log('[ECOLISA] Evenement ready-to-show recu -> affichage de la fenetre.');
+    mainWindow.show();
+    mainWindow.focus();
   });
 
   mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
@@ -3635,9 +3647,6 @@ function createWindow() {
 
   mainWindow.show();
   mainWindow.focus();
-  try {
-    mainWindow.maximize();
-  } catch (e) {}
 
   mainWindow.webContents.on('console-message', (_e, _level, message, line, sourceId) => {
     console.log(`[Renderer console] ${message} (${sourceId}:${line})`);
@@ -3659,22 +3668,63 @@ function createWindow() {
   });
 
   if (process.env.VITE_DEV_SERVER_URL) {
+    console.log('[ECOLISA] Chargement de VITE_DEV_SERVER_URL :', process.env.VITE_DEV_SERVER_URL);
     mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
   } else if (process.env.NODE_ENV === 'development') {
+    console.log('[ECOLISA] Mode DEV : Chargement de http://localhost:3000');
     mainWindow.loadURL('http://localhost:3000');
   } else if (hasDist) {
+    console.log('[ECOLISA] Chargement du bundle de production :', distIndex);
     mainWindow.loadFile(distIndex);
   } else {
+    console.log('[ECOLISA] Chargement fallback serveur local : http://localhost:3000');
     mainWindow.loadURL('http://localhost:3000');
   }
 
+  mainWindow.on('close', (e) => {
+    const msg = `[DEBUG] mainWindow close event fired! Stack:\n${new Error().stack}\n`;
+    console.log(msg);
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), msg); } catch (err) {}
+  });
+
   mainWindow.on('closed', () => {
+    const msg = `[DEBUG] mainWindow closed event fired!\n`;
+    console.log(msg);
+    try { fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), msg); } catch (err) {}
     mainWindow = null;
   });
 }
 
-const gotTheLock = app.requestSingleInstanceLock();
+process.on('uncaughtException', (err) => {
+  console.error('[CRITICAL UNCAUGHT EXCEPTION]', err);
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), `[uncaughtException] ${new Date().toISOString()} ${err.stack || err}\n`);
+  } catch (e) {}
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[CRITICAL UNHANDLED REJECTION]', reason);
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), `[unhandledRejection] ${new Date().toISOString()} ${reason}\n`);
+  } catch (e) {}
+});
+
+app.on('before-quit', (e) => {
+  const msg = `[DEBUG] app before-quit fired!\n`;
+  console.log(msg);
+  try { fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), msg); } catch (err) {}
+});
+
+app.on('will-quit', (e) => {
+  const msg = `[DEBUG] app will-quit fired!\n`;
+  console.log(msg);
+  try { fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), msg); } catch (err) {}
+});
+
+const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
+const gotTheLock = isDev ? true : app.requestSingleInstanceLock();
 if (!gotTheLock) {
+  console.log('[DEBUG] Single instance lock failed! Another process holds the lock.');
   app.quit();
 } else {
   app.on('second-instance', () => {
@@ -3682,19 +3732,31 @@ if (!gotTheLock) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
       mainWindow.focus();
+    } else {
+      createWindow();
     }
   });
 
   app.whenReady().then(() => {
+    console.log('[ECOLISA] app.whenReady() OK - Initialisation de la base...');
     initDatabase();
+    console.log('[ECOLISA] initDatabase() OK - Enregistrement des handlers IPC...');
     registerIpcHandlers();
+    console.log('[ECOLISA] registerIpcHandlers() OK - Creation de la fenetre...');
     createWindow();
+    console.log('[ECOLISA] createWindow() termine avec succes!');
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
+  }).catch((err) => {
+    console.error('[ECOLISA CRITICAL] Erreur dans app.whenReady:', err);
   });
 
   app.on('window-all-closed', () => {
+    console.log('[DEBUG] window-all-closed fired!');
+    try {
+      fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), '[DEBUG] window-all-closed fired!\n');
+    } catch (e) {}
     if (db) {
       try {
         db.close();
