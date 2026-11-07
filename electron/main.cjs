@@ -3629,10 +3629,19 @@ function createWindow() {
     backgroundColor: '#0b0f19'
   });
 
+  console.log('[ECOLISA DEBUG] mainWindow created! isVisible:', mainWindow.isVisible());
+  console.log('[ECOLISA DEBUG] bounds:', JSON.stringify(mainWindow.getBounds()));
+  const hwndBuf = mainWindow.getNativeWindowHandle();
+  console.log('[ECOLISA DEBUG] HWND hex:', hwndBuf.toString('hex'));
+
   mainWindow.once('ready-to-show', () => {
-    console.log('[ECOLISA] Evenement ready-to-show recu -> affichage de la fenetre.');
+    console.log('[ECOLISA] Evenement ready-to-show recu -> affichage et premier plan de la fenetre.');
+    mainWindow.setAlwaysOnTop(true);
     mainWindow.show();
+    mainWindow.maximize();
     mainWindow.focus();
+    mainWindow.setAlwaysOnTop(false);
+    mainWindow.flashFrame(true);
   });
 
   mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
