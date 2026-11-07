@@ -1,32 +1,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Calendar, Plus, CheckCircle2, XCircle, Clock, FileText, Search, UserCheck, AlertCircle, Filter, Download } from 'lucide-react';
+import { Calendar, Plus, CheckCircle2, XCircle, Clock, FileText, Search, UserCheck, AlertCircle, Filter, Download, Trash2 } from 'lucide-react';
 import { LocalDatabaseService } from '../../services/localDatabase';
-import { MembrePersonnel } from '../../types';
+import { MembrePersonnel, CongePersonnel } from '../../types';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
 import { CustomDatePicker } from '../common/CustomDatePicker';
 import { DocumentScanTool } from '../common/DocumentScanTool';
 import { Pagination } from '../common/Pagination';
 import { usePagination } from '../../hooks/usePagination';
 
-export interface CongePersonnel {
-  id: string;
-  staffId: string;
-  nomPersonnel: string;
-  rolePersonnel: string;
-  typeConge: 'ANNUEL' | 'MALADIE' | 'MATERNITE' | 'CIRCONSTANCE' | 'ABSENCE_JUSTIFIEE';
-  dateDebut: string;
-  dateFin: string;
-  nombreJours: number;
-  motif: string;
-  statut: 'EN_ATTENTE' | 'APPROUVE' | 'REFUSE';
-  approuvePar?: string;
-  dateDemande: string;
-  documentJustificatifUrl?: string;
-  documentJustificatifNom?: string;
-  /** true = retenue appliquée sur le salaire (uniquement pour statut REFUSE) */
-  impactePaie?: boolean;
-}
+export type { CongePersonnel };
 
 const typeCongeOptions: SelectOption[] = [
   { value: 'ANNUEL', label: 'Congé Annuel Réglementaire (30 jours max)' },
@@ -67,7 +50,7 @@ export const LeavesManager: React.FC = () => {
     try {
       const [staff, savedLeaves] = await Promise.all([
         LocalDatabaseService.getStaff(),
-        LocalDatabaseService.getConfig('staff_leaves'),
+        LocalDatabaseService.getStaffLeaves(),
       ]);
       setStaffList(staff);
       setLeaves(savedLeaves || []);
@@ -91,11 +74,6 @@ export const LeavesManager: React.FC = () => {
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = prev; };
   }, [isNewModalOpen]);
-
-  const saveLeavesToDb = async (updated: CongePersonnel[]) => {
-    setLeaves(updated);
-    await LocalDatabaseService.setConfig('staff_leaves', updated);
-  };
 
   // Calcul du nombre de jours ouvrables
   const calculateDays = (startStr?: string, endStr?: string) => {
@@ -129,8 +107,8 @@ export const LeavesManager: React.FC = () => {
       documentJustificatifNom: newLeave.documentJustificatifNom || '',
     };
 
-    const updated = [created, ...leaves];
-    await saveLeavesToDb(updated);
+    const saved = await LocalDatabaseService.saveStaffLeave(created);
+    setLeaves((prev) => [saved, ...prev.filter((l) => l.id !== saved.id)]);
     setIsNewModalOpen(false);
     setNewLeave({
       staffId: staffList[0]?.id || '',
@@ -144,19 +122,21 @@ export const LeavesManager: React.FC = () => {
 
   const handleUpdateStatus = async (id: string, newStatut: 'APPROUVE' | 'REFUSE') => {
     const currentUser = LocalDatabaseService.getCurrentUser();
-    const updated = leaves.map((l) => {
-      if (l.id === id) {
-        return {
-          ...l,
-          statut: newStatut,
-          // Lors d'un refus : l'absence est non justifiée => retenue automatique
-          impactePaie: newStatut === 'REFUSE' ? true : false,
-          approuvePar: currentUser ? `${currentUser.nom} (${currentUser.role})` : 'Direction Établissement',
-        };
-      }
-      return l;
-    });
-    await saveLeavesToDb(updated);
+    const target = leaves.find((l) => l.id === id);
+    if (!target) return;
+    const updatedLeave: CongePersonnel = {
+      ...target,
+      statut: newStatut,
+      impactePaie: newStatut === 'REFUSE' ? true : false,
+      approuvePar: currentUser ? `${currentUser.nom} (${currentUser.role})` : 'Direction Établissement',
+    };
+    const saved = await LocalDatabaseService.saveStaffLeave(updatedLeave);
+    setLeaves((prev) => prev.map((l) => (l.id === id ? saved : l)));
+  };
+
+  const handleDeleteLeave = async (id: string) => {
+    await LocalDatabaseService.deleteStaffLeave(id);
+    setLeaves((prev) => prev.filter((l) => l.id !== id));
   };
 
   const filteredLeaves = useMemo(() => {
@@ -292,9 +272,19 @@ export const LeavesManager: React.FC = () => {
                       )}
                     </span>
 
-                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                      {leave.nombreJours} jour{leave.nombreJours > 1 ? 's' : ''}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                        {leave.nombreJours} jour{leave.nombreJours > 1 ? 's' : ''}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteLeave(leave.id)}
+                        title="Supprimer cette demande"
+                        className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
 
                   <h3 className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>

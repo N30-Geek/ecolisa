@@ -853,20 +853,7 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
           </style>
         </head>
         <body>
-          <div class="header">
-            <p>RÉPUBLIQUE DÉMOCRATIQUE DU CONGO</p>
-            <p>MINISTÈRE DE L'ENSEIGNEMENT PRIMAIRE, SECONDAIRE ET TECHNIQUE</p>
-            <h1>${schoolName.toUpperCase()}</h1>
-            <p>${[schoolAddress, [schoolPhone, schoolEmail].filter(Boolean).join(' — ')].filter(Boolean).join('  |  ')}</p>
-          </div>
-          <div class="title">${reportData.title}</div>
-          <div class="subtitle">${reportData.subtitle}</div>
           ${content}
-          <div class="footer">
-            <p>Fait à ${lieu}, le ${new Date().toLocaleDateString('fr-FR')}</p>
-            <p style="font-weight:bold">${signataireName}</p>
-            <p>${signataireRole}</p>
-          </div>
         </body>
       </html>
     `);

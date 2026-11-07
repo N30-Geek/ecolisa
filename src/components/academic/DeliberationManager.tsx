@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { DeliberationPVModal } from './DeliberationPVModal';
 import { LocalDatabaseService } from '../../services/localDatabase';
-import type { Cote, ClasseScolaire, Discipline, Eleve, AnneeScolaireConfig } from '../../types';
+import type { Cote, ClasseScolaire, Discipline, Eleve, AnneeScolaireConfig, DeliberationSession } from '../../types';
 import { EPST_SECTIONS_OPTIONS } from '../../data/referentielEpstData';
 import { filterSubjectsByContext, getAllowedOptionsForClass, getClassCycle } from '../../utils/academicContext';
 import {
@@ -93,6 +93,11 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
 
   const [rules, setRules] = useState<DeliberationRules>({ ...DEFAULT_DELIBERATION_RULES });
   const [manualOverrides, setManualOverrides] = useState<Record<string, TypeDecisionDeliberation | ''>>({});
+  const [onlyValidated, setOnlyValidated] = useState<boolean>(false);
+  const [presidentJury, setPresidentJury] = useState<string>('');
+  const [secretaireJury, setSecretaireJury] = useState<string>('');
+  const [sessionStatut, setSessionStatut] = useState<'BROUILLON' | 'VALIDE' | 'CLOTURE'>('BROUILLON');
+  const [sessionId, setSessionId] = useState<string>('');
   const [pvOpen, setPvOpen] = useState(false);
 
   // Chargement initial
@@ -132,20 +137,62 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
     [classes, selectedClassId, filteredClasses]
   );
 
-  // Chargement des élèves et cotes quand la classe change
+  // Chargement des élèves, cotes et session de délibération sauvegardée quand la classe change
   useEffect(() => {
     let mounted = true;
     (async () => {
       if (!currentClass) { setStudents([]); setCotes([]); setManualOverrides({}); return; }
       setLoading(true);
-      const [st, co] = await Promise.all([
+      const [st, co, savedSessions] = await Promise.all([
         LocalDatabaseService.getEleves({ classId: currentClass.id, schoolYearId: selectedYearId }),
         LocalDatabaseService.getCotes({ classeId: currentClass.id }),
+        LocalDatabaseService.getDeliberations({ schoolYearId: selectedYearId, classId: currentClass.id }),
       ]);
       if (!mounted) return;
       setStudents(st);
       setCotes(co);
-      setManualOverrides({});
+      const saved = (savedSessions || [])[0];
+      if (saved) {
+        setSessionId(saved.id);
+        setPresidentJury(saved.presidentJury || 'Chef d’Établissement');
+        setSecretaireJury(saved.secretaireJury || currentClass.professeurTitulaire || 'Titulaire de classe');
+        setSessionStatut(saved.statut || 'BROUILLON');
+        if (saved.rules) {
+          const r: any = saved.rules;
+          setRules({
+            passThreshold: r.passThreshold ?? r.seuilAdmission ?? DEFAULT_DELIBERATION_RULES.passThreshold,
+            repechageThreshold: r.repechageThreshold ?? r.seuilRepechage ?? DEFAULT_DELIBERATION_RULES.repechageThreshold,
+            redoublementThreshold: r.redoublementThreshold ?? r.seuilRepechage ?? DEFAULT_DELIBERATION_RULES.redoublementThreshold,
+            maxMinorFailsForRepechage: r.maxMinorFailsForRepechage ?? r.maxEchecsLegers ?? DEFAULT_DELIBERATION_RULES.maxMinorFailsForRepechage,
+            majorSubjectThreshold: r.majorSubjectThreshold ?? r.seuilEchecGrave ?? DEFAULT_DELIBERATION_RULES.majorSubjectThreshold,
+          });
+        }
+        const restoredOverrides: Record<string, TypeDecisionDeliberation | ''> = {};
+        if (saved.overrides) {
+          Object.entries(saved.overrides).forEach(([eleveId, rawVal]) => {
+            const mapVal: Record<string, TypeDecisionDeliberation> = {
+              ADMIS: 'ADMIS',
+              ADMIS_DISTINCTION: 'ADMIS_DISTINCTION',
+              ADMIS_REPECHAGE: 'REPECHAGE',
+              REPECHAGE: 'REPECHAGE',
+              DOUBLE: 'REDOUBLEMENT',
+              AJOURNE: 'REDOUBLEMENT',
+              REDOUBLEMENT: 'REDOUBLEMENT',
+              EXCLU: 'EXCLUSION',
+              EXCLUSION: 'EXCLUSION',
+            };
+            if (rawVal && mapVal[rawVal]) restoredOverrides[eleveId] = mapVal[rawVal];
+          });
+        }
+        setManualOverrides(restoredOverrides);
+      } else {
+        setSessionId('');
+        setPresidentJury('Chef d’Établissement');
+        setSecretaireJury(currentClass.professeurTitulaire || 'Titulaire de classe');
+        setSessionStatut('BROUILLON');
+        setRules({ ...DEFAULT_DELIBERATION_RULES });
+        setManualOverrides({});
+      }
       setLoading(false);
     })();
     return () => { mounted = false; };
@@ -175,14 +222,14 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
     return filterSubjectsByContext(subjects, currentClass, option).sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
   }, [subjects, currentClass, selectedOptionCode]);
 
-  // Calcul des résultats avec règles ajustables
+  // Calcul des résultats avec règles ajustables et filtre notes validées
   const baseResults = useMemo(() => {
     if (!students.length || !relevantSubjects.length) return [];
     const computed = students.map((s) =>
-      computeStudentAnnualResult(s, cotes, relevantSubjects, rules)
+      computeStudentAnnualResult(s, cotes, relevantSubjects, rules, onlyValidated)
     );
     return rankResults(computed);
-  }, [students, cotes, relevantSubjects, rules]);
+  }, [students, cotes, relevantSubjects, rules, onlyValidated]);
 
   const results = useMemo(() => {
     return baseResults.map((r) => {
@@ -217,6 +264,64 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
 
   const pagination = usePagination(filteredResults, { defaultPageSize: 25 });
 
+  const persistDeliberationSession = async (nextStatut: 'BROUILLON' | 'VALIDE' | 'CLOTURE' = sessionStatut) => {
+    if (!currentClass) return;
+    const mappedOverrides: DeliberationSession['overrides'] = {};
+    Object.entries(manualOverrides).forEach(([eleveId, dec]) => {
+      if (!dec) return;
+      if (dec === 'ADMIS' || dec === 'ADMIS_DISTINCTION') mappedOverrides[eleveId] = 'ADMIS';
+      else if (dec === 'REPECHAGE') mappedOverrides[eleveId] = 'ADMIS_REPECHAGE';
+      else if (dec === 'REDOUBLEMENT') mappedOverrides[eleveId] = 'DOUBLE';
+      else if (dec === 'EXCLUSION') mappedOverrides[eleveId] = 'EXCLU';
+    });
+
+    const payload: DeliberationSession = {
+      id: sessionId || `delib_${selectedYearId || 'year'}_${currentClass.id}`,
+      schoolYearId: selectedYearId || currentClass.schoolYearId || '',
+      classId: currentClass.id,
+      nomClasse: currentClass.nom,
+      periode: 'ANNUEL',
+      dateDeliberation: new Date().toISOString().split('T')[0],
+      presidentJury: presidentJury || 'Chef d’Établissement',
+      secretaireJury: secretaireJury || currentClass.professeurTitulaire || 'Titulaire',
+      membresJury: [currentClass.professeurTitulaire || 'Titulaire'].filter(Boolean),
+      rules: {
+        seuilAdmission: rules.passThreshold,
+        seuilRepechage: rules.repechageThreshold,
+        maxEchecsLegers: rules.maxMinorFailsForRepechage,
+        seuilEchecGrave: rules.majorSubjectThreshold,
+        autoriserEchecGrave: false,
+      },
+      overrides: mappedOverrides,
+      statistiques: {
+        inscrits: stats?.inscrits || results.length,
+        participants: stats?.participants || results.length,
+        admis: (stats?.admis || 0) + (stats?.admisDistinction || 0),
+        repeches: stats?.repechage || 0,
+        doubles: stats?.redoublement || 0,
+        ajournes: stats?.exclusion || 0,
+        tauxReussite: stats?.tauxReussite || 0,
+      },
+      statut: nextStatut,
+      pvNumero: `PV-${(activeYear?.nom || '2026').replace(/\s+/g, '')}-${currentClass.nom.replace(/\s+/g, '').toUpperCase()}`,
+    };
+    const saved = await LocalDatabaseService.saveDeliberation(payload);
+    if (saved) {
+      setSessionId(saved.id);
+      setSessionStatut(saved.statut);
+    }
+  };
+
+  const onSaveSessionOnly = async () => {
+    if (!currentClass) return;
+    setSaving(true);
+    try {
+      await persistDeliberationSession(sessionStatut);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const onApplyDecisions = async () => {
     if (!results.length || !currentClass) return;
     setSaving(true);
@@ -241,9 +346,9 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
           return LocalDatabaseService.updateEleve(r.eleve.id, updates);
         })
       );
+      await persistDeliberationSession('VALIDE');
       const updated = await LocalDatabaseService.getEleves({ classId: currentClass.id, schoolYearId: selectedYearId });
       setStudents(updated);
-      setManualOverrides({});
     } finally {
       setSaving(false);
     }
@@ -295,22 +400,49 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
             Conseil de classe, décisions de passage, repêchage et redoublement.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label
+            className="px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer select-none"
+            style={{
+              background: onlyValidated ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-surface)',
+              borderColor: onlyValidated ? 'rgba(16, 185, 129, 0.4)' : 'var(--border)',
+              color: onlyValidated ? '#059669' : 'var(--text-primary)',
+            }}
+            title="Ne prendre en compte que les notes validées par le Titulaire / Directeur des Études (VALIDE_DE)"
+          >
+            <input
+              type="checkbox"
+              checked={onlyValidated}
+              onChange={(e) => setOnlyValidated(e.target.checked)}
+              className="w-3.5 h-3.5 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+            />
+            <span>Notes validées uniquement (VALIDE_DE)</span>
+          </label>
           <button
             onClick={() => setShowAdvanced(!showAdvanced)}
-            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${showAdvanced ? 'bg-indigo-600 text-white border-indigo-600' : ''}`}
+            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${showAdvanced ? 'bg-indigo-600 text-white border-indigo-600' : ''}`}
             style={{ borderColor: 'var(--border)', color: showAdvanced ? '#fff' : 'var(--text-muted)' }}
-            title="Paramètres des seuils"
+            title="Paramètres des seuils et du jury"
           >
             <Settings2 className="w-4 h-4" />
             <span className="hidden sm:inline">Paramètres</span>
           </button>
           <button
+            onClick={onSaveSessionOnly}
+            disabled={saving || !currentClass}
+            className="px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-primary)', background: 'var(--bg-surface)' }}
+            title="Enregistrer la session de délibération dans SQLite"
+          >
+            <Save className="w-4 h-4 text-indigo-600" />
+            <span className="hidden sm:inline">Enregistrer la session</span>
+          </button>
+          <button
             onClick={() => setPvOpen(true)}
             disabled={!results.length}
-            className="p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 disabled:opacity-50"
+            className="p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 disabled:opacity-50 cursor-pointer"
             style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-            title="Procès-verbal"
+            title="Procès-verbal officiel EPST"
           >
             <FileText className="w-4 h-4" />
             <span className="hidden sm:inline">PV</span>
@@ -318,9 +450,9 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
           <button
             onClick={onApplyDecisions}
             disabled={saving || !results.length}
-            className="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black flex items-center gap-2 disabled:opacity-50 shadow-sm"
+            className="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black flex items-center gap-2 disabled:opacity-50 shadow-sm cursor-pointer"
           >
-            {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
             Appliquer les décisions
           </button>
         </div>
@@ -560,6 +692,8 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
           yearName={activeYear?.nom}
           results={results}
           stats={stats}
+          presidentJury={presidentJury}
+          secretaireJury={secretaireJury}
         />
       )}
     </div>

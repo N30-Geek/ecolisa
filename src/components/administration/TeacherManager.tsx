@@ -1,8 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Users, BarChart3, GraduationCap, Building2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Users, BarChart3, GraduationCap, Building2, Wallet } from 'lucide-react';
 import { MembrePersonnel } from '../../types';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { canEditPersonalInfo } from '../../utils/permissions';
+import { useSchoolConfig } from '../../hooks/useSchoolConfig';
+import { convertCurrency } from '../../utils/currency';
 import { TeacherDirectory } from './TeacherDirectory';
 import { TeacherDetailPage } from './TeacherDetailPage';
 import { LeavesManager } from './LeavesManager';
@@ -21,10 +23,20 @@ const StatsPanel: React.FC<{ teachers: MembrePersonnel[]; targetCategory: 'ENSEI
   teachers,
   targetCategory,
 }) => {
+  const { currency, referenceCurrency, exchangeRate, format } = useSchoolConfig();
   const isEnseignant = targetCategory === 'ENSEIGNANT';
   const categoryTeachers = isEnseignant
     ? teachers.filter(t => t.role === 'ENSEIGNANT')
     : teachers.filter(t => t.role !== 'ENSEIGNANT');
+
+  const totalPayroll = useMemo(
+    () =>
+      categoryTeachers.reduce(
+        (acc, s) => acc + convertCurrency(s.salaireBase || 0, s.devise || referenceCurrency, currency, exchangeRate),
+        0
+      ),
+    [categoryTeachers, currency, referenceCurrency, exchangeRate]
+  );
 
   const roles: Record<string, number> = {};
   const grades: Record<string, number> = {};
@@ -90,7 +102,26 @@ const StatsPanel: React.FC<{ teachers: MembrePersonnel[]; targetCategory: 'ENSEI
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div className="space-y-4">
+      <div className="rounded-2xl p-4 flex items-center justify-between" style={cardStyle}>
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-indigo-500/12 text-indigo-500">
+            <Wallet className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
+              Masse Salariale Mensuelle de Base ({isEnseignant ? 'Corps Professoral' : 'Personnel Administratif'})
+            </p>
+            <p className="text-lg font-black" style={{ color: 'var(--text-primary)' }}>
+              {format(totalPayroll, currency)}
+            </p>
+          </div>
+        </div>
+        <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
+          {categoryTeachers.length} agent{categoryTeachers.length !== 1 ? 's' : ''}
+        </span>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
       <div className="rounded-2xl p-5" style={cardStyle}>
         <h3 className="text-xs font-black uppercase tracking-wider mb-4" style={{ color: 'var(--text-secondary)' }}>
           Répartition par Fonction
@@ -130,6 +161,7 @@ const StatsPanel: React.FC<{ teachers: MembrePersonnel[]; targetCategory: 'ENSEI
           }}
           total={categoryTeachers.filter(t => t.typeContrat).length}
         />
+      </div>
       </div>
     </div>
   );

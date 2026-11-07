@@ -5,11 +5,14 @@
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
-    "dev": "vite",
+    "start": "electron .",
+    "native": "electron .",
+    "dev": "concurrently -k \"vite\" \"wait-on http://localhost:3000 && electron .\"",
+    "electron:dev": "concurrently -k \"vite\" \"wait-on http://localhost:3000 && electron .\"",
+    "vite": "vite",
     "build": "tsc && vite build",
     "lint": "tsc --noEmit",
     "preview": "vite preview",
-    "electron:dev": "powershell -NoProfile -Command \"Remove-Item -ErrorAction SilentlyContinue Env:\\ELECTRON_RUN_AS_NODE; & concurrently -k 'vite' 'wait-on http://localhost:3000 && electron .'\"",
     "electron:build": "tsc && vite build && electron-builder"
   },
   "dependencies": {

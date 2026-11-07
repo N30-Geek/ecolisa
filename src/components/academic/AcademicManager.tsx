@@ -170,7 +170,7 @@ const PaginationBar: React.FC<PaginationBarProps> = ({
           className="px-3 py-1.5 rounded-xl border font-black transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:bg-indigo-500/15 cursor-pointer"
           style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
         >
-          ¹ Précédent
+          ← Précédent
         </button>
 
         <span className="px-3 py-1.5 font-black text-indigo-500">
@@ -183,7 +183,7 @@ const PaginationBar: React.FC<PaginationBarProps> = ({
           className="px-3 py-1.5 rounded-xl border font-black transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:bg-indigo-500/15 cursor-pointer"
           style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
         >
-          Suivant º
+          Suivant →
         </button>
       </div>
     </div>
@@ -768,7 +768,8 @@ const SubjectsTab: React.FC = () => {
 // â”€â”€â”€ ONGLET 4 : GESTION DE L'ANNÉE SCOLAIRE, TARIFICATION & STRUCTURE EPST â”€â”€
 
 const LegacySchoolYearsTab: React.FC = () => {
-  const { format } = useSchoolConfig();
+  const { format, currency, currencies } = useSchoolConfig();
+  const currencySymbol = currencies.find((c) => c.code === currency)?.symbol || currency || 'USD';
   const fmt = (n: number, source?: string) => format(n, source);
   const [years, setYears] = useState<AnneeScolaireConfig[]>([]);
   const [selectedYearId, setSelectedYearId] = useState<string>('');
@@ -993,15 +994,15 @@ const LegacySchoolYearsTab: React.FC = () => {
                 <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t text-center text-[10.5px]" style={{ borderColor: 'var(--border)' }}>
                   <div className="p-1.5 rounded-lg border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <span className="text-[9.5px] font-bold block text-slate-500 dark:text-slate-400">Inscription</span>
-                    <span className="font-black text-indigo-600 dark:text-indigo-400">${y.fraisInscription}</span>
+                    <span className="font-black text-indigo-600 dark:text-indigo-400 amount-tabular">{fmt(y.fraisInscription, currency)}</span>
                   </div>
                   <div className="p-1.5 rounded-lg border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <span className="text-[9.5px] font-bold block text-slate-500 dark:text-slate-400">Connexion</span>
-                    <span className="font-black text-emerald-600 dark:text-emerald-400">${y.fraisConnexion}</span>
+                    <span className="font-black text-emerald-600 dark:text-emerald-400 amount-tabular">{fmt(y.fraisConnexion, currency)}</span>
                   </div>
                   <div className="p-1.5 rounded-lg border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <span className="text-[9.5px] font-bold block text-slate-500 dark:text-slate-400">Réinscription</span>
-                    <span className="font-black text-indigo-600 dark:text-indigo-400">${y.fraisReinscription}</span>
+                    <span className="font-black text-indigo-600 dark:text-indigo-400 amount-tabular">{fmt(y.fraisReinscription, currency)}</span>
                   </div>
                 </div>
 
@@ -1018,7 +1019,7 @@ const LegacySchoolYearsTab: React.FC = () => {
               </div>
 
               <div className="pt-3 border-t flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-xs font-black text-slate-500 dark:text-slate-400">ðŸ‘¥ {y.nombreElevesTotal.toLocaleString()} élèves</span>
+                <span className="text-xs font-black text-slate-500 dark:text-slate-400">👥 {y.nombreElevesTotal.toLocaleString()} élèves</span>
 
                 <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
                   {!isCurrent && (
@@ -1377,7 +1378,7 @@ const LegacySchoolYearsTab: React.FC = () => {
                   {/* 4 CHAMPS DE FRAIS MAJEURS */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div className="p-3 rounded-xl border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                      <label className="font-bold text-xs text-indigo-600 dark:text-indigo-400 block">Frais d'Inscription ($)</label>
+                      <label className="font-bold text-xs text-indigo-600 dark:text-indigo-400 block">Frais d'Inscription ({currencySymbol})</label>
                       <input
                         type="number"
                         value={newFraisInscription}
@@ -1388,7 +1389,7 @@ const LegacySchoolYearsTab: React.FC = () => {
                     </div>
 
                     <div className="p-3 rounded-xl border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                      <label className="font-bold text-xs text-emerald-600 dark:text-emerald-400 block">Frais de Connexion Syst. ($)</label>
+                      <label className="font-bold text-xs text-emerald-600 dark:text-emerald-400 block">Frais de Connexion Syst. ({currencySymbol})</label>
                       <input
                         type="number"
                         value={newFraisConnexion}
@@ -1399,7 +1400,7 @@ const LegacySchoolYearsTab: React.FC = () => {
                     </div>
 
                     <div className="p-3 rounded-xl border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                      <label className="font-bold text-xs text-indigo-600 dark:text-indigo-400 block">Frais de Réinscription ($)</label>
+                      <label className="font-bold text-xs text-indigo-600 dark:text-indigo-400 block">Frais de Réinscription ({currencySymbol})</label>
                       <input
                         type="number"
                         value={newFraisReinscription}
@@ -1410,7 +1411,7 @@ const LegacySchoolYearsTab: React.FC = () => {
                     </div>
 
                     <div className="p-3 rounded-xl border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                      <label className="font-bold text-xs text-amber-600 dark:text-amber-400 block">Frais Carte d'Élève ($)</label>
+                      <label className="font-bold text-xs text-amber-600 dark:text-amber-400 block">Frais Carte d'Élève ({currencySymbol})</label>
                       <input
                         type="number"
                         value={newFraisCarte}
@@ -1435,7 +1436,7 @@ const LegacySchoolYearsTab: React.FC = () => {
                       />
                       <input
                         type="number"
-                        placeholder="Montant en $"
+                        placeholder={`Montant en ${currencySymbol}`}
                         value={tempMontantFrais}
                         onChange={e => setTempMontantFrais(Number(e.target.value))}
                         className="px-3 py-1.5 text-xs rounded-lg border font-black"
@@ -1659,8 +1660,8 @@ const LegacySchoolYearsTab: React.FC = () => {
 
                     <div className="p-4 rounded-xl border space-y-2" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                       <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Tarification Fixée</h4>
-                      <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Inscription : ${newFraisInscription} · Connexion : ${newFraisConnexion}</p>
-                      <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Réinscription : ${newFraisReinscription} · Carte : ${newFraisCarte}</p>
+                      <p className="text-xs font-bold amount-tabular" style={{ color: 'var(--text-primary)' }}>Inscription : {fmt(newFraisInscription, currency)} · Connexion : {fmt(newFraisConnexion, currency)}</p>
+                      <p className="text-xs font-bold amount-tabular" style={{ color: 'var(--text-primary)' }}>Réinscription : {fmt(newFraisReinscription, currency)} · Carte : {fmt(newFraisCarte, currency)}</p>
                       <p className="text-[10.5px] text-slate-500 dark:text-slate-400">{newFraisAnnexes.length} frais annexes configurés</p>
                     </div>
 

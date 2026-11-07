@@ -42,8 +42,13 @@ import {
   BackupEntry,
   BackupConfig,
   AppSettings,
+  CongePersonnel,
+  DeliberationSession,
+  VisitePedagogiqueEPST,
+  ArticleInventaireScolaire,
 } from '../types';
 import { isFeeTypeApplicable } from '../utils/feeFilters';
+import { convertCurrency } from '../utils/currency';
 import { getInvoicePaid, getInvoiceStatus, getInvoiceTotal, round2 } from '../utils/financeCalculations';
 import { getNextUnpaidDueTranche, getTranchesForFee } from '../utils/feeTranches';
 import { normalizeAccessCycle, normalizeRole, expandMaternellePrimaireScope, canAccessMaternelleAndPrimaire, canEditPersonalInfo, canManageCashExpense } from '../utils/permissions';
@@ -120,6 +125,106 @@ const memoryDb: Record<string, any[]> = {
   budgets: [],
   staffExpenseNotes: [],
   invoiceSendingHistory: [],
+  staffLeaves: [],
+  deliberations: [],
+  pedagogicalVisits: [
+    {
+      id: 'visite_demo_1',
+      dateVisite: '2025-10-15',
+      heureDebut: '08:30',
+      heureFin: '09:20',
+      typeVisiteur: 'INSPECTEUR_EPST',
+      nomVisiteur: 'Insp. Kabongo Mutombo',
+      qualiteVisiteur: 'Inspecteur Pool Secondaire EPST',
+      nomEnseignant: 'Prof. Ilunga Kabasele',
+      nomClasse: '3ème Scientifique',
+      nomMatiere: 'Mathématiques',
+      sujetLecon: 'Résolution des équations trigonométriques du second degré',
+      pointsForts: 'Maîtrise remarquable de la matière, participation active des élèves et tenue régulière du journal de classe.',
+      pointsAAmeliorer: 'Multiplier les exercices d’application au tableau pour les élèves moins rapides.',
+      recommandations: 'Poursuivre avec la méthode participative et vérifier les cahiers d’exercices chaque quinzaine.',
+      coteChiffree: 82,
+      appreciationGlobale: 'TRES_BIEN',
+      statutSuivi: 'VERIFIE',
+    },
+    {
+      id: 'visite_demo_2',
+      dateVisite: '2025-11-04',
+      heureDebut: '10:15',
+      heureFin: '11:05',
+      typeVisiteur: 'CHEF_ETABLISSEMENT',
+      nomVisiteur: 'Préfet des Études',
+      qualiteVisiteur: 'Chef d’Établissement',
+      nomEnseignant: 'Mme Mbuyi Chantal',
+      nomClasse: '7ème CTEB',
+      nomMatiere: 'Français',
+      sujetLecon: 'Analyse grammaticale et accord du participe passé',
+      pointsForts: 'Bonne diction, supports didactiques clairs et discipline exemplaire en classe.',
+      pointsAAmeliorer: 'Gestion du temps sur la phase d’évaluation écrite en fin de séance.',
+      recommandations: 'Réserver 10 minutes systématiques au contrôle rapide des acquis en fin de leçon.',
+      coteChiffree: 76,
+      appreciationGlobale: 'BIEN',
+      statutSuivi: 'APPLIQUE',
+    },
+  ],
+  schoolInventory: [
+    {
+      id: 'inv_mat_1',
+      codeInventaire: 'INV-MOB-001',
+      designation: 'Bancs-pupitres biplaces en bois massif',
+      categorie: 'MOBILIER',
+      quantite: 120,
+      etat: 'BON',
+      localisation: 'Bâtiment A — Salles Primaire & CTEB',
+      valeurUnitaire: 45,
+      devise: 'USD',
+      dateAcquisition: '2024-08-20',
+      sourceFinancement: 'FONDS_PROPRES',
+      observations: 'Vérifiés avant la rentrée scolaire',
+    },
+    {
+      id: 'inv_mat_2',
+      codeInventaire: 'INV-INF-001',
+      designation: 'Ordinateurs de bureau Core i5 (Salle Informatique)',
+      categorie: 'INFORMATIQUE',
+      quantite: 25,
+      etat: 'NEUF',
+      localisation: 'Laboratoire Informatique — Bloc B',
+      valeurUnitaire: 480,
+      devise: 'USD',
+      dateAcquisition: '2025-01-12',
+      sourceFinancement: 'FONDS_PROPRES',
+      observations: 'Équipés d’onduleurs stabilisés',
+    },
+    {
+      id: 'inv_mat_3',
+      codeInventaire: 'INV-LAB-001',
+      designation: 'Microscopes optiques binoculaires & kits de chimie',
+      categorie: 'LABORATOIRE',
+      quantite: 15,
+      etat: 'BON',
+      localisation: 'Laboratoire Sciences — Humanités Scientifiques',
+      valeurUnitaire: 220,
+      devise: 'USD',
+      dateAcquisition: '2024-09-05',
+      sourceFinancement: 'DOTATION_EPST',
+      observations: 'Entretien semestriel effectué',
+    },
+    {
+      id: 'inv_mat_4',
+      codeInventaire: 'INV-MAN-001',
+      designation: 'Lot de manuels scolaires conformes au programme national EPST',
+      categorie: 'MANUELS_SCOLAIRES',
+      quantite: 350,
+      etat: 'BON',
+      localisation: 'Bibliothèque Centrale',
+      valeurUnitaire: 12,
+      devise: 'USD',
+      dateAcquisition: '2024-09-01',
+      sourceFinancement: 'DOTATION_EPST',
+      observations: 'Couvre les cycles Primaire, CTEB et Humanités',
+    },
+  ],
 };
 
 const loadFallbackStorage = (key: string): any[] => {
@@ -1318,7 +1423,8 @@ export class LocalDatabaseService {
           categorie: ft.categorie,
         }];
 
-        const montantTotal = lignes.reduce((a, l) => a + (l.montant || 0), 0);
+        const invDevise = t.devise || ft.devise || 'USD';
+        const montantTotal = round2(lignes.reduce((a, l) => a + convertCurrency(l.montant || 0, l.devise || invDevise, invDevise), 0));
         const newInv: FactureEleve = {
           id: `inv_${eleve.id}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
           numeroFacture: `FAC-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -2593,6 +2699,223 @@ export class LocalDatabaseService {
     }
 
     return { joursAbsents, montantRetenue: Math.round(montantRetenue * 100) / 100 };
+  }
+
+  public static async clearAuditLog(): Promise<boolean> {
+    if (isElectron()) {
+      return Boolean(await api()?.clearAuditLog?.());
+    }
+    memoryDb.auditLog = [];
+    saveFallbackStorage('auditLog', []);
+    return true;
+  }
+
+  // ── CONGÉS & ABSENCES DU PERSONNEL (SQLITE + MIGRATION TRANSPARENTE) ──────
+  public static async getStaffLeaves(filters?: {
+    staffId?: string;
+    statut?: string;
+    type?: string;
+    schoolYearId?: string;
+  }): Promise<CongePersonnel[]> {
+    let items = await safeElectronCall<CongePersonnel[]>(
+      () => api()?.getStaffLeaves?.(filters),
+      'staffLeaves'
+    );
+
+    // Migration transparente si `app_config` contient encore `staff_leaves`
+    if ((!items || items.length === 0) && (!filters || Object.keys(filters).length === 0)) {
+      try {
+        const legacy = await this.getConfig('staff_leaves');
+        if (Array.isArray(legacy) && legacy.length > 0) {
+          const migrated: CongePersonnel[] = [];
+          for (const raw of legacy) {
+            if (!raw || !raw.id) continue;
+            const saved = await this.saveStaffLeave(raw);
+            if (saved) migrated.push(saved);
+          }
+          items = migrated;
+        }
+      } catch (e) {
+        console.warn('[LocalDatabaseService.getStaffLeaves] Migration legacy staff_leaves:', e);
+      }
+    }
+
+    const list = items || [];
+    if (!filters) return list;
+    return list.filter((l) => {
+      if (filters.staffId && l.staffId !== filters.staffId) return false;
+      if (filters.statut && filters.statut !== 'ALL' && l.statut !== filters.statut) return false;
+      if (filters.type && (l.typeConge || l.type) !== filters.type) return false;
+      if (filters.schoolYearId && l.schoolYearId && l.schoolYearId !== filters.schoolYearId) return false;
+      return true;
+    });
+  }
+
+  public static async saveStaffLeave(leave: Partial<CongePersonnel> & { staffId: string }): Promise<CongePersonnel> {
+    const normalized: CongePersonnel = {
+      id: leave.id || `leave_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      staffId: leave.staffId,
+      nomPersonnel: leave.nomPersonnel || leave.staffName || 'Personnel',
+      staffName: leave.staffName || leave.nomPersonnel || 'Personnel',
+      rolePersonnel: leave.rolePersonnel || leave.staffRole || 'ENSEIGNANT',
+      staffRole: leave.staffRole || leave.rolePersonnel || 'ENSEIGNANT',
+      typeConge: (leave.typeConge || leave.type || 'ANNUEL') as CongePersonnel['typeConge'],
+      type: leave.type || leave.typeConge || 'ANNUEL',
+      dateDebut: leave.dateDebut || new Date().toISOString().split('T')[0],
+      dateFin: leave.dateFin || leave.dateDebut || new Date().toISOString().split('T')[0],
+      nombreJours: leave.nombreJours ?? leave.nbJours ?? 1,
+      nbJours: leave.nbJours ?? leave.nombreJours ?? 1,
+      motif: leave.motif || '',
+      statut: leave.statut || 'EN_ATTENTE',
+      remplacant: leave.remplacant,
+      commentaireAdmin: leave.commentaireAdmin,
+      approuvePar: leave.approuvePar,
+      dateDemande: leave.dateDemande || new Date().toISOString().split('T')[0],
+      schoolYearId: leave.schoolYearId,
+      documentJustificatifUrl: leave.documentJustificatifUrl,
+      documentJustificatifNom: leave.documentJustificatifNom,
+      impactePaie: leave.impactePaie,
+    };
+    const fromDb = await safeElectronCall<CongePersonnel | null>(() => api()?.saveStaffLeave?.(normalized));
+    const stored = fromDb || normalized;
+    return memAdd<CongePersonnel>('staffLeaves', stored);
+  }
+
+  public static async deleteStaffLeave(id: string): Promise<void> {
+    await safeElectronCall(() => api()?.deleteStaffLeave?.(id));
+    memDelete('staffLeaves', id);
+  }
+
+  // ── SESSIONS DE DÉLIBÉRATION OFFICIELLES EPST ─────────────────────────────
+  public static async getDeliberations(filters?: {
+    schoolYearId?: string;
+    classId?: string;
+    periode?: string;
+    statut?: string;
+  }): Promise<DeliberationSession[]> {
+    const items = await safeElectronCall<DeliberationSession[]>(
+      () => api()?.getDeliberations?.(filters),
+      'deliberations'
+    );
+    const list = items || [];
+    if (!filters) return list;
+    return list.filter((d) => {
+      if (filters.schoolYearId && d.schoolYearId !== filters.schoolYearId) return false;
+      if (filters.classId && d.classId !== filters.classId) return false;
+      if (filters.periode && d.periode !== filters.periode) return false;
+      if (filters.statut && d.statut !== filters.statut) return false;
+      return true;
+    });
+  }
+
+  public static async saveDeliberation(session: DeliberationSession): Promise<DeliberationSession> {
+    const existingList = memGet<DeliberationSession>('deliberations');
+    const match = existingList.find(
+      (d) =>
+        d.schoolYearId === session.schoolYearId &&
+        d.classId === session.classId &&
+        d.periode === (session.periode || 'ANNUEL')
+    );
+    const payload: DeliberationSession = {
+      ...session,
+      id: match?.id || session.id || `delib_${Date.now()}`,
+      periode: session.periode || 'ANNUEL',
+      updatedAt: new Date().toISOString(),
+    };
+    const fromDb = await safeElectronCall<DeliberationSession | null>(() => api()?.saveDeliberation?.(payload));
+    const stored = fromDb || payload;
+    return memAdd<DeliberationSession>('deliberations', stored);
+  }
+
+  public static async deleteDeliberation(id: string): Promise<void> {
+    await safeElectronCall(() => api()?.deleteDeliberation?.(id));
+    memDelete('deliberations', id);
+  }
+
+  // ── CAHIER DES VISITES PÉDAGOGIQUES & INSPECTION EPST ─────────────────────
+  public static async getPedagogicalVisits(filters?: {
+    schoolYearId?: string;
+    enseignantId?: string;
+    classeId?: string;
+    typeVisiteur?: string;
+  }): Promise<VisitePedagogiqueEPST[]> {
+    const items = await safeElectronCall<VisitePedagogiqueEPST[]>(
+      () => api()?.getPedagogicalVisits?.(filters),
+      'pedagogicalVisits'
+    );
+    const list = items || [];
+    if (!filters) return list;
+    return list.filter((v) => {
+      if (filters.schoolYearId && v.schoolYearId && v.schoolYearId !== filters.schoolYearId) return false;
+      if (filters.enseignantId && v.enseignantId !== filters.enseignantId) return false;
+      if (filters.classeId && v.classeId !== filters.classeId) return false;
+      if (filters.typeVisiteur && v.typeVisiteur !== filters.typeVisiteur) return false;
+      return true;
+    });
+  }
+
+  public static async savePedagogicalVisit(visit: VisitePedagogiqueEPST): Promise<VisitePedagogiqueEPST> {
+    const payload: VisitePedagogiqueEPST = {
+      ...visit,
+      id: visit.id || `visite_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      dateVisite: visit.dateVisite || new Date().toISOString().split('T')[0],
+      typeVisiteur: visit.typeVisiteur || 'CHEF_ETABLISSEMENT',
+      appreciationGlobale: visit.appreciationGlobale || 'BIEN',
+    };
+    const fromDb = await safeElectronCall<VisitePedagogiqueEPST | null>(() =>
+      api()?.savePedagogicalVisit?.(payload)
+    );
+    const stored = fromDb || payload;
+    return memAdd<VisitePedagogiqueEPST>('pedagogicalVisits', stored);
+  }
+
+  public static async deletePedagogicalVisit(id: string): Promise<void> {
+    await safeElectronCall(() => api()?.deletePedagogicalVisit?.(id));
+    memDelete('pedagogicalVisits', id);
+  }
+
+  // ── REGISTRE D'INVENTAIRE DU MATÉRIEL & MOBILIER SCOLAIRE ─────────────────
+  public static async getSchoolInventory(filters?: {
+    schoolYearId?: string;
+    categorie?: string;
+    etat?: string;
+  }): Promise<ArticleInventaireScolaire[]> {
+    const items = await safeElectronCall<ArticleInventaireScolaire[]>(
+      () => api()?.getSchoolInventory?.(filters),
+      'schoolInventory'
+    );
+    const list = items || [];
+    if (!filters) return list;
+    return list.filter((i) => {
+      if (filters.schoolYearId && i.schoolYearId && i.schoolYearId !== filters.schoolYearId) return false;
+      if (filters.categorie && i.categorie !== filters.categorie) return false;
+      if (filters.etat && i.etat !== filters.etat) return false;
+      return true;
+    });
+  }
+
+  public static async saveInventoryItem(item: ArticleInventaireScolaire): Promise<ArticleInventaireScolaire> {
+    const id = item.id || `inv_item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const payload: ArticleInventaireScolaire = {
+      ...item,
+      id,
+      codeInventaire: item.codeInventaire || `INV-${id.slice(-6).toUpperCase()}`,
+      categorie: item.categorie || 'MOBILIER',
+      quantite: Number(item.quantite) || 1,
+      etat: item.etat || 'BON',
+      valeurUnitaire: Number(item.valeurUnitaire) || 0,
+      devise: item.devise || 'USD',
+    };
+    const fromDb = await safeElectronCall<ArticleInventaireScolaire | null>(() =>
+      api()?.saveInventoryItem?.(payload)
+    );
+    const stored = fromDb || payload;
+    return memAdd<ArticleInventaireScolaire>('schoolInventory', stored);
+  }
+
+  public static async deleteInventoryItem(id: string): Promise<void> {
+    await safeElectronCall(() => api()?.deleteInventoryItem?.(id));
+    memDelete('schoolInventory', id);
   }
 }
 

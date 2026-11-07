@@ -895,7 +895,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
     const alerts: { id: string; type: 'warning' | 'danger' | 'info'; title: string; desc: string; action?: string; onClick?: () => void }[] = [];
 
     if (canSeeFinancialActivity && stats.topUnpaidInvoices.length > 0) {
-      const totalUnpaid = stats.topUnpaidInvoices.reduce((sum, inv) => sum + inv.montant, 0);
+      const totalUnpaid = stats.totalUnpaid;
       alerts.push({
         id: 'unpaid',
         type: 'danger',
@@ -1273,7 +1273,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
         {
           label: 'Dépenses & Paie du Mois',
           sublabel: 'Décaissements et salaires',
-          value: format(paid * 0.35),
+          value: format(stats.totalExpenses),
           trend: 'Caisse en équilibre',
           trendUp: true,
           icon: Banknote,
@@ -2399,6 +2399,13 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                   },
                 ].map((card) => {
                   const CardIcon = card.icon;
+                  const badgeColorMap: Record<string, string> = {
+                    emerald: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25',
+                    amber: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/25',
+                    indigo: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
+                    rose: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/25',
+                  };
+                  const badgeClasses = badgeColorMap[card.badgeColor] || badgeColorMap.indigo;
                   return (
                     <button
                       key={card.title}
@@ -2417,7 +2424,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                         >
                           <CardIcon className="w-4 h-4" style={{ color: card.iconBg }} />
                         </div>
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black bg-${card.badgeColor}-500/15 text-${card.badgeColor}-700 dark:text-${card.badgeColor}-300 border border-${card.badgeColor}-500/25`}>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${badgeClasses}`}>
                           {card.badge}
                         </span>
                       </div>

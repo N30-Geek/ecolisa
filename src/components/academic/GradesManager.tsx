@@ -159,6 +159,7 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
   const [scoresByPeriod, setScoresByPeriod] = useState<Record<string, Record<string, number>>>({});
   const [editedScoreCells, setEditedScoreCells] = useState<Set<string>>(new Set());
   const [remarksMap, setRemarksMap] = useState<Record<string, string>>({});
+  const [editedRemarkStudents, setEditedRemarkStudents] = useState<Set<string>>(new Set());
 
   // Modales
   const [printableModalOpen, setPrintableModalOpen] = useState(false);
@@ -440,9 +441,11 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
   useEffect(() => {
     if (!selectedClassId || selectedSubjectId === 'ALL') {
       setScoresByPeriod({});
+      setRemarksMap({});
       return;
     }
     const byPeriod: Record<string, Record<string, number>> = {};
+    const hydratedRemarks: Record<string, string> = {};
     const automatic = new Map<string, Cote[]>();
     const manual = new Map<string, Cote>();
     activePeriodCodes.forEach(code => { byPeriod[code] = {}; });
@@ -453,6 +456,9 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
         !activePeriodCodes.includes(cote.periode) ||
         !cote.eleveId
       ) continue;
+      if (cote.observation && !hydratedRemarks[cote.eleveId]) {
+        hydratedRemarks[cote.eleveId] = cote.observation;
+      }
       const key = `${cote.periode}:${cote.eleveId}`;
       if (cote.evaluationId && cote.statut === 'VALIDE_DE') automatic.set(key, [...(automatic.get(key) || []), cote]);
       else if (!cote.evaluationId && !manual.has(key)) manual.set(key, cote);
@@ -463,6 +469,9 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
         const manualCote = manual.get(key);
         if (manualCote) {
           byPeriod[periodCode][student.id] = manualCote.score;
+          if (manualCote.observation && !hydratedRemarks[student.id]) {
+            hydratedRemarks[student.id] = manualCote.observation;
+          }
           return;
         }
         const evaluations = automatic.get(key) || [];
@@ -474,6 +483,7 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
       });
     });
     setScoresByPeriod(byPeriod);
+    setRemarksMap(hydratedRemarks);
   }, [selectedClassId, selectedSubjectId, allCotes, activePeriodCodes, classStudents, currentSubject]);
 
   // FILTRAGE PAR RECHERCHE ET PAGINATION
@@ -605,10 +615,11 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
     try {
       const now = new Date().toISOString();
       for (const student of classStudents) {
+        const studentObservation = remarksMap[student.id]?.trim() || undefined;
+        const remarkEdited = editedRemarkStudents.has(student.id);
         for (const periodCode of activePeriodCodes) {
           if (!isPeriodOpen(periodCode)) continue;
           const scoreVal = scoresByPeriod[periodCode]?.[student.id];
-          if (scoreVal === undefined || scoreVal === null) continue;
 
           const existing = allCotes.find(c =>
             !c.evaluationId &&
@@ -617,7 +628,13 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
             c.matiereId === selectedSubjectId &&
             c.periode === periodCode
           );
-          if (!existing && !editedScoreCells.has(`${periodCode}:${student.id}`)) continue;
+          if (scoreVal === undefined || scoreVal === null) {
+            if (existing && remarkEdited) {
+              await LocalDatabaseService.updateCote(existing.id, { observation: studentObservation });
+            }
+            continue;
+          }
+          if (!existing && !editedScoreCells.has(`${periodCode}:${student.id}`) && !remarkEdited) continue;
 
           const payload: Partial<Cote> = {
             eleveId: student.id,
@@ -633,6 +650,7 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
             dateCote: now.split('T')[0],
             titre: `${currentSubject?.nom || 'Matière'} - ${activePeriods.find(p => p.value === periodCode)?.label || periodCode}`,
             statut: nextStatus || 'BROUILLON',
+            observation: studentObservation,
           };
 
           if (nextStatus === 'SOUMIS' && !existing?.soumisLe) payload.soumisLe = now;
@@ -652,10 +670,12 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
             .map(cote => LocalDatabaseService.updateCote(cote.id, {
               statut: nextStatus,
               soumisLe: nextStatus === 'SOUMIS' ? (cote.soumisLe || now) : cote.soumisLe,
+              observation: remarksMap[cote.eleveId]?.trim() || cote.observation,
             }))
         );
       }
       setEditedScoreCells(new Set());
+      setEditedRemarkStudents(new Set());
       await loadData();
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
@@ -1128,9 +1148,9 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
                 Sélectionnez un cours / une discipline (étape 4) pour afficher la fiche de cotation complète.
               </div>
             ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto max-h-[65vh]">
               <table className="w-full text-left border-collapse">
-                <thead>
+                <thead className="sticky top-0 z-10">
                   {isMaternelle ? (
                     <tr className="border-b text-[10px] font-black uppercase text-slate-500" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
                       <th className="p-2 w-10 text-center align-bottom">N°</th>
@@ -1279,7 +1299,11 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
                               type="text"
                               placeholder="Observation..."
                               value={remarksMap[student.id] || ''}
-                              onChange={(e) => setRemarksMap({ ...remarksMap, [student.id]: e.target.value })}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setRemarksMap(prev => ({ ...prev, [student.id]: val }));
+                                setEditedRemarkStudents(prev => new Set(prev).add(student.id));
+                              }}
                               className="w-full px-2 py-1 rounded-lg border text-xs bg-slate-500/10 focus:outline-none"
                               style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                             />

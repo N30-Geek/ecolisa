@@ -50,7 +50,7 @@ const MODE_OPTIONS = [
 ];
 
 export const PayrollTab: React.FC<PayrollTabProps> = ({ activeSchoolYear }) => {
-  const { currency, exchangeRate } = useSchoolConfig();
+  const { currency, referenceCurrency, exchangeRate } = useSchoolConfig();
   const fmt = (n: number, source?: string) => formatCurrency(n, currency, source || currency, exchangeRate);
 
   const [selectedMonth, setSelectedMonth] = useState(() => {
@@ -130,7 +130,7 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({ activeSchoolYear }) => {
       schoolYearId: activeYear?.id,
       anneeScolaire: activeYear?.nom,
       salaireBase: s.salaireBase || 0,
-      devise: s.devise || 'USD',
+      devise: s.devise || referenceCurrency,
       heuresPrestees: s.heuresPresteesMois,
       lignes,
       salaireBrut: s.salaireBase || 0,
@@ -385,8 +385,6 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({ activeSchoolYear }) => {
             setPreviewFiche(updated);
           }}
           onPay={() => handlePayFiche(previewFiche)}
-          onPrint={() => {}}
-          onExportPDF={() => {}}
         />
       )}
     </div>

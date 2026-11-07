@@ -1224,6 +1224,11 @@ input[type="date"]:focus::-webkit-calendar-picker-indicator {
    PRINTABLE FICHE — A4, NO-DECOR, HIDE APP ON PRINT
    ===================================================== */
 
+.amount-tabular {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .printable-fiche {
   position: absolute;
   left: -9999px;
@@ -1415,10 +1420,12 @@ html[data-high-contrast="true"] .dark * {
   body * {
     visibility: hidden !important;
   }
-  .printable-fiche, .printable-fiche * {
+  .printable-fiche, .printable-fiche *,
+  .printable-document, .printable-document * {
     visibility: visible !important;
   }
-  .printable-fiche {
+  .printable-fiche,
+  .printable-document {
     position: fixed !important;
     top: 0 !important;
     left: 0 !important;
@@ -1435,7 +1442,8 @@ html[data-high-contrast="true"] .dark * {
     print-color-adjust: exact !important;
     -webkit-print-color-adjust: exact !important;
   }
-  .printable-fiche .no-print {
+  .printable-fiche .no-print,
+  .printable-document .no-print {
     display: none !important;
   }
 }

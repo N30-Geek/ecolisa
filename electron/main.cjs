@@ -748,6 +748,114 @@ const initDatabase = () => {
       );
       CREATE INDEX IF NOT EXISTS idx_invoice_sending_invoice ON invoice_sending_history(invoice_id);
       CREATE INDEX IF NOT EXISTS idx_invoice_sending_date ON invoice_sending_history(date_envoi);
+
+      -- Parents / Tuteurs
+      CREATE TABLE IF NOT EXISTS parents (
+        id                   TEXT PRIMARY KEY,
+        nom                  TEXT NOT NULL,
+        prenom               TEXT,
+        telephone            TEXT,
+        telephone_secondaire TEXT,
+        email                TEXT,
+        profession           TEXT,
+        adresse              TEXT,
+        lien_parente         TEXT DEFAULT 'TUTEUR',
+        eleves_ids_json      TEXT DEFAULT '[]',
+        data_json            TEXT DEFAULT '{}',
+        created_at           TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_parents_nom ON parents(nom);
+      CREATE INDEX IF NOT EXISTS idx_parents_tel ON parents(telephone);
+
+      -- Congés et absences du personnel
+      CREATE TABLE IF NOT EXISTS conges_personnel (
+        id                TEXT PRIMARY KEY,
+        staff_id          TEXT NOT NULL,
+        staff_name        TEXT,
+        staff_role        TEXT,
+        type              TEXT DEFAULT 'ANNUEL',
+        date_debut        TEXT NOT NULL,
+        date_fin          TEXT NOT NULL,
+        nb_jours          INTEGER DEFAULT 1,
+        motif             TEXT,
+        statut            TEXT DEFAULT 'EN_ATTENTE',
+        remplacant        TEXT,
+        commentaire_admin TEXT,
+        approuve_par      TEXT,
+        date_demande      TEXT,
+        school_year_id    TEXT,
+        data_json         TEXT DEFAULT '{}'
+      );
+      CREATE INDEX IF NOT EXISTS idx_conges_staff ON conges_personnel(staff_id);
+      CREATE INDEX IF NOT EXISTS idx_conges_statut ON conges_personnel(statut);
+      CREATE INDEX IF NOT EXISTS idx_conges_year ON conges_personnel(school_year_id);
+
+      -- Sessions de délibération officielles EPST
+      CREATE TABLE IF NOT EXISTS deliberations (
+        id                TEXT PRIMARY KEY,
+        school_year_id    TEXT NOT NULL,
+        class_id          TEXT NOT NULL,
+        nom_classe        TEXT,
+        periode           TEXT NOT NULL DEFAULT 'ANNUEL',
+        date_deliberation TEXT,
+        president_jury    TEXT,
+        secretaire_jury   TEXT,
+        membres_jury_json TEXT DEFAULT '[]',
+        rules_json        TEXT DEFAULT '{}',
+        overrides_json    TEXT DEFAULT '{}',
+        statistiques_json TEXT DEFAULT '{}',
+        statut            TEXT DEFAULT 'BROUILLON',
+        pv_numero         TEXT,
+        observations      TEXT,
+        data_json         TEXT DEFAULT '{}',
+        updated_at        TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(school_year_id, class_id, periode)
+      );
+      CREATE INDEX IF NOT EXISTS idx_deliberations_year_class ON deliberations(school_year_id, class_id);
+
+      -- Cahier des visites pédagogiques & inspection EPST
+      CREATE TABLE IF NOT EXISTS pedagogical_visits (
+        id                   TEXT PRIMARY KEY,
+        school_year_id       TEXT,
+        date_visite          TEXT NOT NULL,
+        type_visiteur        TEXT DEFAULT 'CHEF_ETABLISSEMENT',
+        nom_visiteur         TEXT NOT NULL,
+        qualite_visiteur     TEXT,
+        enseignant_id        TEXT,
+        nom_enseignant       TEXT NOT NULL,
+        classe_id            TEXT,
+        nom_classe           TEXT,
+        matiere_id           TEXT,
+        nom_matiere          TEXT,
+        sujet_lecon          TEXT,
+        appreciation_globale TEXT DEFAULT 'BIEN',
+        cote_chiffree        REAL,
+        data_json            TEXT DEFAULT '{}',
+        created_at           TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_pedagogical_visits_year ON pedagogical_visits(school_year_id);
+      CREATE INDEX IF NOT EXISTS idx_pedagogical_visits_date ON pedagogical_visits(date_visite);
+      CREATE INDEX IF NOT EXISTS idx_pedagogical_visits_enseignant ON pedagogical_visits(enseignant_id);
+
+      -- Registre d'inventaire du matériel & mobilier scolaire
+      CREATE TABLE IF NOT EXISTS school_inventory (
+        id                 TEXT PRIMARY KEY,
+        code_inventaire    TEXT NOT NULL,
+        designation        TEXT NOT NULL,
+        categorie          TEXT DEFAULT 'MOBILIER',
+        quantite           INTEGER DEFAULT 1,
+        etat               TEXT DEFAULT 'BON',
+        localisation       TEXT,
+        valeur_unitaire    REAL DEFAULT 0,
+        devise             TEXT DEFAULT 'USD',
+        date_acquisition   TEXT,
+        source_financement TEXT,
+        school_year_id     TEXT,
+        data_json          TEXT DEFAULT '{}',
+        created_at         TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_school_inventory_categorie ON school_inventory(categorie);
+      CREATE INDEX IF NOT EXISTS idx_school_inventory_year ON school_inventory(school_year_id);
     `);
 
     // 2b. Migrations incrementales : ajouter les colonnes manquantes des anciennes DB
@@ -1109,6 +1217,157 @@ function mapCashOp(r) { const b={id:r.id,date:r.date_operation,libelle:r.libelle
 function mapCompte(r) { return {id:r.id,code:r.code,nom:r.nom,type:r.type,parentId:r.parent_id,actif:!!r.actif}; }
 function mapJournal(r) { return {id:r.id,code:r.code,nom:r.nom,type:r.type,actif:!!r.actif}; }
 function mapEcriture(r) { const b={id:r.id,ecritureId:r.ecriture_id,journalId:r.journal_id,date:r.date_ecriture,reference:r.reference,libelle:r.libelle,compteId:r.compte_id,debit:r.debit,credit:r.credit,devise:r.devise||'USD',piece:r.piece}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
+function mapParent(r) {
+  if (!r) return null;
+  const b = {
+    id: r.id,
+    nom: r.nom,
+    prenom: r.prenom || '',
+    telephone: r.telephone || '',
+    telephoneSecondaire: r.telephone_secondaire || undefined,
+    email: r.email || undefined,
+    profession: r.profession || undefined,
+    adresse: r.adresse || undefined,
+    lienParente: r.lien_parente || 'TUTEUR',
+    enfantsIds: jp(r.eleves_ids_json, '[]'),
+    creeLe: r.created_at,
+  };
+  try { return { ...JSON.parse(r.data_json || '{}'), ...b, enfantsIds: b.enfantsIds }; } catch { return b; }
+}
+function mapStaffLeave(r) {
+  if (!r) return null;
+  const b = {
+    id: r.id,
+    staffId: r.staff_id,
+    nomPersonnel: r.staff_name || '',
+    staffName: r.staff_name || '',
+    rolePersonnel: r.staff_role || '',
+    staffRole: r.staff_role || '',
+    typeConge: r.type || 'ANNUEL',
+    type: r.type || 'ANNUEL',
+    dateDebut: r.date_debut,
+    dateFin: r.date_fin,
+    nombreJours: r.nb_jours || 1,
+    nbJours: r.nb_jours || 1,
+    motif: r.motif || '',
+    statut: r.statut || 'EN_ATTENTE',
+    remplacant: r.remplacant || undefined,
+    commentaireAdmin: r.commentaire_admin || undefined,
+    approuvePar: r.approuve_par || undefined,
+    dateDemande: r.date_demande || '',
+    schoolYearId: r.school_year_id || undefined,
+  };
+  try { return { ...JSON.parse(r.data_json || '{}'), ...b }; } catch { return b; }
+}
+function mapDeliberation(r) {
+  if (!r) return null;
+  const b = {
+    id: r.id,
+    schoolYearId: r.school_year_id,
+    classId: r.class_id,
+    nomClasse: r.nom_classe || '',
+    periode: r.periode || 'ANNUEL',
+    dateDeliberation: r.date_deliberation || '',
+    presidentJury: r.president_jury || '',
+    secretaireJury: r.secretaire_jury || '',
+    membresJury: jp(r.membres_jury_json, '[]'),
+    rules: jp(r.rules_json, '{}'),
+    overrides: jp(r.overrides_json, '{}'),
+    statistiques: jp(r.statistiques_json, '{}'),
+    statut: r.statut || 'BROUILLON',
+    pvNumero: r.pv_numero || undefined,
+    observations: r.observations || undefined,
+    updatedAt: r.updated_at,
+  };
+  try { return { ...JSON.parse(r.data_json || '{}'), ...b }; } catch { return b; }
+}
+function mapPedagogicalVisit(r) {
+  if (!r) return null;
+  const b = {
+    id: r.id,
+    schoolYearId: r.school_year_id || undefined,
+    dateVisite: r.date_visite,
+    typeVisiteur: r.type_visiteur || 'CHEF_ETABLISSEMENT',
+    nomVisiteur: r.nom_visiteur || '',
+    qualiteVisiteur: r.qualite_visiteur || '',
+    enseignantId: r.enseignant_id || undefined,
+    nomEnseignant: r.nom_enseignant || '',
+    classeId: r.classe_id || undefined,
+    nomClasse: r.nom_classe || '',
+    matiereId: r.matiere_id || undefined,
+    nomMatiere: r.nom_matiere || '',
+    sujetLecon: r.sujet_lecon || '',
+    appreciationGlobale: r.appreciation_globale || 'BIEN',
+    coteChiffree: r.cote_chiffree !== null && r.cote_chiffree !== undefined ? r.cote_chiffree : undefined,
+  };
+  try { return { ...JSON.parse(r.data_json || '{}'), ...b }; } catch { return b; }
+}
+function mapInventoryItem(r) {
+  if (!r) return null;
+  const b = {
+    id: r.id,
+    codeInventaire: r.code_inventaire,
+    designation: r.designation,
+    categorie: r.categorie || 'MOBILIER',
+    quantite: r.quantite ?? 1,
+    etat: r.etat || 'BON',
+    localisation: r.localisation || '',
+    valeurUnitaire: r.valeur_unitaire ?? 0,
+    devise: r.devise || 'USD',
+    dateAcquisition: r.date_acquisition || undefined,
+    sourceFinancement: r.source_financement || undefined,
+    schoolYearId: r.school_year_id || undefined,
+  };
+  try { return { ...JSON.parse(r.data_json || '{}'), ...b }; } catch { return b; }
+}
+
+/**
+ * Récupère le taux de change et la liste des devises depuis app_config
+ * (`currency_settings` / `school_config`, fallback 2800) et convertit un montant
+ * entre deux devises (CUR-03).
+ */
+function getConfiguredCurrencySettings() {
+  let exchangeRate = 2800;
+  let currencies = null;
+  if (!db) return { exchangeRate, currencies };
+  try {
+    const rows = db.prepare("SELECT key, value FROM app_config WHERE key IN ('currency_settings', 'school_config')").all();
+    for (const r of rows) {
+      let cfg = null;
+      try { cfg = JSON.parse(r.value); } catch {}
+      if (!cfg || typeof cfg !== 'object') continue;
+      if (Number(cfg.exchangeRate) > 0) exchangeRate = Number(cfg.exchangeRate);
+      if (Array.isArray(cfg.currencies) && cfg.currencies.length > 0) {
+        currencies = cfg.currencies;
+        const cdf = cfg.currencies.find(c => String(c.code || '').toUpperCase() === 'CDF');
+        if (cdf && Number(cdf.rateToReference) > 0 && !cfg.exchangeRate) {
+          exchangeRate = Number(cdf.rateToReference);
+        }
+      }
+    }
+  } catch (e) {}
+  return { exchangeRate, currencies };
+}
+
+function convertInvoiceLineAmount(amount, fromCode, toCode) {
+  const num = Number(amount) || 0;
+  if (!num) return 0;
+  const from = String(fromCode || 'USD').toUpperCase().trim();
+  const to = String(toCode || 'USD').toUpperCase().trim();
+  if (from === to) return num;
+  const { exchangeRate, currencies } = getConfiguredCurrencySettings();
+  if ((from === 'USD' && to === 'CDF') || (from === 'CDF' && to === 'USD')) {
+    return from === 'USD' ? num * exchangeRate : num / exchangeRate;
+  }
+  if (Array.isArray(currencies)) {
+    const fromCur = currencies.find(c => String(c.code || '').toUpperCase() === from);
+    const toCur = currencies.find(c => String(c.code || '').toUpperCase() === to);
+    if (fromCur && toCur && Number(fromCur.rateToReference) > 0 && Number(toCur.rateToReference) > 0) {
+      return (num / Number(fromCur.rateToReference)) * Number(toCur.rateToReference);
+    }
+  }
+  return num;
+}
 
 /**
  * Supprime les factures générées automatiquement avec le frais par défaut
@@ -1966,7 +2225,9 @@ function registerIpcHandlers() {
       );
     return mapSubject(db.prepare('SELECT * FROM subjects WHERE id=?').get(s.id));
   });
-  ipcMain.handle('db-update-subject', (_, id, upd) => {
+  ipcMain.handle('db-update-subject', (_, idOrPayload, updArg) => {
+    const id = (idOrPayload && typeof idOrPayload === 'object') ? idOrPayload.id : idOrPayload;
+    const upd = (idOrPayload && typeof idOrPayload === 'object') ? (idOrPayload.updates || idOrPayload.upd || {}) : (updArg || {});
     if (!db) return null;
     const r = db.prepare('SELECT * FROM subjects WHERE id=?').get(id);
     if (!r) return null;
@@ -2055,7 +2316,8 @@ function registerIpcHandlers() {
   ipcMain.handle('db-add-invoice', (_, inv) => {
     if (!db) return null;
     const lignes = Array.isArray(inv.lignes) ? inv.lignes : [];
-    const total = lignes.reduce((a, l) => a + (l.montant || 0), 0);
+    const invDevise = inv.devise || 'USD';
+    const total = Math.round(lignes.reduce((a, l) => a + convertInvoiceLineAmount(l.montant || 0, l.devise || invDevise, invDevise), 0) * 100) / 100;
     db.prepare('INSERT OR REPLACE INTO invoices (id,eleve_id,school_year_id,montant_total,montant_paye,statut,date_echeance,data_json) VALUES (?,?,?,?,?,?,?,?)').run(inv.id,inv.eleveId||inv.studentId||null,inv.anneeScolaireId||inv.schoolYearId||null,total||inv.montantTotal||0,inv.montantPaye||0,inv.statut||'NON_PAYE',inv.dateEcheance||null,JSON.stringify({...inv, montantTotal: total||inv.montantTotal||0, eleveId: inv.eleveId||inv.studentId||null, schoolYearId: inv.anneeScolaireId||inv.schoolYearId||null}));
     // Écriture comptable : créance client / produit par catégorie
     if (lignes.length) {
@@ -2095,7 +2357,8 @@ function registerIpcHandlers() {
     // Si des lignes sont fournies, reconstruire data_json avec les nouvelles lignes et le total
     if (upd.lignes) {
       const lignes = Array.isArray(upd.lignes) ? upd.lignes : existing.lignes || [];
-      const total = lignes.reduce((a, l) => a + (l.montant || 0), 0);
+      const invDevise = merged.devise || existing.devise || 'USD';
+    const total = Math.round(lignes.reduce((a, l) => a + convertInvoiceLineAmount(l.montant || 0, l.devise || invDevise, invDevise), 0) * 100) / 100;
       merged.lignes = lignes;
       // Supprimer montant_total s'il était déjà présent pour le recalculer
       const mtIdx = f.indexOf('montant_total=?');
@@ -2166,10 +2429,10 @@ function registerIpcHandlers() {
           db.prepare('DELETE FROM ecritures').run();
         }
         if (scope.expenses !== false) {
-          db.prepare('DELETE FROM depenses').run();
+          db.prepare('DELETE FROM expenses').run();
         }
         if (scope.payroll === true) {
-          db.prepare('DELETE FROM fiche_paie').run();
+          db.prepare('DELETE FROM fiches_paie').run();
           db.prepare('DELETE FROM staff_expense_notes').run();
         }
       });
@@ -2193,7 +2456,7 @@ function registerIpcHandlers() {
 
   function insertEcriture(journalCode, date, reference, libelle, lignes, devise) {
     if (!db || !lignes || !lignes.length) return null;
-    const journal = db.prepare('SELECT * FROM journaux WHERE code=?').get(journalCode);
+    const journal = db.prepare('SELECT * FROM journaux WHERE code=? OR type=?').get(journalCode, journalCode);
     const journalId = journal ? journal.id : null;
     const ecritureId = randomUUID();
     const defaultDevise = devise || 'USD';
@@ -2301,7 +2564,7 @@ function registerIpcHandlers() {
     if (!db) return null;
     const libelle = e.libelle || e.motif;
     const validePar = e.caissier || e.validePar;
-    db.prepare('INSERT OR REPLACE INTO expenses (id,motif,montant,categorie,valide_par,date_depense,mode_paiement,piece_justificative) VALUES (?,?,?,?,?,?,?,?)').run(e.id,libelle,e.montant,e.categorie||'GENERAL',validePar||null,e.date||null,e.modePaiement||'CASH',e.pieceJustificative||null);
+    db.prepare('INSERT OR REPLACE INTO expenses (id,motif,montant,devise,categorie,valide_par,date_depense,mode_paiement,piece_justificative) VALUES (?,?,?,?,?,?,?,?,?)').run(e.id,libelle,e.montant,e.devise||'USD',e.categorie||'GENERAL',validePar||null,e.date||null,e.modePaiement||'CASH',e.pieceJustificative||null);
     // Opération de caisse (sortie)
     const cash = {
       id: randomUUID(),
@@ -2387,7 +2650,7 @@ function registerIpcHandlers() {
   ipcMain.handle('db-add-staff-expense-note', (_, n) => { if (!db) return null; db.prepare(`INSERT OR REPLACE INTO staff_expense_notes (id,staff_id,staff_name,school_year_id,date_note,categorie,description,montant,devise,justificatif,statut,valide_par,date_validation,commentaire_validation,montant_rembourse,date_remboursement,mode_remboursement,reference_remboursement,cree_par,date_creation,data_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(n.id,n.staffId||null,n.staffName||'',n.schoolYearId||null,n.dateNote||'',n.categorie||'',n.description||null,n.montant||0,n.devise||'USD',n.justificatif||null,n.statut||'SOUMIS',n.validePar||null,n.dateValidation||null,n.commentaireValidation||null,n.montantRembourse||null,n.dateRemboursement||null,n.modeRemboursement||null,n.referenceRemboursement||null,n.creePar||null,n.dateCreation||new Date().toISOString(),JSON.stringify(n)); return mapStaffExpenseNote(db.prepare('SELECT * FROM staff_expense_notes WHERE id=?').get(n.id)); });
   ipcMain.handle('db-update-staff-expense-note', (_, id, upd) => { if (!db) return null; const r=db.prepare('SELECT * FROM staff_expense_notes WHERE id=?').get(id); if(!r) return null; const m={...mapStaffExpenseNote(r),...upd}; db.prepare(`UPDATE staff_expense_notes SET staff_id=?,staff_name=?,school_year_id=?,date_note=?,categorie=?,description=?,montant=?,devise=?,justificatif=?,statut=?,valide_par=?,date_validation=?,commentaire_validation=?,montant_rembourse=?,date_remboursement=?,mode_remboursement=?,reference_remboursement=?,cree_par=?,date_creation=?,data_json=? WHERE id=?`).run(m.staffId||null,m.staffName||'',m.schoolYearId||null,m.dateNote||'',m.categorie||'',m.description||null,m.montant||0,m.devise||'USD',m.justificatif||null,m.statut||'SOUMIS',m.validePar||null,m.dateValidation||null,m.commentaireValidation||null,m.montantRembourse??null,m.dateRemboursement||null,m.modeRemboursement||null,m.referenceRemboursement||null,m.creePar||null,m.dateCreation||new Date().toISOString(),JSON.stringify(m),id); return mapStaffExpenseNote(db.prepare('SELECT * FROM staff_expense_notes WHERE id=?').get(id)); });
   ipcMain.handle('db-delete-staff-expense-note', (_, id) => { if (!db) return false; db.prepare('DELETE FROM staff_expense_notes WHERE id=?').run(id); db.prepare(`DELETE FROM cash_operations WHERE origine='STAFF_EXPENSE' AND origine_id=?`).run(id); db.prepare(`DELETE FROM ecritures WHERE reference=?`).run(id); return true; });
-  ipcMain.handle('db-reimburse-staff-expense-note', (_, id, data) => { if (!db) return null; const n=mapStaffExpenseNote(db.prepare('SELECT * FROM staff_expense_notes WHERE id=?').get(id)); if(!n) return null; const montant=data.montantRembourse ?? n.montant; const remDevise=data.devise||n.devise||'USD'; const dateRemboursement=data.dateRemboursement||new Date().toISOString().split('T')[0]; const modeRemboursement=data.modeRemboursement||'CASH'; const referenceRemboursement=data.referenceRemboursement||''; const validePar=data.validePar||n.validePar||''; const m={...n,statut:'REMBOURSE',montantRembourse:montant,dateRemboursement,modeRemboursement,referenceRemboursement,validePar}; db.prepare(`UPDATE staff_expense_notes SET statut='REMBOURSE',valide_par=?,date_validation=?,montant_rembourse=?,date_remboursement=?,mode_remboursement=?,reference_remboursement=?,data_json=? WHERE id=?`).run(validePar,new Date().toISOString(),montant,dateRemboursement,modeRemboursement,referenceRemboursement,JSON.stringify(m),id); const cashId=randomUUID(); const cash={id:cashId,date:dateRemboursement,libelle:`Remboursement note frais - ${n.staffName||n.staffId} - ${n.categorie}`,montant,devise:remDevise,type:'SORTIE',categorie:n.categorie||'AUTRE',modePaiement:modeRemboursement,reference:referenceRemboursement,caissier:validePar,validePar,origine:'STAFF_EXPENSE',origineId:id,pieceJustificative:n.justificatif}; insertCashOp(cash); const compteCharge = n.categorie==='SALAIRES'?'cpt_salaire':n.categorie==='FOURNITURES'?'cpt_fournit':'cpt_charge_e'; insertEcriture({ date:dateRemboursement, reference:id, libelle:`Remboursement note frais - ${n.staffName||n.staffId} - ${n.categorie}`, devise:remDevise, lignes:[ {compteId:compteCharge,debit:montant,credit:0,devise:remDevise}, {compteId:'cpt_caisse',debit:0,credit:montant,devise:remDevise} ] }); return mapStaffExpenseNote(db.prepare('SELECT * FROM staff_expense_notes WHERE id=?').get(id)); });
+  ipcMain.handle('db-reimburse-staff-expense-note', (_, id, data) => { if (!db) return null; const n=mapStaffExpenseNote(db.prepare('SELECT * FROM staff_expense_notes WHERE id=?').get(id)); if(!n) return null; const montant=data.montantRembourse ?? n.montant; const remDevise=data.devise||n.devise||'USD'; const dateRemboursement=data.dateRemboursement||new Date().toISOString().split('T')[0]; const modeRemboursement=data.modeRemboursement||'CASH'; const referenceRemboursement=data.referenceRemboursement||''; const validePar=data.validePar||n.validePar||''; const m={...n,statut:'REMBOURSE',montantRembourse:montant,dateRemboursement,modeRemboursement,referenceRemboursement,validePar}; db.prepare(`UPDATE staff_expense_notes SET statut='REMBOURSE',valide_par=?,date_validation=?,montant_rembourse=?,date_remboursement=?,mode_remboursement=?,reference_remboursement=?,data_json=? WHERE id=?`).run(validePar,new Date().toISOString(),montant,dateRemboursement,modeRemboursement,referenceRemboursement,JSON.stringify(m),id); const cashId=randomUUID(); const cash={id:cashId,date:dateRemboursement,libelle:`Remboursement note frais - ${n.staffName||n.staffId} - ${n.categorie}`,montant,devise:remDevise,type:'SORTIE',categorie:n.categorie||'AUTRE',modePaiement:modeRemboursement,reference:referenceRemboursement,caissier:validePar,validePar,origine:'STAFF_EXPENSE',origineId:id,pieceJustificative:n.justificatif}; insertCashOp(cash); const compteCharge = n.categorie==='SALAIRES'?'cpt_salaire':n.categorie==='FOURNITURES'?'cpt_fournit':'cpt_charge_e'; insertEcriture('OD', dateRemboursement, id, `Remboursement note frais - ${n.staffName||n.staffId} - ${n.categorie}`, [ {compteId:compteCharge,debit:montant,credit:0,devise:remDevise}, {compteId:'cpt_caisse',debit:0,credit:montant,devise:remDevise} ], remDevise); return mapStaffExpenseNote(db.prepare('SELECT * FROM staff_expense_notes WHERE id=?').get(id)); });
 
   // Historique d'envoi de factures
   ipcMain.handle('db-get-invoice-sending-history', (_, filters) => { if (!db) return []; let q='SELECT * FROM invoice_sending_history', p=[], cond=[]; if(filters?.invoiceId){cond.push('invoice_id=?');p.push(filters.invoiceId);} if(filters?.methode){cond.push('methode=?');p.push(filters.methode);} if(cond.length) q+=' WHERE '+cond.join(' AND '); q+=' ORDER BY date_envoi DESC'; return db.prepare(q).all(...p).map(mapInvoiceSendingHistory); });
@@ -2454,6 +2717,294 @@ function registerIpcHandlers() {
     return id;
   });
   ipcMain.handle('db-clear-audit-log', () => { if (!db) return false; db.prepare('DELETE FROM audit_log WHERE created_at < datetime(\'now\', \'-90 days\')').run(); return true; });
+
+  // Parents / Tuteurs
+  ipcMain.handle('db-get-parents', (_, filters) => {
+    if (!db) return [];
+    let q = 'SELECT * FROM parents', p = [], cond = [];
+    if (filters?.lienParente) { cond.push('lien_parente=?'); p.push(filters.lienParente); }
+    if (cond.length) q += ' WHERE ' + cond.join(' AND ');
+    q += ' ORDER BY nom COLLATE NOCASE, prenom COLLATE NOCASE';
+    return db.prepare(q).all(...p).map(mapParent);
+  });
+  ipcMain.handle('db-add-parent', (_, p) => {
+    if (!db || !p) return null;
+    const id = p.id || randomUUID();
+    const createdAt = p.creeLe || new Date().toISOString();
+    const enfantsIds = Array.isArray(p.enfantsIds) ? p.enfantsIds : [];
+    const payload = { ...p, id, enfantsIds, creeLe: createdAt };
+    db.prepare(`INSERT OR REPLACE INTO parents (id,nom,prenom,telephone,telephone_secondaire,email,profession,adresse,lien_parente,eleves_ids_json,data_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      id,
+      p.nom || '',
+      p.prenom || null,
+      p.telephone || '',
+      p.telephoneSecondaire || null,
+      p.email || null,
+      p.profession || null,
+      p.adresse || null,
+      p.lienParente || 'TUTEUR',
+      JSON.stringify(enfantsIds),
+      JSON.stringify(payload),
+      createdAt
+    );
+    return mapParent(db.prepare('SELECT * FROM parents WHERE id=?').get(id));
+  });
+  ipcMain.handle('db-update-parent', (_, idOrPayload, updArg) => {
+    if (!db) return null;
+    const id = (idOrPayload && typeof idOrPayload === 'object') ? idOrPayload.id : idOrPayload;
+    const upd = (idOrPayload && typeof idOrPayload === 'object') ? (idOrPayload.updates || idOrPayload.upd || idOrPayload) : (updArg || {});
+    if (!id) return null;
+    const r = db.prepare('SELECT * FROM parents WHERE id=?').get(id);
+    if (!r) return null;
+    const existing = mapParent(r) || {};
+    const m = { ...existing, ...upd, id };
+    const enfantsIds = Array.isArray(m.enfantsIds) ? m.enfantsIds : [];
+    db.prepare(`UPDATE parents SET nom=?,prenom=?,telephone=?,telephone_secondaire=?,email=?,profession=?,adresse=?,lien_parente=?,eleves_ids_json=?,data_json=? WHERE id=?`).run(
+      m.nom || '',
+      m.prenom || null,
+      m.telephone || '',
+      m.telephoneSecondaire || null,
+      m.email || null,
+      m.profession || null,
+      m.adresse || null,
+      m.lienParente || 'TUTEUR',
+      JSON.stringify(enfantsIds),
+      JSON.stringify({ ...m, enfantsIds }),
+      id
+    );
+    return mapParent(db.prepare('SELECT * FROM parents WHERE id=?').get(id));
+  });
+  ipcMain.handle('db-delete-parent', (_, id) => {
+    if (!db) return false;
+    db.prepare('DELETE FROM parents WHERE id=?').run(id);
+    return true;
+  });
+
+  // Congés et absences du personnel (table conges_personnel + migration transparente depuis app_config)
+  ipcMain.handle('db-get-staff-leaves', (_, filters) => {
+    if (!db) return [];
+    try {
+      const count = db.prepare('SELECT COUNT(*) as cnt FROM conges_personnel').get().cnt;
+      if (count === 0) {
+        const legacyRow = db.prepare("SELECT value FROM app_config WHERE key='staff_leaves'").get();
+        if (legacyRow && legacyRow.value) {
+          const legacyLeaves = jp(legacyRow.value, '[]');
+          if (Array.isArray(legacyLeaves) && legacyLeaves.length > 0) {
+            const insertStmt = db.prepare(`INSERT OR REPLACE INTO conges_personnel (id,staff_id,staff_name,staff_role,type,date_debut,date_fin,nb_jours,motif,statut,remplacant,commentaire_admin,approuve_par,date_demande,school_year_id,data_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+            const migrateTx = db.transaction(() => {
+              for (const l of legacyLeaves) {
+                if (!l || !l.id) continue;
+                insertStmt.run(
+                  l.id,
+                  l.staffId || '',
+                  l.nomPersonnel || l.staffName || '',
+                  l.rolePersonnel || l.staffRole || '',
+                  l.typeConge || l.type || 'ANNUEL',
+                  l.dateDebut || '',
+                  l.dateFin || '',
+                  l.nombreJours || l.nbJours || 1,
+                  l.motif || '',
+                  l.statut || 'EN_ATTENTE',
+                  l.remplacant || null,
+                  l.commentaireAdmin || null,
+                  l.approuvePar || null,
+                  l.dateDemande || new Date().toISOString().split('T')[0],
+                  l.schoolYearId || null,
+                  JSON.stringify(l)
+                );
+              }
+            });
+            migrateTx();
+          }
+        }
+      }
+    } catch (e) {}
+
+    let q = 'SELECT * FROM conges_personnel', p = [], cond = [];
+    if (filters?.staffId) { cond.push('staff_id=?'); p.push(filters.staffId); }
+    if (filters?.statut && filters.statut !== 'ALL') { cond.push('statut=?'); p.push(filters.statut); }
+    if (filters?.type) { cond.push('type=?'); p.push(filters.type); }
+    if (filters?.schoolYearId) { cond.push('school_year_id=?'); p.push(filters.schoolYearId); }
+    if (cond.length) q += ' WHERE ' + cond.join(' AND ');
+    q += ' ORDER BY date_debut DESC, date_demande DESC';
+    return db.prepare(q).all(...p).map(mapStaffLeave);
+  });
+  ipcMain.handle('db-save-staff-leave', (_, leave) => {
+    if (!db || !leave) return null;
+    const id = leave.id || randomUUID();
+    const staffName = leave.nomPersonnel || leave.staffName || '';
+    const staffRole = leave.rolePersonnel || leave.staffRole || '';
+    const type = leave.typeConge || leave.type || 'ANNUEL';
+    const nbJours = leave.nombreJours ?? leave.nbJours ?? 1;
+    const payload = {
+      ...leave,
+      id,
+      nomPersonnel: staffName,
+      staffName,
+      rolePersonnel: staffRole,
+      staffRole,
+      typeConge: type,
+      type,
+      nombreJours: nbJours,
+      nbJours,
+    };
+    db.prepare(`INSERT OR REPLACE INTO conges_personnel (id,staff_id,staff_name,staff_role,type,date_debut,date_fin,nb_jours,motif,statut,remplacant,commentaire_admin,approuve_par,date_demande,school_year_id,data_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      id,
+      leave.staffId || '',
+      staffName,
+      staffRole,
+      type,
+      leave.dateDebut || '',
+      leave.dateFin || '',
+      nbJours,
+      leave.motif || '',
+      leave.statut || 'EN_ATTENTE',
+      leave.remplacant || null,
+      leave.commentaireAdmin || null,
+      leave.approuvePar || null,
+      leave.dateDemande || new Date().toISOString().split('T')[0],
+      leave.schoolYearId || null,
+      JSON.stringify(payload)
+    );
+    return mapStaffLeave(db.prepare('SELECT * FROM conges_personnel WHERE id=?').get(id));
+  });
+  ipcMain.handle('db-delete-staff-leave', (_, id) => {
+    if (!db) return false;
+    db.prepare('DELETE FROM conges_personnel WHERE id=?').run(id);
+    return true;
+  });
+
+  // Sessions de délibération officielles EPST
+  ipcMain.handle('db-get-deliberations', (_, filters) => {
+    if (!db) return [];
+    let q = 'SELECT * FROM deliberations', p = [], cond = [];
+    if (filters?.schoolYearId) { cond.push('school_year_id=?'); p.push(filters.schoolYearId); }
+    if (filters?.classId) { cond.push('class_id=?'); p.push(filters.classId); }
+    if (filters?.periode) { cond.push('periode=?'); p.push(filters.periode); }
+    if (filters?.statut) { cond.push('statut=?'); p.push(filters.statut); }
+    if (cond.length) q += ' WHERE ' + cond.join(' AND ');
+    q += ' ORDER BY updated_at DESC';
+    return db.prepare(q).all(...p).map(mapDeliberation);
+  });
+  ipcMain.handle('db-save-deliberation', (_, session) => {
+    if (!db || !session) return null;
+    const periode = session.periode || 'ANNUEL';
+    const existing = db.prepare('SELECT id FROM deliberations WHERE school_year_id=? AND class_id=? AND periode=?').get(
+      session.schoolYearId || '',
+      session.classId || '',
+      periode
+    );
+    const id = existing?.id || session.id || randomUUID();
+    const updatedAt = new Date().toISOString();
+    const payload = { ...session, id, periode, updatedAt };
+    db.prepare(`INSERT OR REPLACE INTO deliberations (id,school_year_id,class_id,nom_classe,periode,date_deliberation,president_jury,secretaire_jury,membres_jury_json,rules_json,overrides_json,statistiques_json,statut,pv_numero,observations,data_json,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      id,
+      session.schoolYearId || '',
+      session.classId || '',
+      session.nomClasse || '',
+      periode,
+      session.dateDeliberation || updatedAt.split('T')[0],
+      session.presidentJury || '',
+      session.secretaireJury || '',
+      JSON.stringify(Array.isArray(session.membresJury) ? session.membresJury : []),
+      JSON.stringify(session.rules || {}),
+      JSON.stringify(session.overrides || {}),
+      JSON.stringify(session.statistiques || {}),
+      session.statut || 'BROUILLON',
+      session.pvNumero || null,
+      session.observations || null,
+      JSON.stringify(payload),
+      updatedAt
+    );
+    return mapDeliberation(db.prepare('SELECT * FROM deliberations WHERE id=?').get(id));
+  });
+  ipcMain.handle('db-delete-deliberation', (_, id) => {
+    if (!db) return false;
+    db.prepare('DELETE FROM deliberations WHERE id=?').run(id);
+    return true;
+  });
+
+  // Cahier des visites pédagogiques EPST
+  ipcMain.handle('db-get-pedagogical-visits', (_, filters) => {
+    if (!db) return [];
+    let q = 'SELECT * FROM pedagogical_visits', p = [], cond = [];
+    if (filters?.schoolYearId) { cond.push('school_year_id=?'); p.push(filters.schoolYearId); }
+    if (filters?.enseignantId) { cond.push('enseignant_id=?'); p.push(filters.enseignantId); }
+    if (filters?.classeId) { cond.push('classe_id=?'); p.push(filters.classeId); }
+    if (filters?.typeVisiteur) { cond.push('type_visiteur=?'); p.push(filters.typeVisiteur); }
+    if (cond.length) q += ' WHERE ' + cond.join(' AND ');
+    q += ' ORDER BY date_visite DESC, created_at DESC';
+    return db.prepare(q).all(...p).map(mapPedagogicalVisit);
+  });
+  ipcMain.handle('db-save-pedagogical-visit', (_, visit) => {
+    if (!db || !visit) return null;
+    const id = visit.id || randomUUID();
+    const payload = { ...visit, id };
+    db.prepare(`INSERT OR REPLACE INTO pedagogical_visits (id,school_year_id,date_visite,type_visiteur,nom_visiteur,qualite_visiteur,enseignant_id,nom_enseignant,classe_id,nom_classe,matiere_id,nom_matiere,sujet_lecon,appreciation_globale,cote_chiffree,data_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE((SELECT created_at FROM pedagogical_visits WHERE id=?), datetime('now')))`).run(
+      id,
+      visit.schoolYearId || null,
+      visit.dateVisite || new Date().toISOString().split('T')[0],
+      visit.typeVisiteur || 'CHEF_ETABLISSEMENT',
+      visit.nomVisiteur || '',
+      visit.qualiteVisiteur || '',
+      visit.enseignantId || null,
+      visit.nomEnseignant || '',
+      visit.classeId || null,
+      visit.nomClasse || '',
+      visit.matiereId || null,
+      visit.nomMatiere || '',
+      visit.sujetLecon || '',
+      visit.appreciationGlobale || 'BIEN',
+      visit.coteChiffree !== undefined && visit.coteChiffree !== null ? Number(visit.coteChiffree) : null,
+      JSON.stringify(payload),
+      id
+    );
+    return mapPedagogicalVisit(db.prepare('SELECT * FROM pedagogical_visits WHERE id=?').get(id));
+  });
+  ipcMain.handle('db-delete-pedagogical-visit', (_, id) => {
+    if (!db) return false;
+    db.prepare('DELETE FROM pedagogical_visits WHERE id=?').run(id);
+    return true;
+  });
+
+  // Registre d'inventaire du matériel & mobilier scolaire
+  ipcMain.handle('db-get-school-inventory', (_, filters) => {
+    if (!db) return [];
+    let q = 'SELECT * FROM school_inventory', p = [], cond = [];
+    if (filters?.schoolYearId) { cond.push('school_year_id=?'); p.push(filters.schoolYearId); }
+    if (filters?.categorie) { cond.push('categorie=?'); p.push(filters.categorie); }
+    if (filters?.etat) { cond.push('etat=?'); p.push(filters.etat); }
+    if (cond.length) q += ' WHERE ' + cond.join(' AND ');
+    q += ' ORDER BY categorie, code_inventaire, designation';
+    return db.prepare(q).all(...p).map(mapInventoryItem);
+  });
+  ipcMain.handle('db-save-inventory-item', (_, item) => {
+    if (!db || !item) return null;
+    const id = item.id || randomUUID();
+    const payload = { ...item, id };
+    db.prepare(`INSERT OR REPLACE INTO school_inventory (id,code_inventaire,designation,categorie,quantite,etat,localisation,valeur_unitaire,devise,date_acquisition,source_financement,school_year_id,data_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE((SELECT created_at FROM school_inventory WHERE id=?), datetime('now')))`).run(
+      id,
+      item.codeInventaire || `INV-${id.slice(0, 6).toUpperCase()}`,
+      item.designation || '',
+      item.categorie || 'MOBILIER',
+      Number(item.quantite) || 1,
+      item.etat || 'BON',
+      item.localisation || '',
+      Number(item.valeurUnitaire) || 0,
+      item.devise || 'USD',
+      item.dateAcquisition || null,
+      item.sourceFinancement || null,
+      item.schoolYearId || null,
+      JSON.stringify(payload),
+      id
+    );
+    return mapInventoryItem(db.prepare('SELECT * FROM school_inventory WHERE id=?').get(id));
+  });
+  ipcMain.handle('db-delete-inventory-item', (_, id) => {
+    if (!db) return false;
+    db.prepare('DELETE FROM school_inventory WHERE id=?').run(id);
+    return true;
+  });
 
   ipcMain.handle('db-get-epreuves', (_, filters) => {
     if (!db) return [];
@@ -3052,49 +3603,103 @@ function registerIpcHandlers() {
 //  FENETRES
 // ─────────────────────────────────────────────────────────────────────────────
 function createWindow() {
+  const iconPath = path.join(__dirname, '../public/assets/logo_epst_rdc.png');
   mainWindow = new BrowserWindow({
-    width:1440, height:900, minWidth:1024, minHeight:700,
-    show:false, frame:false, titleBarStyle:'hidden',
-    title:'ECOLISA - ERP Scolaire Enterprise (Offline-First)',
-    icon: path.join(__dirname,'../public/favicon.svg'),
-    webPreferences:{ preload:path.join(__dirname,'preload.cjs'), nodeIntegration:false, contextIsolation:true, sandbox:false },
-    backgroundColor:'#0b0f19'
+    width: 1440,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 700,
+    show: true, // Fenêtre visible immédiatement dès la création
+    frame: false,
+    titleBarStyle: 'hidden',
+    title: 'ECOLISA - ERP Scolaire Enterprise (Offline-First)',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: false
+    },
+    backgroundColor: '#0b0f19'
   });
-  mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
+
+  mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
     const url = webContents.getURL();
     const isLocal = url.startsWith('http://localhost:') || url.startsWith('http://127.0.0.1:') || url.startsWith('file://');
-    if (isLocal && ['media','mediaKeySystem','camera','microphone'].includes(permission)) {
+    if (isLocal && ['media', 'mediaKeySystem', 'camera', 'microphone'].includes(permission)) {
       callback(true);
     } else {
       callback(false);
     }
   });
-  mainWindow.maximize();
-  mainWindow.once('ready-to-show', () => { mainWindow.show(); mainWindow.focus(); });
-  const isDev = process.env.NODE_ENV !== 'production';
-  if (isDev) {
-    // Répercute les logs/erreurs du renderer (React) vers la console du
-    // processus principal pour faciliter le diagnostic des pages blanches.
-    mainWindow.webContents.on('console-message', (_e, level, message, line, sourceId) => {
-      console.log(`[Renderer console] ${message} (${sourceId}:${line})`);
-    });
-    mainWindow.webContents.on('render-process-gone', (_e, details) => {
-      console.error('[Renderer crashed]', details);
-    });
+
+  mainWindow.show();
+  mainWindow.focus();
+  try {
+    mainWindow.maximize();
+  } catch (e) {}
+
+  mainWindow.webContents.on('console-message', (_e, _level, message, line, sourceId) => {
+    console.log(`[Renderer console] ${message} (${sourceId}:${line})`);
+  });
+  mainWindow.webContents.on('render-process-gone', (_e, details) => {
+    console.error('[Renderer crashed]', details);
+  });
+
+  const distIndex = path.join(__dirname, '../dist/index.html');
+  const hasDist = fs.existsSync(distIndex);
+
+  // Fallback automatique vers dist/index.html si l'URL réseau échoue
+  mainWindow.webContents.on('did-fail-load', (_e, errorCode, errorDescription, validatedURL) => {
+    console.warn(`[Electron] Échec chargement (${errorCode}: ${errorDescription}) sur ${validatedURL}`);
+    if (hasDist && !validatedURL.includes('index.html')) {
+      console.log('[Electron] Bascule immédiate vers le fichier local dist/index.html...');
+      mainWindow.loadFile(distIndex);
+    }
+  });
+
+  if (process.env.VITE_DEV_SERVER_URL) {
+    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
+  } else if (process.env.NODE_ENV === 'development') {
+    mainWindow.loadURL('http://localhost:3000');
+  } else if (hasDist) {
+    mainWindow.loadFile(distIndex);
+  } else {
+    mainWindow.loadURL('http://localhost:3000');
   }
-  if (isDev || process.env.VITE_DEV_SERVER_URL) mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL||'http://localhost:3000');
-  else mainWindow.loadFile(path.join(__dirname,'../dist/index.html'));
-  mainWindow.on('closed', () => { mainWindow = null; });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
 }
 
-app.whenReady().then(() => {
-  initDatabase();
-  registerIpcHandlers();
-  createWindow();
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length===0) createWindow(); });
-});
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
 
-app.on('window-all-closed', () => {
-  if (db) { try{db.close();}catch(e){} }
-  if (process.platform!=='darwin') app.quit();
-});
+  app.whenReady().then(() => {
+    initDatabase();
+    registerIpcHandlers();
+    createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (db) {
+      try {
+        db.close();
+      } catch (e) {}
+    }
+    if (process.platform !== 'darwin') app.quit();
+  });
+}

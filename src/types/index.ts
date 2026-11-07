@@ -290,6 +290,8 @@ export interface Cote {
   valideParTitulaireId?: string;
   valideParDEId?: string;
   commentaireValidation?: string;
+  observation?: string;
+  motifRejet?: string;
 }
 
 export type StatutPresence = 'PRESENT' | 'ABSENT' | 'RETARD' | 'JUSTIFIE';
@@ -978,6 +980,8 @@ export interface NoteFraisProfessionnel {
   validePar?: string;
   dateValidation?: string;
   commentaireValidation?: string;
+  observation?: string;
+  motifRejet?: string;
   montantRembourse?: number;
   dateRemboursement?: string;
   modeRemboursement?: string;
@@ -1073,4 +1077,127 @@ export interface AppSettings {
   backupConfig?: BackupConfig;
   userPreferences?: Record<string, UserPreferences>;
   lastAutoBackup?: string;
+}
+
+// ─── Nouveaux Contrats Phase 2 (Délibérations, Visites EPST, Inventaire, Congés, Documents) ───
+
+export type OfficialDocumentTemplateCode =
+  | 'LISTE_ELEVES'
+  | 'BULLETIN_SCOLAIRE'
+  | 'CERTIFICAT_SCOLARITE'
+  | 'PALMARES_ANNUEL'
+  | 'PV_DELIBERATION'
+  | 'CAHIER_VISITES'
+  | 'EMPLOI_DU_TEMPS'
+  | 'RECU_PAIEMENT'
+  | 'FACTURE_FRAIS'
+  | 'JOURNAL_CAISSE'
+  | 'ETAT_FINANCIER'
+  | 'REGISTRE_MATRICULE'
+  | 'INVENTAIRE_SCOLAIRE'
+  | 'ATTESTATION_ADMIN'
+  | 'CONTRAT_ENSEIGNANT'
+  | 'FICHE_PRESENCE'
+  | 'FICHE_CONDUITE'
+  | 'AUTORISATION_SORTIE'
+  | 'FICHE_MEDICALE';
+
+export interface CongePersonnel {
+  id: string;
+  staffId: string;
+  nomPersonnel: string;
+  staffName?: string;
+  rolePersonnel: string;
+  staffRole?: string;
+  typeConge: 'ANNUEL' | 'MALADIE' | 'MATERNITE' | 'CIRCONSTANCE' | 'ABSENCE_JUSTIFIEE';
+  type?: 'ANNUEL' | 'MALADIE' | 'MATERNITE' | 'CIRCONSTANCE' | 'ABSENCE_JUSTIFIEE' | string;
+  dateDebut: string;
+  dateFin: string;
+  nombreJours: number;
+  nbJours?: number;
+  motif: string;
+  statut: 'EN_ATTENTE' | 'APPROUVE' | 'REFUSE';
+  remplacant?: string;
+  commentaireAdmin?: string;
+  approuvePar?: string;
+  dateDemande: string;
+  schoolYearId?: string;
+  documentJustificatifUrl?: string;
+  documentJustificatifNom?: string;
+  /** true = retenue appliquée sur le salaire (uniquement pour statut REFUSE) */
+  impactePaie?: boolean;
+}
+
+export interface DeliberationSession {
+  id: string;
+  schoolYearId: string;
+  classId: string;
+  nomClasse: string;
+  periode: 'ANNUEL' | 'S1' | 'S2' | 'T1' | 'T2' | 'T3';
+  dateDeliberation: string;
+  presidentJury: string;
+  secretaireJury: string;
+  membresJury: string[];
+  rules: {
+    seuilAdmission: number;
+    seuilRepechage: number;
+    maxEchecsLegers: number;
+    seuilEchecGrave: number;
+    autoriserEchecGrave: boolean;
+  };
+  overrides: Record<string, 'ADMIS' | 'ADMIS_REPECHAGE' | 'DOUBLE' | 'AJOURNE' | 'EXCLU'>;
+  statistiques: {
+    inscrits: number;
+    participants: number;
+    admis: number;
+    repeches: number;
+    doubles: number;
+    ajournes: number;
+    tauxReussite: number;
+  };
+  statut: 'BROUILLON' | 'VALIDE' | 'CLOTURE';
+  pvNumero?: string;
+  observations?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface VisitePedagogiqueEPST {
+  id: string;
+  schoolYearId?: string;
+  dateVisite: string;
+  heureDebut?: string;
+  heureFin?: string;
+  typeVisiteur: 'INSPECTEUR_EPST' | 'CHEF_ETABLISSEMENT' | 'CONSEILLER_PEDAGOGIQUE' | 'AUTORITE_TUTELLE' | 'AUTRE';
+  nomVisiteur: string;
+  qualiteVisiteur: string;
+  enseignantId?: string;
+  nomEnseignant: string;
+  classeId?: string;
+  nomClasse: string;
+  matiereId?: string;
+  nomMatiere: string;
+  sujetLecon: string;
+  pointsForts?: string;
+  pointsAAmeliorer?: string;
+  recommandations?: string;
+  coteChiffree?: number;
+  appreciationGlobale: 'EXCELLENT' | 'TRES_BIEN' | 'BIEN' | 'ASSEZ_BIEN' | 'PASSABLE' | 'INSUFFISANT';
+  statutSuivi?: 'EN_ATTENTE' | 'APPLIQUE' | 'VERIFIE';
+}
+
+export interface ArticleInventaireScolaire {
+  id: string;
+  codeInventaire: string;
+  designation: string;
+  categorie: 'MOBILIER' | 'INFORMATIQUE' | 'LABORATOIRE' | 'MANUELS_SCOLAIRES' | 'EQUIPEMENT_SPORTIF' | 'BATIMENT' | 'AUTRE';
+  quantite: number;
+  etat: 'NEUF' | 'BON' | 'USAGE' | 'A_REPARER' | 'HORS_SERVICE';
+  localisation: string;
+  valeurUnitaire: number;
+  devise: string;
+  dateAcquisition?: string;
+  sourceFinancement?: 'FONDS_PROPRES' | 'DOTATION_EPST' | 'DON' | 'SUBVENTION';
+  observations?: string;
+  schoolYearId?: string;
 }

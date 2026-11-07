@@ -8,7 +8,7 @@ import {
   ArrowUpRight, ArrowDownRight, Activity, DollarSign,
 } from 'lucide-react';
 import { LocalDatabaseService } from '../../services/localDatabase';
-import { formatCurrencyFromList, convertCurrencyFromList } from '../../utils/currency';
+import { formatCurrencyFromList, convertCurrencyFromList, formatCompactCurrency, getCurrencySymbol } from '../../utils/currency';
 import { getInvoiceTotal, getInvoicePaid, getPaymentAmount } from '../../utils/financeCalculations';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import type { FactureEleve, TransactionPaiement, TypeFraisScolaire, AnneeScolaireConfig, ClasseScolaire } from '../../types';
@@ -49,6 +49,8 @@ export const FinancialChartsTab: React.FC<Props> = ({ activeSchoolYear }) => {
   // `fmt` ne doit donc PAS reconvertir depuis la devise de référence (double conversion).
   const fmt = (n: number, src?: string) => formatCurrencyFromList(n, displayCurrency, src || displayCurrency, currencies, numberFormat);
   const conv = (n: number, src?: string) => convertCurrencyFromList(n, src || referenceCurrency, displayCurrency, currencies);
+  const activeSymbol = getCurrencySymbol(displayCurrency);
+  const compactFmt = (v: number) => formatCompactCurrency(v, activeSymbol);
 
   const [invoices, setInvoices] = useState<FactureEleve[]>([]);
   const [payments, setPayments] = useState<TransactionPaiement[]>([]);
@@ -305,7 +307,7 @@ export const FinancialChartsTab: React.FC<Props> = ({ activeSchoolYear }) => {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" strokeOpacity={0.5} />
                 <XAxis dataKey="month" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} tickFormatter={v => `${(v / 1000).toFixed(0)}K`} />
+                <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} tickFormatter={compactFmt} width={54} />
                 <Tooltip content={<ChartTooltip />} />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
                 <Area type="monotone" dataKey="attendu" name="Attendu" stroke="#6366f1" strokeWidth={2} fill="url(#gradAttendu)" />
@@ -365,7 +367,7 @@ export const FinancialChartsTab: React.FC<Props> = ({ activeSchoolYear }) => {
             <ResponsiveContainer width="100%" height={Math.max(180, classBarData.length * 28)}>
               <BarChart data={classBarData} layout="vertical" margin={{ left: 0, right: 0, top: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" strokeOpacity={0.5} horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} tickFormatter={v => `${(v / 1000).toFixed(0)}K`} />
+                <XAxis type="number" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} tickFormatter={compactFmt} />
                 <YAxis type="category" dataKey="nom" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} width={70} />
                 <Tooltip content={<ChartTooltip />} />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
@@ -389,7 +391,7 @@ export const FinancialChartsTab: React.FC<Props> = ({ activeSchoolYear }) => {
               <BarChart data={cycleBarData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" strokeOpacity={0.5} />
                 <XAxis dataKey="cycle" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} tickFormatter={v => `${(v / 1000).toFixed(0)}K`} />
+                <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} tickFormatter={compactFmt} width={54} />
                 <Tooltip content={<ChartTooltip />} />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, fontWeight: 700 }} />
                 <Bar dataKey="attendu" name="Attendu" fill="#6366f1" fillOpacity={0.35} radius={[4, 4, 0, 0]} />

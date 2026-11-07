@@ -86,7 +86,7 @@ interface InvoiceTabProps {
 }
 
 export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOpenCreate, autoOpenPayment, onActionConsumed }) => {
-  const { currency, exchangeRate } = useSchoolConfig();
+  const { currency, currencies, exchangeRate } = useSchoolConfig();
   const fmt = (n: number, source?: string) => formatCurrency(n, currency, source || currency, exchangeRate);
 
   const [invoices, setInvoices] = useState<FactureEleve[]>([]);
@@ -205,7 +205,8 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
       const matchesOption = !optionFilter || option === optionFilter;
       const matchesDevise = !deviseFilter || inv.devise === deviseFilter;
       const matchesDate = (!dateFrom || (inv.dateEcheance && inv.dateEcheance >= dateFrom)) && (!dateTo || (inv.dateEcheance && inv.dateEcheance <= dateTo));
-      const matchesAmount = (!amountMin || inv.montantTotal >= amountMin) && (!amountMax || inv.montantTotal <= amountMax);
+      const invTotal = getInvoiceTotal(inv, currency);
+      const matchesAmount = (!amountMin || invTotal >= amountMin) && (!amountMax || invTotal <= amountMax);
       return matchesSearch && matchesStatus && matchesYear && matchesClass && matchesOption && matchesDevise && matchesDate && matchesAmount;
     });
 
@@ -222,7 +223,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
           res = (a.nomClasse || '').localeCompare(b.nomClasse || '');
           break;
         case 'montantTotal':
-          res = (a.montantTotal || 0) - (b.montantTotal || 0);
+          res = getInvoiceTotal(a, currency) - getInvoiceTotal(b, currency);
           break;
         case 'montantPaye': {
           const paidA = getInvoicePaid(a, payments, currency);
@@ -349,7 +350,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
       const paid = getInvoicePaid(i, payments, currency);
       const reste = Math.max(0, total - paid);
       const statut = getInvoiceStatus(i, payments, currency);
-      return `${i.numeroFacture};${i.nomEleve};${i.nomClasse};${total.toFixed(2)};${paid.toFixed(2)};${reste.toFixed(2)};${i.devise};${statut};${i.dateEcheance?.split('T')[0] || ''}`;
+      return `${i.numeroFacture};${i.nomEleve};${i.nomClasse};${total.toFixed(2)};${paid.toFixed(2)};${reste.toFixed(2)};${currency};${statut};${i.dateEcheance?.split('T')[0] || ''}`;
     }).join('\n');
     const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -367,7 +368,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
       const paid = getInvoicePaid(i, payments, currency);
       const reste = Math.max(0, total - paid);
       const statut = getInvoiceStatus(i, payments, currency);
-      return `<tr><td>${i.numeroFacture}</td><td>${i.nomEleve}</td><td>${i.nomClasse}</td><td>${total.toFixed(2)}</td><td>${paid.toFixed(2)}</td><td>${reste.toFixed(2)}</td><td>${i.devise}</td><td>${statut}</td><td>${i.dateEcheance?.split('T')[0] || ''}</td></tr>`;
+      return `<tr><td>${i.numeroFacture}</td><td>${i.nomEleve}</td><td>${i.nomClasse}</td><td>${total.toFixed(2)}</td><td>${paid.toFixed(2)}</td><td>${reste.toFixed(2)}</td><td>${currency}</td><td>${statut}</td><td>${i.dateEcheance?.split('T')[0] || ''}</td></tr>`;
     }).join('');
     const html = `<table border="1">${header}${rows}</table>`;
     const blob = new Blob(['\uFEFF' + html], { type: 'application/vnd.ms-excel' });
@@ -659,7 +660,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
             className="w-36"
           />
           <CustomSelect
-            options={[{ value: '', label: 'Toutes devises' }, { value: 'USD', label: 'USD ($)' }, { value: 'CDF', label: 'CDF (FC)' }]}
+            options={[{ value: '', label: 'Toutes devises' }, ...currencies.map(c => ({ value: c.code, label: `${c.code} (${c.symbol || c.code})` }))]}
             value={deviseFilter}
             onChange={setDeviseFilter}
             className="w-36"

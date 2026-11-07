@@ -7,7 +7,7 @@ import { Pagination } from '../common/Pagination';
 import { usePagination } from '../../hooks/usePagination';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { LocalDatabaseService } from '../../services/localDatabase';
-import { convertCurrency, formatCurrency } from '../../utils/currency';
+import { convertCurrency, formatCurrency, formatCompactCurrency, getCurrencySymbol } from '../../utils/currency';
 import { getInvoiceTotal, getInvoicePaid, getPaymentAmount, getInvoiceStatus } from '../../utils/financeCalculations';
 import { getStudentOption, getOptionLabel } from '../../utils/options';
 import { NumberInput } from '../common/NumberInput';
@@ -89,14 +89,8 @@ const formatMonthLabel = (value: string): string => {
   return `${MONTH_NAMES[idx] || match[2]} ${match[1]}`;
 };
 
-/** Abrège les montants sur les axes : 1 250 000 → 1,25 M */
-const compactAmount = (value: number): string => {
-  const abs = Math.abs(value);
-  if (abs >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1).replace('.', ',')} Md`;
-  if (abs >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace('.', ',')} M`;
-  if (abs >= 1_000) return `${Math.round(value / 1_000)} K`;
-  return String(Math.round(value));
-};
+/** Abrège les montants sur les axes avec le symbole de la devise active */
+const compactAmount = (value: number): string => formatCompactCurrency(value);
 
 /** Tronque un nom trop long pour les axes catégoriels */
 const truncateLabel = (value: string, max = 18): string =>
@@ -162,7 +156,7 @@ const DonutWithLegend: React.FC<{
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
           <span className="text-[9px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Total</span>
           <span className="text-[11px] font-black text-center leading-tight px-2" style={{ color: 'var(--text-primary)' }}>
-            {compactAmount(total)}
+            {formatCompactCurrency(total, getCurrencySymbol(currency))}
           </span>
         </div>
       </div>
@@ -190,7 +184,7 @@ interface ReportsTabProps {
 }
 
 export const ReportsTab: React.FC<ReportsTabProps> = ({ activeSchoolYear }) => {
-  const { currency, exchangeRate } = useSchoolConfig();
+  const { currency, referenceCurrency, exchangeRate } = useSchoolConfig();
   const fmt = (n: number, source?: string) => formatCurrency(n, currency, source || currency, exchangeRate);
 
   const ChartTooltip = ({ active, payload, label }: any) => {
@@ -454,7 +448,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ activeSchoolYear }) => {
   const nonSalaryExpenses = useMemo(() => totalSorties - salaryExpenses, [totalSorties, salaryExpenses]);
   const payrollMass = useMemo(() => staff
     .filter(s => s.statut === 'ACTIF')
-    .reduce((a, s) => a + convertCurrency(s.salaireBase || 0, (s.devise || 'USD'), currency, exchangeRate), 0), [staff, currency, exchangeRate]);
+    .reduce((a, s) => a + convertCurrency(s.salaireBase || 0, (s.devise || referenceCurrency), currency, exchangeRate), 0), [staff, currency, referenceCurrency, exchangeRate]);
   const netResult = useMemo(() => totalEntrees - nonSalaryExpenses - salaryExpenses - imputedCosts,
     [totalEntrees, nonSalaryExpenses, salaryExpenses, imputedCosts]);
 
@@ -798,8 +792,11 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ activeSchoolYear }) => {
     const map = new Map<string, number>();
     for (const e of ecritures) {
       for (const l of e.lignes || []) {
+        const lineDevise = l.devise || e.devise || referenceCurrency;
+        const debitConv = convertCurrency(l.debit || 0, lineDevise, currency, exchangeRate);
+        const creditConv = convertCurrency(l.credit || 0, lineDevise, currency, exchangeRate);
         const cur = map.get(l.compteId) || 0;
-        map.set(l.compteId, cur + (l.debit || 0) - (l.credit || 0));
+        map.set(l.compteId, cur + debitConv - creditConv);
       }
     }
     return Array.from(map.entries())
@@ -809,7 +806,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ activeSchoolYear }) => {
       })
       .filter(x => Math.abs(x.solde) > 0.001)
       .sort((a, b) => Math.abs(b.solde) - Math.abs(a.solde));
-  }, [ecritures, comptes]);
+  }, [ecritures, comptes, currency, referenceCurrency, exchangeRate]);
 
   const exportReport = () => {
     const period = `${dateFrom || '—'} au ${dateTo || '—'}`;

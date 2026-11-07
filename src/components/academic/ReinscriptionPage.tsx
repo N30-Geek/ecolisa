@@ -210,10 +210,38 @@ export const ReinscriptionPage: React.FC<ReinscriptionPageProps> = ({ onBack, on
           (c.optionCode || 'TRONC_COMMUN') === (currentClass.optionCode || 'TRONC_COMMUN')
         );
     } else if (decision === 'PASS') {
-      suggestion = targetClasses.find(c =>
-        c.cycleId === currentClass.cycleId &&
-        (c.optionCode || 'TRONC_COMMUN') === (currentClass.optionCode || 'TRONC_COMMUN')
-      );
+      const currentLevelMatch = currentClass.nom.match(/\b([1-8])\b/);
+      const currentLevel = currentLevelMatch ? parseInt(currentLevelMatch[1], 10) : (typeof (currentClass as any).niveau === 'number' ? (currentClass as any).niveau : null);
+      const nextLevel = currentLevel !== null ? currentLevel + 1 : null;
+      const currentOption = currentClass.optionCode || 'TRONC_COMMUN';
+
+      if (nextLevel !== null) {
+        // 1. Chercher la classe de niveau supérieur dans le même cycle et la même option
+        suggestion = targetClasses.find(c => {
+          const lvlMatch = c.nom.match(/\b([1-8])\b/);
+          const lvl = lvlMatch ? parseInt(lvlMatch[1], 10) : (typeof (c as any).niveau === 'number' ? (c as any).niveau : null);
+          return lvl === nextLevel && c.cycleId === currentClass.cycleId && (c.optionCode || 'TRONC_COMMUN') === currentOption;
+        });
+        // 2. Sinon chercher le niveau supérieur (ex: 6e Primaire -> 7e CTEB) ou 1ère Humanités après 8e CTEB
+        if (!suggestion) {
+          suggestion = targetClasses.find(c => {
+            const lvlMatch = c.nom.match(/\b([1-8])\b/);
+            const lvl = lvlMatch ? parseInt(lvlMatch[1], 10) : (typeof (c as any).niveau === 'number' ? (c as any).niveau : null);
+            if (currentLevel === 8 && lvl === 1 && c.cycleId === 'humanites') return true;
+            return lvl === nextLevel && (c.optionCode || 'TRONC_COMMUN') === currentOption;
+          });
+        }
+      }
+      if (!suggestion) {
+        suggestion = targetClasses.find(c =>
+          c.id !== currentClass.id &&
+          c.cycleId === currentClass.cycleId &&
+          (c.optionCode || 'TRONC_COMMUN') === currentOption
+        ) || targetClasses.find(c =>
+          c.cycleId === currentClass.cycleId &&
+          (c.optionCode || 'TRONC_COMMUN') === currentOption
+        );
+      }
     }
     setTargetClassId(suggestion?.id || targetClasses[0]?.id || '');
   }, [targetClasses, decision, selectedStudent, classes]);
@@ -488,7 +516,7 @@ export const ReinscriptionPage: React.FC<ReinscriptionPageProps> = ({ onBack, on
           reference: paymentReference,
           numeroRecu: `R-${Date.now()}`,
           dateCreation: new Date().toISOString().split('T')[0],
-          nomCaissier: 'Caissier',
+          nomCaissier: LocalDatabaseService.getCurrentUser()?.nom || 'Service Comptabilité',
           jetonQrCode: `qr-${selectedStudent.registrationNumber || selectedStudent.id}`,
           allocations,
         };
@@ -717,13 +745,18 @@ export const ReinscriptionPage: React.FC<ReinscriptionPageProps> = ({ onBack, on
           <div className="grid grid-cols-3 gap-2 mb-4">
             {decisionOptions.map(d => {
               const active = decision === d.value;
-              const color = d.color;
+              const activeColorClasses: Record<string, string> = {
+                emerald: 'bg-emerald-500/10 border-emerald-500/40 text-emerald-600',
+                amber: 'bg-amber-500/10 border-amber-500/40 text-amber-600',
+                rose: 'bg-rose-500/10 border-rose-500/40 text-rose-600',
+              };
+              const activeCls = activeColorClasses[d.color] || 'bg-indigo-500/10 border-indigo-500/40 text-indigo-600';
               return (
                 <button
                   key={d.value}
                   onClick={() => setDecision(d.value as DecisionType)}
                   className={`p-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex flex-col items-center gap-1 ${
-                    active ? `bg-${color}-500/10 border-${color}-500/40 text-${color}-600` : 'border-slate-200 text-slate-500 hover:bg-slate-500/5'
+                    active ? activeCls : 'border-slate-200 text-slate-500 hover:bg-slate-500/5'
                   }`}
                   style={{ borderColor: active ? undefined : 'var(--border)' }}
                 >

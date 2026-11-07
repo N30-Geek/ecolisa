@@ -258,3 +258,30 @@ export const getCurrencySymbol = (code: string): string => {
   const { currencies } = getCurrencyConfig();
   return getCurrency(code, currencies)?.symbol || code;
 };
+
+/**
+ * Formate de manière compacte les grands montants (Md, M, k) avec le symbole de la devise active.
+ */
+export const formatCompactCurrency = (amount: number, symbol?: string): string => {
+  if (!Number.isFinite(amount)) return '—';
+  const { displayCurrency, currencies, numberFormat } = getCurrencyConfig();
+  const resolvedSymbol = symbol !== undefined
+    ? symbol
+    : (getCurrency(displayCurrency, currencies)?.symbol || displayCurrency);
+  const abs = Math.abs(amount);
+  let formatted: string;
+  if (abs >= 1_000_000_000) {
+    formatted = `${(amount / 1_000_000_000).toFixed(1).replace('.', ',')} Md`;
+  } else if (abs >= 1_000_000) {
+    formatted = `${(amount / 1_000_000).toFixed(1).replace('.', ',')} M`;
+  } else if (abs >= 1_000) {
+    formatted = `${(amount / 1_000).toFixed(abs >= 10_000 ? 0 : 1).replace('.0', '').replace('.', ',')} k`;
+  } else {
+    formatted = String(Math.round(amount));
+  }
+  if (!resolvedSymbol) return formatted;
+  return numberFormat?.currencyPosition === 'before'
+    ? `${resolvedSymbol} ${formatted}`
+    : `${formatted} ${resolvedSymbol}`;
+};
+

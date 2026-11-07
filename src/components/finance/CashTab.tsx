@@ -193,7 +193,7 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
           res = (a.modePaiement || '').localeCompare(b.modePaiement || '');
           break;
         case 'montant':
-          res = a.montant - b.montant;
+          res = convertCurrency(a.montant, a.devise, currency, exchangeRate) - convertCurrency(b.montant, b.devise, currency, exchangeRate);
           break;
         case 'date':
         default:
@@ -202,7 +202,7 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
       }
       return sortOrder === 'asc' ? res : -res;
     });
-  }, [filteredOps, sortField, sortOrder]);
+  }, [filteredOps, sortField, sortOrder, currency, exchangeRate]);
 
   // Pagination des résultats
   const paginatedOps = useMemo(() => {
@@ -601,13 +601,13 @@ const CashOperationModal: React.FC<{
   onClose: () => void;
   onSaved: () => void;
 }> = ({ years, onClose, onSaved }) => {
-  const { currency, format } = useSchoolConfig();
+  const { currency, currencies, referenceCurrency, format } = useSchoolConfig();
   const fmt = (n: number, source?: string) => format(n, source);
   const [libelle, setLibelle] = useState('');
   const [montant, setMontant] = useState(0);
   const [categorie, setCategorie] = useState('SALAIRES');
   const [modePaiement, setModePaiement] = useState('CASH');
-  const [devise, setDevise] = useState<string>((currency as string) || 'USD');
+  const [devise, setDevise] = useState<string>((currency as string) || referenceCurrency);
   const [reference, setReference] = useState('');
   const [caissier, setCaissier] = useState('Caissier');
   const [beneficiaire, setBeneficiaire] = useState('');
@@ -676,10 +676,10 @@ const CashOperationModal: React.FC<{
     { value: 'MOBILE_MONEY', label: 'Mobile Money (M-Pesa / Orange / Airtel)' },
   ];
   const yearOptions = years.map(y => ({ value: y.id, label: y.nom }));
-  const currencyOptions = [
-    { value: 'USD', label: 'USD ($)' },
-    { value: 'CDF', label: 'CDF (FC)' },
-  ];
+  const currencyOptions = currencies.map(c => ({
+    value: c.code,
+    label: `${c.code} (${c.symbol || c.code})`,
+  }));
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in font-sans" onClick={onClose}>

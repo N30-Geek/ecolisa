@@ -5,6 +5,7 @@ import { Pagination } from '../common/Pagination';
 import { usePagination } from '../../hooks/usePagination';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { LocalDatabaseService } from '../../services/localDatabase';
+import { convertCurrency } from '../../utils/currency';
 import { DatePicker } from '../common/DatePicker';
 import { NumberInput } from '../common/NumberInput';
 import { CustomSelect } from '../common/CustomSelect';
@@ -854,9 +855,11 @@ const EcriturePreviewModal: React.FC<{
   onClose: () => void;
   fmt: (n: number, source?: string) => string;
 }> = ({ ecriture, comptes, journaux, onClose, fmt }) => {
+  const { referenceCurrency, exchangeRate } = useSchoolConfig();
+  const entryDevise = ecriture.devise || referenceCurrency;
   const journal = journaux.find(j => j.id === ecriture.journalId);
-  const totalDebit = ecriture.lignes.reduce((a, l) => a + (l.debit || 0), 0);
-  const totalCredit = ecriture.lignes.reduce((a, l) => a + (l.credit || 0), 0);
+  const totalDebit = ecriture.lignes.reduce((a, l) => a + convertCurrency(l.debit || 0, l.devise || entryDevise, entryDevise, exchangeRate), 0);
+  const totalCredit = ecriture.lignes.reduce((a, l) => a + convertCurrency(l.credit || 0, l.devise || entryDevise, entryDevise, exchangeRate), 0);
 
   const handlePrint = () => window.print();
 
@@ -1007,14 +1010,14 @@ const EcritureModal: React.FC<{
   onClose: () => void;
   onSave: (e: EcritureComptable) => void;
 }> = ({ ecriture, comptes, journaux, onClose, onSave }) => {
-  const { currency, currencies } = useSchoolConfig();
+  const { currency, currencies, referenceCurrency, exchangeRate, format } = useSchoolConfig();
   const [form, setForm] = useState<EcritureComptable>({
     ...ecriture,
     id: ecriture.id || uuid(),
-    devise: ecriture.devise || currency,
+    devise: ecriture.devise || currency || referenceCurrency,
     lignes: ecriture.lignes?.length
-      ? ecriture.lignes.map(l => ({ ...l, devise: l.devise || ecriture.devise || currency }))
-      : [{ id: uuid(), compteId: '', debit: 0, credit: 0, devise: ecriture.devise || currency }],
+      ? ecriture.lignes.map(l => ({ ...l, devise: l.devise || ecriture.devise || currency || referenceCurrency }))
+      : [{ id: uuid(), compteId: '', debit: 0, credit: 0, devise: ecriture.devise || currency || referenceCurrency }],
   });
 
   useEffect(() => {
@@ -1023,8 +1026,9 @@ const EcritureModal: React.FC<{
     return () => { document.body.style.overflow = prev; };
   }, []);
 
-  const totalDebit = form.lignes.reduce((a, l) => a + (l.debit || 0), 0);
-  const totalCredit = form.lignes.reduce((a, l) => a + (l.credit || 0), 0);
+  const entryDevise = form.devise || currency || referenceCurrency;
+  const totalDebit = form.lignes.reduce((a, l) => a + convertCurrency(l.debit || 0, l.devise || entryDevise, entryDevise, exchangeRate), 0);
+  const totalCredit = form.lignes.reduce((a, l) => a + convertCurrency(l.credit || 0, l.devise || entryDevise, entryDevise, exchangeRate), 0);
   const balanced = Math.abs(totalDebit - totalCredit) < 0.001;
 
   const updateLigne = (i: number, field: keyof LigneEcriture, value: any) => {
@@ -1079,7 +1083,7 @@ const EcritureModal: React.FC<{
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>Lignes</label>
-              <span className={`text-[10px] font-black ${balanced ? 'text-emerald-600' : 'text-rose-600'}`}>Debit: {totalDebit} / Credit: {totalCredit}</span>
+              <span className={`text-[10px] font-black ${balanced ? 'text-emerald-600' : 'text-rose-600'}`}>Débit: {format(totalDebit, form.devise)} / Crédit: {format(totalCredit, form.devise)}</span>
             </div>
             <div className="space-y-2">
               {form.lignes.map((l, i) => (

@@ -5,7 +5,7 @@ import { Eleve, Discipline, ClasseScolaire, Cote, AnneeScolaireConfig, GroupeAct
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { normalizeNiveau, GROUPE_MATERNELLE_LABELS, OFFICIAL_EPST_COURSES, BAREME_QUALITATIF_MATERNELLE } from '../../data/referentielEpstData';
 import { filterSubjectsByContext } from '../../utils/academicContext';
-import { computeStudentAnnualResult, getDecisionLabel, getDecisionColor, DEFAULT_DELIBERATION_RULES } from '../../utils/deliberation';
+import { computeStudentAnnualResult, getDecisionLabel, getDecisionColor, DEFAULT_DELIBERATION_RULES, type DeliberationRules, type TypeDecisionDeliberation } from '../../utils/deliberation';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 
 // ─── Images officielles EPST / RDC ─────────────────────────────────
@@ -65,8 +65,8 @@ const getPeriodsForCycle = (cycleCode?: string) => {
 };
 
 const getMaxForPeriod = (period: string, subject: Discipline) => {
-  if (period.startsWith('EX')) return subject.maxExamen || 0;
-  return subject.maxScore || 0;
+  if (period.startsWith('EX')) return subject.maxExamen || ((subject as any).maxima || subject.maxScore || 20) * 2;
+  return subject.maxScore || (subject as any).maxima || 20;
 };
 
 // ─── Composant Principal ───────────────────────────────────────────────────
@@ -97,6 +97,8 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
   const [subjects, setSubjects] = useState<Discipline[]>([]);
   const [classes, setClasses] = useState<ClasseScolaire[]>([]);
   const [schoolYears, setSchoolYears] = useState<AnneeScolaireConfig[]>([]);
+  const [savedRules, setSavedRules] = useState<DeliberationRules>(DEFAULT_DELIBERATION_RULES);
+  const [savedOverrides, setSavedOverrides] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [zoom, setZoom] = useState(1);
   const [showRibbon, setShowRibbon] = useState(!!periode);
@@ -114,23 +116,38 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
     (async () => {
       setLoading(true);
       try {
-        const [c, s, cl, y] = await Promise.all([
+        const [c, s, cl, y, delibs] = await Promise.all([
           LocalDatabaseService.getCotes({ eleveId: student.id }),
           LocalDatabaseService.getSubjects(),
           LocalDatabaseService.getClasses(),
           LocalDatabaseService.getSchoolYears(),
+          student.classId ? LocalDatabaseService.getDeliberations({ classId: student.classId }) : Promise.resolve([]),
         ]);
         setCotes(c || []);
         setSubjects(s || []);
         setClasses(cl || []);
         setSchoolYears(y || []);
+        const latestSession = (delibs || [])[0];
+        if (latestSession?.rules) {
+          const r: any = latestSession.rules;
+          setSavedRules({
+            passThreshold: r.passThreshold ?? r.seuilAdmission ?? DEFAULT_DELIBERATION_RULES.passThreshold,
+            repechageThreshold: r.repechageThreshold ?? r.seuilRepechage ?? DEFAULT_DELIBERATION_RULES.repechageThreshold,
+            redoublementThreshold: r.redoublementThreshold ?? r.seuilRepechage ?? DEFAULT_DELIBERATION_RULES.redoublementThreshold,
+            maxMinorFailsForRepechage: r.maxMinorFailsForRepechage ?? r.maxEchecsLegers ?? DEFAULT_DELIBERATION_RULES.maxMinorFailsForRepechage,
+            majorSubjectThreshold: r.majorSubjectThreshold ?? r.seuilEchecGrave ?? DEFAULT_DELIBERATION_RULES.majorSubjectThreshold,
+          });
+        } else {
+          setSavedRules(DEFAULT_DELIBERATION_RULES);
+        }
+        setSavedOverrides((latestSession?.overrides as Record<string, string>) || {});
       } catch (err) {
         console.error('[BulletinCTBEModal] Erreur chargement :', err);
       } finally {
         setLoading(false);
       }
     })();
-  }, [isOpen, student.id]);
+  }, [isOpen, student.id, student.classId]);
 
   if (!isOpen) return null;
 
@@ -213,8 +230,27 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
 
   const deliberationResult = useMemo(() => {
     if (!currentClass || !relevantSubjects.length) return null;
-    return computeStudentAnnualResult(student, cotes, relevantSubjects, DEFAULT_DELIBERATION_RULES);
-  }, [student, cotes, relevantSubjects, currentClass]);
+    const base = computeStudentAnnualResult(student, cotes, relevantSubjects, savedRules);
+    const rawOverride = savedOverrides[student.id];
+    if (!rawOverride) return base;
+    const mapOverride: Record<string, TypeDecisionDeliberation> = {
+      ADMIS: 'ADMIS',
+      ADMIS_DISTINCTION: 'ADMIS_DISTINCTION',
+      ADMIS_REPECHAGE: 'REPECHAGE',
+      REPECHAGE: 'REPECHAGE',
+      DOUBLE: 'REDOUBLEMENT',
+      AJOURNE: 'REDOUBLEMENT',
+      REDOUBLEMENT: 'REDOUBLEMENT',
+      EXCLU: 'EXCLUSION',
+      EXCLUSION: 'EXCLUSION',
+    };
+    const forcedDecision = mapOverride[rawOverride] || base.decision;
+    return {
+      ...base,
+      decision: forcedDecision,
+      reason: `Décision du jury : ${base.reason}`,
+    };
+  }, [student, cotes, relevantSubjects, currentClass, savedRules, savedOverrides]);
 
   // ── Regroupement officiel Maternelle (12 activités fixes) ───────────────
   const maternelleGroups = useMemo(() => {
@@ -329,14 +365,56 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
   };
 
   const handlePrint = () => {
+    const el = document.getElementById('bulletin-epst-content');
+    if (!el) return;
+    const printWin = window.open('', '_blank', 'width=900,height=1100');
+    if (printWin) {
+      printWin.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Bulletin EPST - ${student.nom} ${student.prenom || ''}</title>
+  <style>
+    @page { size: A4 portrait; margin: 8mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    html, body { margin: 0; padding: 0; background: #ffffff; color: #000000; font-family: Arial, sans-serif; }
+  </style>
+</head>
+<body>
+  ${el.outerHTML}
+</body>
+</html>`);
+      printWin.document.close();
+      printWin.focus();
+      setTimeout(() => {
+        printWin.print();
+        printWin.close();
+      }, 300);
+      return;
+    }
+
+    // Fallback via conteneur .printable-document si popup bloquée
+    const host = document.createElement('div');
+    host.className = 'printable-document';
+    host.appendChild(el.cloneNode(true));
+    document.body.appendChild(host);
     window.print();
+    setTimeout(() => {
+      if (document.body.contains(host)) document.body.removeChild(host);
+    }, 500);
   };
 
   const schoolName = config?.schoolName || 'Complexe Scolaire';
   const schoolSubtitle = 'République Démocratique du Congo — EPST';
-  const schoolProvince = config?.province || '';
-  const schoolSubDivision = config?.subDivision || '';
+  const schoolProvince = (config as any)?.provinceEducative || config?.province || (config as any)?.ville || '';
+  const schoolSubDivision = config?.subDivision || (config as any)?.ville || '';
   const schoolAddress = config?.address || '';
+  const schoolCodeDigits = ((config as any)?.codeEPST || (config as any)?.arreteMinisteriel || '')
+    .replace(/[^A-Za-z0-9]/g, '')
+    .toUpperCase();
+  const studentPermDigits = (((student as any).matriculeEPST || student.registrationNumber || '') as string)
+    .replace(/[^A-Za-z0-9]/g, '')
+    .toUpperCase();
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 print:hidden">
@@ -575,9 +653,14 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                                 <BulletinCell style={{ fontWeight: 900, whiteSpace: 'nowrap', verticalAlign: 'middle' }}>CODE :</BulletinCell>
                                 <BulletinCell style={{ paddingLeft: '5px', verticalAlign: 'middle' }}>
                                   <span style={{ display: 'inline-flex' }}>
-                                    {Array.from({ length: 7 }).map((_, i) => (
-                                      <span key={i} style={{ width: '16px', height: '15px', border: '0.75px solid #000', borderLeft: i === 0 ? '0.75px solid #000' : 'none', display: 'inline-block' }} />
-                                    ))}
+                                    {Array.from({ length: 7 }).map((_, i) => {
+                                      const ch = schoolCodeDigits.padEnd(7, ' ')[i];
+                                      return (
+                                        <span key={i} style={{ width: '16px', height: '15px', border: '0.75px solid #000', borderLeft: i === 0 ? '0.75px solid #000' : 'none', display: 'inline-block', textAlign: 'center', fontSize: '9px', fontWeight: 800, lineHeight: '14px' }}>
+                                          {ch === ' ' ? '\u00A0' : ch}
+                                        </span>
+                                      );
+                                    })}
                                   </span>
                                 </BulletinCell>
                               </tr>
@@ -626,9 +709,14 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                                 <BulletinCell style={{ fontWeight: 900, whiteSpace: 'nowrap', verticalAlign: 'middle' }}>N° PERM. :</BulletinCell>
                                 <BulletinCell colSpan={2} style={{ paddingLeft: '5px', verticalAlign: 'middle' }}>
                                   <div style={{ display: 'flex' }}>
-                                    {Array.from({ length: 13 }).map((_, i) => (
-                                      <span key={i} style={{ flex: 1, height: '15px', border: '0.75px solid #000', borderLeft: i === 0 ? '0.75px solid #000' : 'none', display: 'inline-block' }} />
-                                    ))}
+                                    {Array.from({ length: 13 }).map((_, i) => {
+                                      const ch = studentPermDigits.padEnd(13, ' ')[i];
+                                      return (
+                                        <span key={i} style={{ flex: 1, height: '15px', border: '0.75px solid #000', borderLeft: i === 0 ? '0.75px solid #000' : 'none', display: 'inline-block', textAlign: 'center', fontSize: '9px', fontWeight: 800, lineHeight: '14px' }}>
+                                          {ch === ' ' ? '\u00A0' : ch}
+                                        </span>
+                                      );
+                                    })}
                                   </div>
                                 </BulletinCell>
                               </tr>
@@ -902,9 +990,14 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                     <div style={{ marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <b>CODE ECOLE :</b>
                       <span style={{ display: 'inline-flex', gap: '1px' }}>
-                        {Array.from({ length: 8 }).map((_, i) => (
-                          <span key={i} style={{ width: '14px', height: '14px', border: '1px solid #000', display: 'inline-block' }} />
-                        ))}
+                        {Array.from({ length: 8 }).map((_, i) => {
+                          const ch = schoolCodeDigits.padEnd(8, ' ')[i];
+                          return (
+                            <span key={i} style={{ width: '14px', height: '14px', border: '1px solid #000', display: 'inline-block', textAlign: 'center', fontSize: '8.5px', fontWeight: 800, lineHeight: '13px' }}>
+                              {ch === ' ' ? '\u00A0' : ch}
+                            </span>
+                          );
+                        })}
                       </span>
                     </div>
                   </div>
@@ -914,7 +1007,19 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                     <div><b>PRENOM :</b> {student.prenom || '...................................'}</div>
                     <div><b>NE(E) A</b> {student.lieuNaissance || '..............................'}, <b>LE</b> {student.dateNaissance || '....../......./..........'}</div>
                     <div><b>CLASSE :</b> {currentClass?.nom || '.................................................'} <b>ANNEE SCOLAIRE :</b> {yearLabel}</div>
-                    <div><b>MATRICULE :</b> {student.registrationNumber || '...........................................'}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                      <b>N° PERM. :</b>
+                      <span style={{ display: 'inline-flex', gap: '1px' }}>
+                        {Array.from({ length: 13 }).map((_, i) => {
+                          const ch = studentPermDigits.padEnd(13, ' ')[i];
+                          return (
+                            <span key={i} style={{ width: '13px', height: '14px', border: '1px solid #000', display: 'inline-block', textAlign: 'center', fontSize: '8px', fontWeight: 800, lineHeight: '13px' }}>
+                              {ch === ' ' ? '\u00A0' : ch}
+                            </span>
+                          );
+                        })}
+                      </span>
+                    </div>
                   </div>
                 </div>
 

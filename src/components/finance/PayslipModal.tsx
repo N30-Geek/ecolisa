@@ -60,11 +60,12 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
   onPrint,
   onExportPDF,
 }) => {
-  const { currency, exchangeRate, format, config } = useSchoolConfig();
+  const { currency, currencies, referenceCurrency, exchangeRate, format, config } = useSchoolConfig();
   const printRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<FichePaie>(fiche);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [isExportingPDF, setIsExportingPDF] = useState(false);
 
   useEffect(() => { setDraft(fiche); }, [fiche]);
 
@@ -77,17 +78,25 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
 
   if (!isOpen) return null;
 
-  const fmt = (n: number, source?: string) => formatCurrency(n, currency, source || currency, exchangeRate);
+  const draftDevise = draft.devise || referenceCurrency;
+  const fmt = (n: number, source?: string) => formatCurrency(n, currency, source || draftDevise, exchangeRate);
 
   const totals = useMemo(() => {
-    const totalPrimes = draft.lignes.filter(l => l.type === 'PRIME').reduce((a, l) => a + convertCurrency(l.montant, l.devise, currency, exchangeRate), 0);
-    const totalDeductions = draft.lignes.filter(l => l.type === 'DEDUCTION').reduce((a, l) => a + convertCurrency(l.montant, l.devise, currency, exchangeRate), 0);
-    const totalAvances = draft.lignes.filter(l => l.type === 'AVANCE').reduce((a, l) => a + convertCurrency(l.montant, l.devise, currency, exchangeRate), 0);
-    const salaireBase = convertCurrency(draft.salaireBase, draft.devise, currency, exchangeRate);
+    const baseDevise = draft.devise || referenceCurrency;
+    const totalPrimes = draft.lignes
+      .filter(l => l.type === 'PRIME')
+      .reduce((a, l) => a + convertCurrency(l.montant, l.devise || baseDevise, baseDevise, exchangeRate), 0);
+    const totalDeductions = draft.lignes
+      .filter(l => l.type === 'DEDUCTION')
+      .reduce((a, l) => a + convertCurrency(l.montant, l.devise || baseDevise, baseDevise, exchangeRate), 0);
+    const totalAvances = draft.lignes
+      .filter(l => l.type === 'AVANCE')
+      .reduce((a, l) => a + convertCurrency(l.montant, l.devise || baseDevise, baseDevise, exchangeRate), 0);
+    const salaireBase = draft.salaireBase || 0;
     const salaireBrut = salaireBase + totalPrimes;
     const salaireNet = salaireBrut - totalDeductions - totalAvances;
     return { totalPrimes, totalDeductions, totalAvances, salaireBrut, salaireNet };
-  }, [draft.lignes, draft.salaireBase, draft.devise, currency, exchangeRate]);
+  }, [draft.lignes, draft.salaireBase, draft.devise, referenceCurrency, exchangeRate]);
 
   const updateDraft = (updates: Partial<FichePaie>) => setDraft(prev => ({ ...prev, ...updates }));
 
@@ -95,7 +104,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
     const libelle = type === 'PRIME' ? 'Prime' : type === 'DEDUCTION' ? 'Déduction' : 'Avance';
     setDraft(prev => ({
       ...prev,
-      lignes: [...prev.lignes, { id: uuid(), libelle, montant: 0, devise: currency, type }],
+      lignes: [...prev.lignes, { id: uuid(), libelle, montant: 0, devise: prev.devise || referenceCurrency, type }],
     }));
   };
 
@@ -113,6 +122,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
   const handleSave = () => {
     onChange({
       ...draft,
+      devise: draftDevise,
       ...totals,
     });
     setEditing(false);
@@ -120,6 +130,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
 
   const handlePrint = async () => {
     setIsPrinting(true);
+    onPrint?.();
     const electron = (window as any).electronAPI;
     if (electron?.printA4 && printRef.current) {
       try {
@@ -144,13 +155,43 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
     }, 250);
   };
 
+  const handleExportPDF = async () => {
+    if (onExportPDF) {
+      onExportPDF();
+      return;
+    }
+    if (!printRef.current) return;
+    setIsExportingPDF(true);
+    try {
+      const html2pdfModule = await import('html2pdf.js').catch(() => null);
+      if (!html2pdfModule) {
+        await handlePrint();
+        return;
+      }
+      const html2pdf = (html2pdfModule as any).default || html2pdfModule;
+      const opt = {
+        margin: 10,
+        filename: `Fiche_Paie_${(draft.numeroFiche || draft.staffName || 'agent').replace(/\s+/g, '_')}_${draft.periode}.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, logging: false },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      };
+      await html2pdf().set(opt).from(printRef.current).save();
+    } catch (err) {
+      console.warn('[Payslip] Export PDF fallback to print:', err);
+      await handlePrint();
+    } finally {
+      setIsExportingPDF(false);
+    }
+  };
+
   const periodeLabel = (p: string) => {
     const [m, y] = p.split('-');
     const monthNames = ['','Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
     return `${monthNames[parseInt(m, 10)] || m} ${y}`;
   };
 
-  const schoolName = 'ECOLISA ENTERPRISE';
+  const schoolName = config?.schoolName || (config as any)?.nom || 'ÉTABLISSEMENT SCOLAIRE';
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in" onClick={onClose}>
@@ -179,8 +220,8 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
             <button onClick={handlePrint} disabled={isPrinting} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold border hover:bg-indigo-500/10 text-indigo-600 transition-all" style={{ borderColor: 'var(--border)' }}>
               <Printer className="w-3.5 h-3.5" /> {isPrinting ? '...' : 'Imprimer'}
             </button>
-            <button onClick={onExportPDF} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold border hover:bg-rose-500/10 text-rose-600 transition-all" style={{ borderColor: 'var(--border)' }}>
-              <FileDown className="w-3.5 h-3.5" /> PDF
+            <button onClick={handleExportPDF} disabled={isExportingPDF} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold border hover:bg-rose-500/10 text-rose-600 transition-all" style={{ borderColor: 'var(--border)' }}>
+              <FileDown className="w-3.5 h-3.5" /> {isExportingPDF ? '...' : 'PDF'}
             </button>
             <button onClick={onClose} className="p-2 rounded-xl hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all">
               <X className="w-4 h-4" />
@@ -242,12 +283,13 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
                         className="input w-28 text-right text-xs py-1.5"
                       />
                       <select
-                        value={l.devise}
+                        value={l.devise || draftDevise}
                         onChange={e => updateLigne(l.id, { devise: e.target.value })}
-                        className="input text-xs py-1.5 w-20"
+                        className="input text-xs py-1.5 w-24"
                       >
-                        <option value="USD">USD</option>
-                        <option value="CDF">CDF</option>
+                        {currencies.map(c => (
+                          <option key={c.code} value={c.code}>{c.code} ({c.symbol || c.code})</option>
+                        ))}
                       </select>
                       <button onClick={() => removeLigne(l.id)} className="p-1.5 rounded-lg hover:bg-rose-500/10 text-rose-500 transition-all">
                         <Trash2 className="w-3.5 h-3.5" />
@@ -260,19 +302,19 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
                 <div className="p-3 rounded-xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
                   <p className="text-[10px] font-black uppercase text-slate-500">Salaire brut</p>
-                  <p className="text-lg font-black text-indigo-600">{fmt(totals.salaireBrut)}</p>
+                  <p className="text-lg font-black text-indigo-600">{fmt(totals.salaireBrut, draftDevise)}</p>
                 </div>
                 <div className="p-3 rounded-xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
                   <p className="text-[10px] font-black uppercase text-slate-500">Total primes</p>
-                  <p className="text-lg font-black text-emerald-600">{fmt(totals.totalPrimes)}</p>
+                  <p className="text-lg font-black text-emerald-600">{fmt(totals.totalPrimes, draftDevise)}</p>
                 </div>
                 <div className="p-3 rounded-xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
                   <p className="text-[10px] font-black uppercase text-slate-500">Total retenus</p>
-                  <p className="text-lg font-black text-rose-600">{fmt(totals.totalDeductions + totals.totalAvances)}</p>
+                  <p className="text-lg font-black text-rose-600">{fmt(totals.totalDeductions + totals.totalAvances, draftDevise)}</p>
                 </div>
                 <div className="p-3 rounded-xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
                   <p className="text-[10px] font-black uppercase text-slate-500">Net à payer</p>
-                  <p className="text-lg font-black text-emerald-700">{fmt(totals.salaireNet)}</p>
+                  <p className="text-lg font-black text-emerald-700">{fmt(totals.salaireNet, draftDevise)}</p>
                 </div>
               </div>
             </div>
@@ -362,23 +404,23 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
               <div className="w-full sm:w-2/3 space-y-2">
                 <div className="flex justify-between text-xs text-slate-600 border-b border-slate-100 pb-1">
                   <span>Salaire brut</span>
-                  <span className="font-black">{fmt(totals.salaireBrut)}</span>
+                  <span className="font-black">{fmt(totals.salaireBrut, draftDevise)}</span>
                 </div>
                 <div className="flex justify-between text-xs text-emerald-700 border-b border-slate-100 pb-1">
                   <span>Total primes</span>
-                  <span className="font-black">+ {fmt(totals.totalPrimes)}</span>
+                  <span className="font-black">+ {fmt(totals.totalPrimes, draftDevise)}</span>
                 </div>
                 <div className="flex justify-between text-xs text-rose-700 border-b border-slate-100 pb-1">
                   <span>Total retenues</span>
-                  <span className="font-black">- {fmt(totals.totalDeductions)}</span>
+                  <span className="font-black">- {fmt(totals.totalDeductions, draftDevise)}</span>
                 </div>
                 <div className="flex justify-between text-xs text-amber-700 border-b border-slate-100 pb-1">
                   <span>Total avances</span>
-                  <span className="font-black">- {fmt(totals.totalAvances)}</span>
+                  <span className="font-black">- {fmt(totals.totalAvances, draftDevise)}</span>
                 </div>
                 <div className="flex justify-between text-sm font-black text-slate-900 bg-emerald-50 p-3 rounded-xl border border-emerald-100">
                   <span className="flex items-center gap-2"><DollarSign className="w-4 h-4 text-emerald-600" /> NET À PAYER</span>
-                  <span className="text-emerald-700 text-base">{fmt(totals.salaireNet)}</span>
+                  <span className="text-emerald-700 text-base">{fmt(totals.salaireNet, draftDevise)}</span>
                 </div>
               </div>
             </div>

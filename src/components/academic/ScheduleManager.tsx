@@ -425,10 +425,20 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     });
   }, [slots, vacation, viewMode, selectedClassId, selectedTeacherId, selectedRoomName, selectedSubjectId, searchQuery]);
 
-  // STATISTIQUES DE L'EMPLOI DU TEMPS
+  // STATISTIQUES DE L'EMPLOI DU TEMPS (durée réelle en minutes / 60)
   const scheduleStats = useMemo(() => {
+    const parseMinutes = (timeStr?: string): number => {
+      if (!timeStr) return 0;
+      const [h, m] = timeStr.split(':').map(Number);
+      if (isNaN(h) || isNaN(m)) return 0;
+      return h * 60 + m;
+    };
     const totalSlots = classSlots.length;
-    const courseHours = classSlots.length * 0.85; // Heures de cours effectives
+    const totalMinutes = classSlots.reduce((sum, s) => {
+      const diff = parseMinutes(s.heureFin) - parseMinutes(s.heureDebut);
+      return sum + (diff > 0 ? diff : 45);
+    }, 0);
+    const courseHours = totalMinutes / 60;
     const uniqueSubjects = new Set(classSlots.map(s => s.matiereId)).size;
     const uniqueTeachers = new Set(classSlots.map(s => s.professeurId).filter(Boolean)).size;
 
@@ -494,6 +504,29 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
 
     const selectedSub = subjects.find(s => s.id === formData.matiereId);
     const selectedProf = teachers.find(t => t.id === formData.professeurId);
+    const roomName = (formData.salle || modalClassObj?.salle || currentClassObj?.salle || 'Salle principale').trim();
+
+    // Vérification de conflit horaire (enseignant ou salle déjà occupé le même jour avec chevauchement d'heures)
+    const allSchedules = await LocalDatabaseService.getSchedules({ schoolYearId: activeSchoolYear });
+    const checkPool = (allSchedules && allSchedules.length > 0) ? allSchedules : slots;
+    const conflict = checkPool.find((slot) => {
+      if (editingSlot && slot.id === editingSlot.id) return false;
+      if (slot.jour !== formData.jour) return false;
+      const overlaps = formData.heureDebut < slot.heureFin && formData.heureFin > slot.heureDebut;
+      if (!overlaps) return false;
+      const sameTeacher = Boolean(formData.professeurId && slot.professeurId && slot.professeurId === formData.professeurId);
+      const sameRoom = Boolean(roomName && slot.salle && slot.salle.trim().toLowerCase() === roomName.toLowerCase() && slot.classeId !== targetClassId);
+      return sameTeacher || sameRoom;
+    });
+
+    if (conflict) {
+      const sameTeacher = Boolean(formData.professeurId && conflict.professeurId === formData.professeurId);
+      const reason = sameTeacher
+        ? `L'enseignant ${conflict.nomProfesseur} est déjà programmé en ${conflict.nomClasse} (${conflict.heureDebut} - ${conflict.heureFin}).`
+        : `La salle "${conflict.salle}" est déjà occupée par ${conflict.nomClasse} (${conflict.heureDebut} - ${conflict.heureFin}).`;
+      alert(`Conflit d'horaire détecté le ${formData.jour} :\n${reason}`);
+      return;
+    }
 
     const newSlot: ScheduleSlot = {
       id: editingSlot ? editingSlot.id : uuid(),
@@ -508,7 +541,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
       nomMatiere: selectedSub?.nom || 'Discipline',
       professeurId: formData.professeurId,
       nomProfesseur: selectedProf ? `${selectedProf.prenom} ${selectedProf.nom}` : 'Enseignant',
-      salle: formData.salle || modalClassObj?.salle || currentClassObj?.salle || 'Salle principale',
+      salle: roomName,
       couleurBg: 'bg-indigo-500/15 border-indigo-500/30 text-indigo-700 dark:text-indigo-300',
     };
 

@@ -43,6 +43,8 @@ export const StudentFullFileModal: React.FC<StudentFullFileModalProps> = ({
   const [invoices, setInvoices] = useState<FactureEleve[]>([]);
   const [payments, setPayments] = useState<TransactionPaiement[]>([]);
   const [cotes, setCotes] = useState<Cote[]>([]);
+  const [presences, setPresences] = useState<any[]>([]);
+  const [activeYearName, setActiveYearName] = useState<string>('2025–2026');
   const [loadingData, setLoadingData] = useState(true);
 
   useEffect(() => {
@@ -51,7 +53,7 @@ export const StudentFullFileModal: React.FC<StudentFullFileModalProps> = ({
     const loadRealData = async () => {
       setLoadingData(true);
       try {
-        const [invList, payList, coteList] = await Promise.all([
+        const [invList, payList, coteList, presList, yearList] = await Promise.all([
           LocalDatabaseService.getInvoices().then(all => (all || []).filter(i => i.eleveId === student.id || i.studentId === student.id || i.studentId === student.registrationNumber)).catch(() => []),
           LocalDatabaseService.getPayments().then(all => (all || []).filter(p =>
             p.eleveId === student.id ||
@@ -60,11 +62,19 @@ export const StudentFullFileModal: React.FC<StudentFullFileModalProps> = ({
             p.registrationNumber === student.registrationNumber
           )).catch(() => []),
           LocalDatabaseService.getCotes({ eleveId: student.id }).catch(() => []),
+          LocalDatabaseService.getPresences({ eleveId: student.id }).catch(() => []),
+          LocalDatabaseService.getSchoolYears().catch(() => []),
         ]);
         if (!isMounted) return;
         setInvoices(invList || []);
         setPayments(payList || []);
         setCotes(coteList || []);
+        setPresences(presList || []);
+        if (yearList && yearList.length > 0) {
+          const studentYear = yearList.find(y => y.id === student.schoolYearId);
+          const activeYr = studentYear || yearList.find(y => y.statut === 'EN_COURS') || yearList[0];
+          if (activeYr?.nom) setActiveYearName(activeYr.nom);
+        }
       } catch (err) {
         console.error('[StudentFullFileModal] Erreur chargement données réelles :', err);
       } finally {
@@ -73,7 +83,25 @@ export const StudentFullFileModal: React.FC<StudentFullFileModalProps> = ({
     };
     loadRealData();
     return () => { isMounted = false; };
-  }, [isOpen, student.id, student.registrationNumber, student.nom]);
+  }, [isOpen, student.id, student.registrationNumber, student.nom, student.schoolYearId]);
+
+  // Taux d'Assiduité Réel
+  const attendanceSummary = useMemo(() => {
+    if (!presences || presences.length === 0) {
+      return { text: '100% (Aucune absence signalée)', subtext: 'Registre assiduité certifié' };
+    }
+    const total = presences.length;
+    const presentCount = presences.filter(p => {
+      const st = String(p.statut || p.status || '').toUpperCase();
+      return st === 'PRESENT' || st === 'JUSTIFIE' || st === 'RETARD';
+    }).length;
+    const absentCount = total - presentCount;
+    const pct = Math.round((presentCount / total) * 100);
+    return {
+      text: `${pct}% (${presentCount}/${total} séances)`,
+      subtext: absentCount > 0 ? `${absentCount} absence(s) non justifiée(s)` : 'Présence régulière certifiée',
+    };
+  }, [presences]);
 
   // Moyenne Académique Réelle
   const academicSummary = useMemo(() => {
@@ -181,7 +209,7 @@ export const StudentFullFileModal: React.FC<StudentFullFileModalProps> = ({
               <p style="font-size:8pt; color:#64748b; margin:0;">Code Établissement: ${schoolCodeDisplay} · ${schoolProvinceDisplay}</p>
             </td>
             <td style="width:30%; text-align:right; border:none; vertical-align:top;">
-              <p style="font-size:9pt; font-weight:bold; margin:0;">Année Scolaire 2025–2026</p>
+              <p style="font-size:9pt; font-weight:bold; margin:0;">Année Scolaire ${activeYearName}</p>
               <p style="font-size:9pt; font-weight:bold; color:#2563eb; margin:2pt 0;">Matricule: ${student.registrationNumber}</p>
             </td>
           </tr>
@@ -228,8 +256,8 @@ export const StudentFullFileModal: React.FC<StudentFullFileModalProps> = ({
         <h2>4. SYNTHÈSE ACADÉMIQUE & MINERVAL (DONNÉES RÉELLES)</h2>
         <table class="data-grid">
           <tr><th width="35%">Moyenne Générale</th><td><b style="color:#1d4ed8; font-size:11pt;">${academicSummary.text}</b> — ${academicSummary.mention}</td></tr>
-          <tr><th>Taux d'Assiduité</th><td><b>100% (Présence Régulière)</b></td></tr>
-          <tr><th>Compte Minerval 2025–2026</th><td><span class="badge-success">${financialSummary.statusText}</span></td></tr>
+          <tr><th>Taux d'Assiduité</th><td><b>${attendanceSummary.text}</b> — ${attendanceSummary.subtext}</td></tr>
+          <tr><th>Compte Minerval ${activeYearName}</th><td><span class="badge-success">${financialSummary.statusText}</span></td></tr>
         </table>
 
         <table class="signature-table">
@@ -398,7 +426,7 @@ export const StudentFullFileModal: React.FC<StudentFullFileModalProps> = ({
 
               <div className="text-right flex items-center gap-4">
                 <div className="text-right">
-                  <p className="text-xs font-black uppercase text-slate-900">Année Scolaire 2025–2026</p>
+                  <p className="text-xs font-black uppercase text-slate-900">Année Scolaire {activeYearName}</p>
                   <p className="text-[11px] font-mono font-bold text-indigo-700">Matricule: {student.registrationNumber}</p>
                 </div>
                 {student.photoUrl ? (
@@ -519,8 +547,8 @@ export const StudentFullFileModal: React.FC<StudentFullFileModalProps> = ({
               </div>
               <div className="p-3 rounded-lg border bg-slate-50 border-slate-200">
                 <p className="text-[10px] font-black uppercase text-slate-500">Taux d'Assiduité</p>
-                <p className="text-sm font-black text-emerald-700 mt-0.5">100% (Présence Régulière)</p>
-                <p className="text-[10px] font-bold text-slate-400">Registre assiduité certifié</p>
+                <p className="text-sm font-black text-emerald-700 mt-0.5">{attendanceSummary.text}</p>
+                <p className="text-[10px] font-bold text-slate-400">{attendanceSummary.subtext}</p>
               </div>
               <div className="p-3 rounded-lg border bg-slate-50 border-slate-200">
                 <p className="text-[10px] font-black uppercase text-slate-500">Compte Minerval</p>

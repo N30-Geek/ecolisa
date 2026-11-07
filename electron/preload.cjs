@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Matieres
   getSubjects:   ()      => ipcRenderer.invoke('db-get-subjects'),
   addSubject:    (s)     => ipcRenderer.invoke('db-add-subject', s),
+  updateSubject: (id, u) => ipcRenderer.invoke('db-update-subject', { id, updates: u }),
   deleteSubject: (id)    => ipcRenderer.invoke('db-delete-subject', id),
 
   // Eleves
@@ -57,6 +58,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   addEleve:    (e)       => ipcRenderer.invoke('db-add-eleve', e),
   updateEleve: (id, upd) => ipcRenderer.invoke('db-update-eleve', id, upd),
   deleteEleve: (id)      => ipcRenderer.invoke('db-delete-eleve', id),
+
+  // Parents / Tuteurs
+  getParents:   (filters) => ipcRenderer.invoke('db-get-parents', filters),
+  addParent:    (p)       => ipcRenderer.invoke('db-add-parent', p),
+  updateParent: (id, upd) => ipcRenderer.invoke('db-update-parent', id, upd),
+  deleteParent: (id)      => ipcRenderer.invoke('db-delete-parent', id),
 
   // Finances — Factures
   getInvoices: (yearId)  => ipcRenderer.invoke('db-get-invoices', yearId),
@@ -123,6 +130,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   addStaff:    (m)      => ipcRenderer.invoke('db-add-staff', m),
   updateStaff: (id, m)  => ipcRenderer.invoke('db-update-staff', id, m),
   deleteStaff: (id)     => ipcRenderer.invoke('db-delete-staff', id),
+
+  // Congés et absences du personnel
+  getStaffLeaves:   (filters) => ipcRenderer.invoke('db-get-staff-leaves', filters),
+  saveStaffLeave:   (leave)   => ipcRenderer.invoke('db-save-staff-leave', leave),
+  deleteStaffLeave: (id)      => ipcRenderer.invoke('db-delete-staff-leave', id),
 
   // Fiches de paie
   getFichesPaie:   (filters)  => ipcRenderer.invoke('db-get-fiches-paie', filters),
@@ -195,6 +207,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Journal d'audit
   getAuditLog:    (filters)            => ipcRenderer.invoke('db-get-audit-log', filters),
+  addAuditEntry:  (entry)              => ipcRenderer.invoke('db-add-audit-entry', entry),
+  clearAuditLog:  ()                   => ipcRenderer.invoke('db-clear-audit-log'),
+
+  // Délibérations officielles EPST
+  getDeliberations:   (filters) => ipcRenderer.invoke('db-get-deliberations', filters),
+  saveDeliberation:   (session) => ipcRenderer.invoke('db-save-deliberation', session),
+  deleteDeliberation: (id)      => ipcRenderer.invoke('db-delete-deliberation', id),
+
+  // Cahier des visites pédagogiques EPST
+  getPedagogicalVisits:   (filters) => ipcRenderer.invoke('db-get-pedagogical-visits', filters),
+  savePedagogicalVisit:   (visit)   => ipcRenderer.invoke('db-save-pedagogical-visit', visit),
+  deletePedagogicalVisit: (id)      => ipcRenderer.invoke('db-delete-pedagogical-visit', id),
+
+  // Inventaire du matériel & mobilier scolaire
+  getSchoolInventory:  (filters) => ipcRenderer.invoke('db-get-school-inventory', filters),
+  saveInventoryItem:   (item)    => ipcRenderer.invoke('db-save-inventory-item', item),
+  deleteInventoryItem: (id)      => ipcRenderer.invoke('db-delete-inventory-item', id),
 
   // Sauvegarde de fichier (export PDF, etc.)
   saveFile: (opts) => ipcRenderer.invoke('save-file', opts),

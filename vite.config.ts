@@ -4,6 +4,7 @@ import path from 'path';
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  base: './', // chemins relatifs : Electron charge dist/index.html via file://
   plugins: [react()],
   resolve: {
     alias: {
