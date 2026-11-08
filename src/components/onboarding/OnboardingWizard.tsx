@@ -139,6 +139,7 @@ export interface SchoolConfig {
   logoUrl: string;
   selectedCycles: string[];
   selectedOptions: string[];
+  customOptions?: { code: string; label: string; cite: string; category: string }[];
   /** @deprecated utilisez currencies/referenceCurrency/displayCurrency */
   currency: string;
   /** @deprecated remplacé par les taux dans currencies */
@@ -175,20 +176,43 @@ const PROVINCE_OPTIONS: SelectOption[] = PROVINCES_RDC.map((p) => ({
 }));
 
 const SCHOOL_TYPE_OPTIONS: SelectOption[] = [
+  { value: 'COMPLEXE_SCOLAIRE', label: 'Complexe Scolaire (Maternelle, Primaire & Secondaire)' },
+  { value: 'COLLEGE', label: 'Collège d\'Enseignement Général' },
+  { value: 'LYCEE', label: 'Lycée d\'Enseignement Secondaire' },
   { value: 'POLYVALENT', label: 'Polyvalent (Général, Technique & Commercial)' },
-  { value: 'GENERAL', label: 'Enseignement Général (Maternelle, Primaire, Scientifique)' },
-  { value: 'TECHNIQUE', label: 'Enseignement Technique & Professionnel' },
+  { value: 'GENERAL', label: 'Enseignement Général (Maternelle, Primaire, Humanités)' },
+  { value: 'TECHNIQUE', label: 'Institut Technique & Professionnel (ITI / ITP / ITC / ITA)' },
+  { value: 'MEDICAL', label: 'Institut Technique Médical (ITM / IEM)' },
+  { value: 'ECOLE_PRIMAIRE', label: 'École Primaire Autonome (EPA)' },
+  { value: 'ECOLE_MATERNELLE', label: 'École Maternelle & Jardin d\'Enfants' },
+  { value: 'CENTRE_METIERS', label: 'Centre d\'Apprentissage Professionnel & Métiers (CAP)' },
   { value: 'INTERNATIONAL', label: 'Établissement International & Bilingue' },
 ];
 
 const SCHOOL_STATUS_OPTIONS: SelectOption[] = [
   { value: 'PRIVE_AGREE', label: 'Privé Agréé (Établissement Privé)' },
-  { value: 'PUBLIC_ETAT', label: 'Public / Étatique (École Publique de l\'État)' },
+  { value: 'PUBLIC_ETAT', label: 'Public / Étatique (École Publique Non Conventionnée)' },
   { value: 'CONVENTIONNE_CATHOLIQUE', label: 'Conventionné Catholique (ECP)' },
-  { value: 'CONVENTIONNE_PROTESTANT', label: 'Conventionné Protestant (ECP)' },
+  { value: 'CONVENTIONNE_PROTESTANT', label: 'Conventionné Protestant (ECC)' },
   { value: 'CONVENTIONNE_KIMBANGUISTE', label: 'Conventionné Kimbanguiste' },
-  { value: 'CONVENTIONNE_ISLAMIQUE', label: 'Conventionné Islamique' },
-  { value: 'AUTRE', label: 'Autre Régime / Partenariat' },
+  { value: 'CONVENTIONNE_ISLAMIQUE', label: 'Conventionné Islamique (COMICO)' },
+  { value: 'CONVENTIONNE_SALUTISTE', label: 'Conventionné Salutiste (Armée du Salut)' },
+  { value: 'CONVENTIONNE_FRATERNITE', label: 'Conventionné Églises de Réveil / Fraternité' },
+  { value: 'AUTRE', label: 'Autre Régime / Réseau Consulaire' },
+];
+
+const MANUAL_CATEGORY_OPTIONS: SelectOption[] = [
+  { value: 'Technique', label: 'Technique Industrielle & Bâtiment' },
+  { value: 'Commercial', label: 'Commerciale, Économie & Gestion' },
+  { value: 'Sciences', label: 'Sciences Exactes & Technologies (STEM)' },
+  { value: 'Pédagogie', label: 'Pédagogie & Sciences de l\'Éducation' },
+  { value: 'Santé', label: 'Santé, Médicale & Sciences Infirmières' },
+  { value: 'Agricole', label: 'Agro-Pastoral, Élevage & Forêt' },
+  { value: 'Arts & Métiers', label: 'Arts & Métiers, Coupe-Couture, Hôtellerie' },
+  { value: 'Social', label: 'Sciences Sociales & Économie Familiale' },
+  { value: 'Générales', label: 'Lettres, Langues & Humanités Générales' },
+  { value: 'Professionnel', label: 'Professionnel & Cycle Court (CAP)' },
+  { value: 'Autre', label: 'Autre Filière Spécialisée' },
 ];
 
 const REGIME_TEACHING_OPTIONS: SelectOption[] = [
@@ -204,11 +228,6 @@ const ROLE_OPTIONS: SelectOption[] = [
   { value: 'DIRECTEUR_ETUDES', label: 'Directeur des Études (DE)' },
   { value: 'COMPTABLE', label: 'Comptable Intendant Général' },
 ];
-
-const NATIONAL_OPTIONS_DROPDOWN: SelectOption[] = NATIONAL_EPST_OPTIONS.map((o) => ({
-  value: o.code,
-  label: `${o.label} (${o.category})`,
-}));
 
 export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ 
   onComplete, 
@@ -237,12 +256,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   // Étape 2 : Cycles & Options EPST
   const [selectedCycles, setSelectedCycles] = useState<string[]>(['PRIMAIRE', 'CTEB', 'HUMANITES']);
-  const [selectedOptions, setSelectedOptions] = useState<string[]>([
-    'MATH_PHYS',
-    'COMMERCE',
-    'BIO_CHIMIE',
-  ]);
-  const [dropdownOptionToAdd, setDropdownOptionToAdd] = useState<string>('PEDAGOGIE');
+  const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
+  const [dropdownOptionToAdd, setDropdownOptionToAdd] = useState<string>('SCIENTIFIQUE');
+
+  // Options personnalisées / manuelles créées par l'établissement
+  const [customOptions, setCustomOptions] = useState<{ code: string; label: string; cite: string; category: string }[]>([]);
+  const [showManualOptionModal, setShowManualOptionModal] = useState<boolean>(false);
+  const [manualOptionName, setManualOptionName] = useState<string>('');
+  const [manualOptionCode, setManualOptionCode] = useState<string>('');
+  const [manualOptionCategory, setManualOptionCategory] = useState<string>('Technique');
 
   // Étape 3 : Promoteur (VIDE SANS ACCÈS CLOUD OBLIGATOIRE - PURE LOCAL)
   const [promoterName, setPromoterName] = useState('');
@@ -294,6 +316,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         if (existing.logoUrl) setLogoUrl(existing.logoUrl);
         if (existing.selectedCycles) setSelectedCycles(existing.selectedCycles);
         if (existing.selectedOptions) setSelectedOptions(existing.selectedOptions);
+        if (existing.customOptions) setCustomOptions(existing.customOptions);
         if (existing.promoterName) setPromoterName(existing.promoterName);
         if (existing.promoterRole) setPromoterRole(existing.promoterRole);
         if (existing.promoterEmail) setPromoterEmail(existing.promoterEmail);
@@ -334,10 +357,51 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     );
   };
 
+  const allAvailableOptions = [
+    ...NATIONAL_EPST_OPTIONS,
+    ...customOptions,
+  ];
+
+  const nationalOptionsDropdown: SelectOption[] = allAvailableOptions.map((o) => ({
+    value: o.code,
+    label: `${o.label} [${o.category}]`,
+  }));
+
   const addOptionFromDropdown = () => {
     if (dropdownOptionToAdd && !selectedOptions.includes(dropdownOptionToAdd)) {
       setSelectedOptions((prev) => [...prev, dropdownOptionToAdd]);
     }
+  };
+
+  const handleAddManualOption = () => {
+    const cleanName = manualOptionName.trim();
+    if (!cleanName) {
+      setErrorMsg("Veuillez renseigner le nom ou l'intitulé de l'option personnalisée.");
+      return;
+    }
+
+    const code = manualOptionCode.trim()
+      ? manualOptionCode.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_')
+      : cleanName.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Z0-9]/g, '_').slice(0, 18);
+
+    if (selectedOptions.includes(code)) {
+      setErrorMsg(`L'option "${cleanName}" (${code}) est déjà présente dans les options activées.`);
+      return;
+    }
+
+    const newOpt = {
+      code,
+      label: cleanName,
+      cite: 'CUSTOM',
+      category: manualOptionCategory || 'Sur-Mesure',
+    };
+
+    setCustomOptions((prev) => [...prev, newOpt]);
+    setSelectedOptions((prev) => [...prev, code]);
+    setManualOptionName('');
+    setManualOptionCode('');
+    setShowManualOptionModal(false);
+    setErrorMsg(null);
   };
 
   const removeOption = (optCode: string) => {
@@ -434,6 +498,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       logoUrl,
       selectedCycles,
       selectedOptions,
+      customOptions,
       currency,
       exchangeRate: exchangeRate || 2850,
       currencies: configuredCurrencies,
@@ -531,7 +596,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       {/* HEADER SUPÉRIEUR AVEC HAUTE LISIBILITÉ ET BADGE LOCAL-FIRST */}
       <header className="px-6 py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 shadow-xs">
         <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-3xl bg-gradient-to-br from-indigo-600 to-indigo-800 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25 shrink-0">
+          <div className="w-12 h-12 rounded-none bg-gradient-to-br from-indigo-600 to-indigo-800 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25 shrink-0">
             <School className="w-6 h-6 text-white" />
           </div>
           <div>
@@ -539,7 +604,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <span className="text-[10px] font-black tracking-widest text-indigo-600 dark:text-indigo-400 uppercase">
                 ECOLISA ENTERPRISE ERP
               </span>
-              <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 flex items-center gap-1">
+              <span className="px-2 py-0.5 rounded-none text-[9.5px] font-black bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 flex items-center gap-1">
                 <HardDrive className="w-3 h-3" />
                 LOCAL-FIRST (SANS INTERNET)
               </span>
@@ -555,7 +620,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           {toggleTheme && (
             <button
               onClick={toggleTheme}
-              className="w-10 h-10 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:text-indigo-600 transition-all cursor-pointer shadow-sm flex items-center justify-center"
+              className="w-10 h-10 rounded-none border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:text-indigo-600 transition-all cursor-pointer shadow-sm flex items-center justify-center"
               title="Basculer entre Mode Clair et Mode Sombre"
             >
               {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-600" />}
@@ -565,7 +630,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           {onSkip && (
             <button
               onClick={onSkip}
-              className="text-sm font-black px-5 py-2.5 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 transition-all cursor-pointer"
+              className="text-sm font-black px-5 py-2.5 rounded-none border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 transition-all cursor-pointer"
             >
               Passer
             </button>
@@ -581,7 +646,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           return (
             <div key={s.number} className="flex items-center gap-2.5">
               <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-black transition-all ${
+                className={`w-10 h-10 rounded-none flex items-center justify-center text-sm font-black transition-all ${
                   isDone
                     ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-500/25'
                     : isActive
@@ -608,7 +673,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
       {/* MESSAGE D'ERREUR */}
       {errorMsg && (
-        <div className="mx-6 mt-3 p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-400 text-xs font-black flex items-center gap-2.5">
+        <div className="mx-6 mt-3 p-3.5 rounded-none bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-400 text-xs font-black flex items-center gap-2.5">
           <span>⚠️</span>
           <span>{errorMsg}</span>
         </div>
@@ -629,8 +694,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             </div>
 
             {/* SÉLECTION DU LOGO DEPUIS L'EXPLORATEUR DE FICHIERS (LOCAL-FIRST) */}
-            <div className="p-5 rounded-3xl border flex flex-col sm:flex-row items-center gap-5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-              <div className="w-24 h-24 rounded-3xl overflow-hidden border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center shrink-0 shadow-xs">
+            <div className="p-5 rounded-none border flex flex-col sm:flex-row items-center gap-5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <div className="w-24 h-24 rounded-none overflow-hidden border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center shrink-0 shadow-xs">
                 {logoUrl ? (
                   <img src={logoUrl} alt="Logo École" className="w-full h-full object-cover" />
                 ) : (
@@ -659,7 +724,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-lg shadow-indigo-500/25 flex items-center gap-2 transition-all cursor-pointer"
+                    className="px-5 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-lg shadow-indigo-500/25 flex items-center gap-2 transition-all cursor-pointer"
                   >
                     <FolderOpen className="w-4 h-4" />
                     <span>Choisir depuis l'explorateur de fichiers...</span>
@@ -669,7 +734,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <button
                       type="button"
                       onClick={() => setLogoUrl('')}
-                      className="px-4 py-2.5 text-sm font-black rounded-full border border-red-300 dark:border-red-900/40 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 hover:bg-red-100 transition-all cursor-pointer"
+                      className="px-4 py-2.5 text-sm font-black rounded-none border border-red-300 dark:border-red-900/40 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 hover:bg-red-100 transition-all cursor-pointer"
                     >
                       Effacer le logo
                     </button>
@@ -689,7 +754,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={schoolName}
                     onChange={(e) => setSchoolName(e.target.value)}
                     placeholder="Saisissez le nom officiel de l'école (ex: Complexe Scolaire ACADEMIA)"
-                    className="w-full px-4 py-2.5 rounded-2xl border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
@@ -703,7 +768,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={secopeCode}
                     onChange={(e) => setSecopeCode(e.target.value)}
                     placeholder="ex: SECOPE-99201-KIN"
-                    className="w-full px-4 py-2.5 rounded-2xl border font-mono font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full px-4 py-2.5 rounded-none border font-mono font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
@@ -757,7 +822,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={arreteAgrement}
                     onChange={(e) => setArreteAgrement(e.target.value)}
                     placeholder="ex: Arrêté MINEPST/N°0451/2022"
-                    className="w-full px-4 py-2.5 rounded-2xl border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
@@ -785,7 +850,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={subDivision}
                     onChange={(e) => setSubDivision(e.target.value)}
                     placeholder="ex: Kinshasa-Lukunga / Gombe"
-                    className="w-full px-4 py-2.5 rounded-2xl border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
@@ -800,7 +865,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="ex: 12, Avenue de la Justice, Q. Golf, C. Gombe, Kinshasa"
-                  className="w-full px-4 py-2.5 rounded-2xl border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                  className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                   style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                 />
               </div>
@@ -826,7 +891,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="contact@votre-ecole.cd"
-                    className="w-full px-4 py-2.5 rounded-2xl border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
@@ -840,7 +905,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={motto}
                     onChange={(e) => setMotto(e.target.value)}
                     placeholder="ex: Discipline - Travail - Excellence"
-                    className="w-full px-4 py-2.5 rounded-2xl border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
@@ -857,21 +922,23 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 2. Cycles Scolaires & Liste des Options EPST RDC
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 font-medium">
-                Sélectionnez la liste des options nationales dispensées par votre établissement.
+                Activez les cycles organisés et sélectionnez ou créez sur-mesure vos options et filières.
               </p>
             </div>
 
             <div className="space-y-3">
               <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
-                Cycles Scolaires Officiels Activés
+                Cycles Scolaires Officiels Organisés
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {[
                   { code: 'PRESCHOOL', label: 'École Maternelle & Éveil', cite: 'CITE 020', desc: 'Petite, Moyenne & Grande Section' },
                   { code: 'PRIMAIRE', label: 'Éducation de Base / Primaire', cite: 'CITE 100', desc: '1ère à 6ème Année Primaire' },
                   { code: 'CTEB', label: 'Cycle Terminal CTEB (7e & 8e)', cite: 'CITE 244', desc: '7ème & 8ème Année Éducation de Base' },
-                  { code: 'HUMANITES', label: 'Humanités Générales & Tech.', cite: 'CITE 344', desc: '1ère à 4ème Humanités (Secondaire)' },
-                  { code: 'CUSTOM', label: 'Mode International / Custom', cite: 'CUSTOM', desc: 'Programmes bilingues & internationaux' },
+                  { code: 'HUMANITES', label: 'Humanités Générales & Scientifiques', cite: 'CITE 344', desc: '1ère à 4ème Humanités (Général & STEM)' },
+                  { code: 'TECHNIQUES', label: 'Humanités Techniques & Industrielles', cite: 'CITE 354', desc: 'Commerciale, ITI, Bâtiment, Agricole, ITM' },
+                  { code: 'PROFESSIONNELLES', label: 'Cycle Court & Métiers (CAP)', cite: 'CITE 354', desc: 'Formations Métiers & Cycle Accéléré' },
+                  { code: 'CUSTOM', label: 'Mode International / Sur-Mesure', cite: 'CUSTOM', desc: 'Programmes bilingues, consulaires ou spécialisés' },
                 ].map((c) => {
                   const isSelected = selectedCycles.includes(c.code);
                   return (
@@ -879,29 +946,29 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       key={c.code}
                       type="button"
                       onClick={() => toggleCycle(c.code)}
-                      className={`p-4 rounded-2xl border text-left flex items-start justify-between transition-all cursor-pointer ${
+                      className={`p-3.5 rounded-none border text-left flex items-start justify-between transition-all cursor-pointer ${
                         isSelected
                           ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-slate-900 dark:text-indigo-200 font-bold ring-1 ring-indigo-500/30'
                           : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
                       <div className="space-y-1">
-                        <div className="text-xs font-black flex items-center gap-2">
+                        <div className="text-xs font-black flex items-center gap-1.5 flex-wrap">
                           <span>{c.label}</span>
-                          <span className="px-2 py-0.5 rounded text-[9.5px] font-mono bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
+                          <span className="px-1.5 py-0.5 text-[9px] font-mono bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
                             {c.cite}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">{c.desc}</p>
                       </div>
                       <div
-                        className={`w-5 h-5 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${
+                        className={`w-4 h-4 rounded-none border flex items-center justify-center shrink-0 mt-0.5 ${
                           isSelected
                             ? 'bg-indigo-600 border-indigo-600 text-white'
                             : 'border-slate-300 dark:border-slate-700'
                         }`}
                       >
-                        {isSelected && <Check className="w-3.5 h-3.5" />}
+                        {isSelected && <Check className="w-3 h-3" />}
                       </div>
                     </button>
                   );
@@ -909,54 +976,178 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
             </div>
 
-            {/* SÉLECTEUR DÉROULANT DES OPTIONS EPST */}
-            {selectedCycles.includes('HUMANITES') && (
-              <div className="space-y-4 pt-4 border-t overflow-visible" style={{ borderColor: 'var(--border)' }}>
-                <label className="text-xs font-black uppercase text-indigo-700 dark:text-indigo-400 tracking-wider flex items-center gap-2">
-                  <Award className="w-4 h-4" /> Sélectionner & Ajouter une Option du Programme National EPST
-                </label>
+            {/* SÉLECTEUR ET AJOUT DES OPTIONS EPST */}
+            {selectedCycles.some((c) => ['HUMANITES', 'TECHNIQUES', 'PROFESSIONNELLES', 'CUSTOM'].includes(c)) && (
+              <div className="space-y-4 pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <label className="text-xs font-black uppercase text-indigo-700 dark:text-indigo-400 tracking-wider flex items-center gap-2">
+                    <Award className="w-4 h-4" /> Options & Filières Organisées (Répertoire National & Sur-Mesure)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowManualOptionModal(!showManualOptionModal)}
+                    className="px-3.5 py-1.5 rounded-none border border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/50 flex items-center gap-1.5 cursor-pointer shrink-0 transition-all"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>+ Créer une Option Manuelle (Sur-Mesure)</span>
+                  </button>
+                </div>
 
-                <div className="flex items-center gap-3">
-                  <CustomSelect
-                    options={NATIONAL_OPTIONS_DROPDOWN}
-                    value={dropdownOptionToAdd}
-                    onChange={(val) => setDropdownOptionToAdd(val)}
-                    className="flex-1"
-                  />
+                {/* MODAL / FORMULAIRE EN LIGNE D'AJOUT MANUEL D'OPTION */}
+                {showManualOptionModal && (
+                  <div className="p-4 rounded-none border border-emerald-500/40 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-black text-emerald-800 dark:text-emerald-200 uppercase tracking-wide flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                        Nouvelle Option Manuelle Spécialisée
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() => setShowManualOptionModal(false)}
+                        className="text-slate-500 hover:text-slate-700 text-xs font-bold cursor-pointer"
+                      >
+                        ✕ Fermer
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                      <div className="sm:col-span-5 space-y-1">
+                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                          Intitulé de l'option <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={manualOptionName}
+                          onChange={(e) => setManualOptionName(e.target.value)}
+                          placeholder="ex: Électromécanique Industrielle"
+                          className="w-full px-3 py-2 rounded-none border font-semibold text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                          style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                        />
+                      </div>
+
+                      <div className="sm:col-span-3 space-y-1">
+                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                          Code court (sigle)
+                        </label>
+                        <input
+                          type="text"
+                          value={manualOptionCode}
+                          onChange={(e) => setManualOptionCode(e.target.value)}
+                          placeholder="ex: ELEC_IND"
+                          className="w-full px-3 py-2 rounded-none border font-mono font-semibold text-xs uppercase focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                          style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                        />
+                      </div>
+
+                      <div className="sm:col-span-4 space-y-1">
+                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                          Domaine / Catégorie
+                        </label>
+                        <CustomSelect
+                          options={MANUAL_CATEGORY_OPTIONS}
+                          value={manualOptionCategory}
+                          onChange={(val) => setManualOptionCategory(val)}
+                          className="w-full"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowManualOptionModal(false)}
+                        className="px-3.5 py-1.5 rounded-none border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-200/50 cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAddManualOption}
+                        className="px-4 py-1.5 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Enregistrer & Activer cette Option</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* SÉLECTEUR DEPUIS LE RÉFÉRENTIEL NATIONAL EPST (50+ OPTIONS) */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                  <div className="flex-1">
+                    <CustomSelect
+                      options={nationalOptionsDropdown}
+                      value={dropdownOptionToAdd}
+                      onChange={(val) => setDropdownOptionToAdd(val)}
+                      className="w-full"
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={addOptionFromDropdown}
-                    className="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs flex items-center gap-2 transition-all cursor-pointer shrink-0"
+                    className="px-4 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Ajouter l'Option</span>
                   </button>
                 </div>
 
+                {/* LISTE DES OPTIONS ACTIVES */}
                 <div className="space-y-2 pt-2">
-                  <p className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                    Options Activées ({selectedOptions.length}) :
+                  <p className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center justify-between">
+                    <span>Options Activées ({selectedOptions.length}) :</span>
+                    {selectedOptions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOptions([])}
+                        className="text-[10px] text-red-500 hover:underline lowercase font-medium cursor-pointer"
+                      >
+                        tout effacer
+                      </button>
+                    )}
                   </p>
-                  <div className="flex flex-wrap gap-2">
-                    {selectedOptions.map((optCode) => {
-                      const optDetail = NATIONAL_EPST_OPTIONS.find((o) => o.code === optCode);
-                      return (
-                        <div
-                          key={optCode}
-                          className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-300 dark:border-indigo-800 text-indigo-800 dark:text-indigo-300 font-bold text-xs shadow-2xs"
-                        >
-                          <span>{optDetail ? optDetail.label : optCode}</span>
-                          <button
-                            type="button"
-                            onClick={() => removeOption(optCode)}
-                            className="text-indigo-500 hover:text-red-500 transition-colors cursor-pointer"
+                  {selectedOptions.length === 0 ? (
+                    <div className="p-4 rounded-none border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-500 dark:text-slate-400">
+                      Aucune option sélectionnée. Choisissez une option dans le répertoire national ci-dessus ou cliquez sur "+ Créer une Option Manuelle".
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {selectedOptions.map((optCode) => {
+                        const optDetail = allAvailableOptions.find((o) => o.code === optCode);
+                        const isCustom = customOptions.some((c) => c.code === optCode);
+                        return (
+                          <div
+                            key={optCode}
+                            className={`flex items-center gap-2 px-3 py-1.5 rounded-none border text-xs font-bold ${
+                              isCustom
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
+                                : 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-800 text-indigo-800 dark:text-indigo-300'
+                            }`}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
+                            <span>{optDetail ? optDetail.label : optCode}</span>
+                            {optDetail?.category && (
+                              <span className="px-1.5 py-0.5 text-[9px] uppercase font-mono rounded-none bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                {optDetail.category}
+                              </span>
+                            )}
+                            {isCustom && (
+                              <span className="px-1.5 py-0.5 text-[8.5px] uppercase font-black rounded-none bg-emerald-600 text-white">
+                                Sur-Mesure
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => removeOption(optCode)}
+                              title="Retirer cette option"
+                              className="text-slate-400 hover:text-red-500 transition-colors cursor-pointer ml-1"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -986,7 +1177,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={promoterName}
                     onChange={(e) => setPromoterName(e.target.value)}
                     placeholder="ex: Dr. Jean-Baptiste KABANGE"
-                    className="w-full px-4 py-2.5 rounded-2xl border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
@@ -1014,7 +1205,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={promoterEmail}
                     onChange={(e) => setPromoterEmail(e.target.value)}
                     placeholder="admin@votre-ecole.cd"
-                    className="w-full px-4 py-2.5 rounded-2xl border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
@@ -1029,7 +1220,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={promoterPhone2FA}
                     onChange={(e) => setPromoterPhone2FA(e.target.value)}
                     placeholder="+243 81 000 0000"
-                    className="w-full px-4 py-2.5 rounded-2xl border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
@@ -1047,7 +1238,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       value={promoterPassword}
                       onChange={(e) => setPromoterPassword(e.target.value)}
                       placeholder="••••••••••••"
-                      className="w-full pl-4 pr-10 py-2.5 rounded-2xl border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                      className="w-full pl-4 pr-10 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                       style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                     />
                     <button
@@ -1070,7 +1261,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="••••••••••••"
-                      className={`w-full pl-4 pr-10 py-2.5 rounded-2xl border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 ${
+                      className={`w-full pl-4 pr-10 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 ${
                         confirmPassword && confirmPassword !== promoterPassword
                           ? 'border-red-500 focus:ring-red-500/40'
                           : 'focus:ring-indigo-500/40'
@@ -1100,7 +1291,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       value={promoterPinCode}
                       onChange={(e) => setPromoterPinCode(e.target.value)}
                       placeholder="6 chiffres"
-                      className="w-full pl-4 pr-10 py-2.5 rounded-2xl border font-mono font-black text-center text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                      className="w-full pl-4 pr-10 py-2.5 rounded-none border font-mono font-black text-center text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                       style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                     />
                     <button
@@ -1113,7 +1304,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </div>
                 </div>
 
-                <div className="sm:col-span-6 p-3.5 rounded-2xl border bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 space-y-1">
+                <div className="sm:col-span-6 p-3.5 rounded-none border bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 space-y-1">
                   <div className="flex items-center gap-2 text-xs font-bold text-indigo-700 dark:text-indigo-400">
                     <Cpu className="w-4 h-4" /> Empreinte HWID Matérielle Détectée
                   </div>
@@ -1154,7 +1345,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                         key={p.id}
                         type="button"
                         onClick={() => setSubscriptionPlan(p.id as any)}
-                        className={`p-4 rounded-3xl border text-left transition-all cursor-pointer ${
+                        className={`p-4 rounded-none border text-left transition-all cursor-pointer ${
                           isSelected
                             ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-slate-900 dark:text-white ring-2 ring-indigo-500/30 shadow-xs'
                             : 'border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
@@ -1181,7 +1372,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <button
                     type="button"
                     onClick={() => setCurrency('USD')}
-                    className={`p-4 rounded-2xl border text-center transition-all cursor-pointer ${
+                    className={`p-4 rounded-none border text-center transition-all cursor-pointer ${
                       currency === 'USD'
                         ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-bold ring-1 ring-emerald-500/30'
                         : 'border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
@@ -1194,7 +1385,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <button
                     type="button"
                     onClick={() => setCurrency('CDF')}
-                    className={`p-4 rounded-2xl border text-center transition-all cursor-pointer ${
+                    className={`p-4 rounded-none border text-center transition-all cursor-pointer ${
                       currency === 'CDF'
                         ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-bold ring-1 ring-emerald-500/30'
                         : 'border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
@@ -1206,12 +1397,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl border bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+              <div className="p-4 rounded-none border bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>Validation automatique FlexPay Mobile Money (M-Pesa, Orange, Airtel)</span>
                 </div>
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] uppercase font-black">
+                <span className="px-2.5 py-1 rounded-none bg-emerald-600 text-white text-[10px] uppercase font-black">
                   Intégré RDC
                 </span>
               </div>
@@ -1222,7 +1413,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         {/* ── ÉTAPE 5 : RECAPITULATIF & VALIDATION PERSISTANTE ── */}
         {currentStep === 5 && (
           <div className="space-y-6 animate-fade-in text-center py-4 max-w-5xl mx-auto">
-            <div className="w-16 h-16 rounded-3xl bg-emerald-500/20 text-emerald-500 border border-emerald-500/30 flex items-center justify-center mx-auto shadow-xs">
+            <div className="w-16 h-16 rounded-none bg-emerald-500/20 text-emerald-500 border border-emerald-500/30 flex items-center justify-center mx-auto shadow-xs">
               <Sparkles className="w-8 h-8 text-emerald-500" />
             </div>
 
@@ -1235,7 +1426,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </p>
             </div>
 
-            <div className="p-6 rounded-3xl border text-left text-xs space-y-3 font-semibold max-w-xl mx-auto shadow-xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+            <div className="p-6 rounded-none border text-left text-xs space-y-3 font-semibold max-w-xl mx-auto shadow-xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
               <div className="flex justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
                 <span className="text-slate-500 dark:text-slate-400 uppercase font-black text-[10px]">Établissement :</span>
                 <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm">{schoolName || 'N/A'}</span>
@@ -1245,8 +1436,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <span className="font-bold text-slate-800 dark:text-slate-200">{schoolType} · {arreteAgrement || 'Non spécifié'}</span>
               </div>
               <div className="flex justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-slate-500 dark:text-slate-400 uppercase font-black text-[10px]">Options EPST ({selectedOptions.length}) :</span>
-                <span className="font-bold text-emerald-700 dark:text-emerald-400">{selectedCycles.join(', ')}</span>
+                <span className="text-slate-500 dark:text-slate-400 uppercase font-black text-[10px]">Cycles scolaires activés :</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200">{selectedCycles.join(', ')}</span>
+              </div>
+              <div className="flex justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
+                <span className="text-slate-500 dark:text-slate-400 uppercase font-black text-[10px]">Options & Filières ({selectedOptions.length}) :</span>
+                <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                  {selectedOptions.length > 0
+                    ? `${selectedOptions.length} option(s) configurée(s)${customOptions.length > 0 ? ` (dont ${customOptions.length} sur-mesure)` : ''}`
+                    : 'Aucune (Tronc commun standard)'}
+                </span>
               </div>
               <div className="flex justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
                 <span className="text-slate-500 dark:text-slate-400 uppercase font-black text-[10px]">Promoteur Racine & 2FA :</span>
@@ -1278,7 +1477,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <button
               type="button"
               onClick={handlePrev}
-              className="px-6 py-3 rounded-full text-sm font-black border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all cursor-pointer flex items-center gap-2"
+              className="px-6 py-3 rounded-none text-sm font-black border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all cursor-pointer flex items-center gap-2"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Précédent</span>
@@ -1289,7 +1488,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <button
               type="button"
               onClick={handleNext}
-              className="px-7 py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-black shadow-lg shadow-indigo-500/25 flex items-center gap-2 transition-all cursor-pointer"
+              className="px-7 py-3 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-black shadow-lg shadow-indigo-500/25 flex items-center gap-2 transition-all cursor-pointer"
             >
               <span>Continuer l'Assistant</span>
               <ArrowRight className="w-4 h-4" />
@@ -1298,7 +1497,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <button
               type="button"
               onClick={handleFinish}
-              className="px-8 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-black shadow-lg shadow-emerald-500/25 flex items-center gap-2 transition-all cursor-pointer"
+              className="px-8 py-3 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-black shadow-lg shadow-emerald-500/25 flex items-center gap-2 transition-all cursor-pointer"
             >
               <CheckCircle2 className="w-5 h-5" />
               <span>Valider & Aller à la Connexion</span>

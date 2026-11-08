@@ -1,4 +1,5 @@
 import { EPST_SECTIONS_OPTIONS } from '../data/referentielEpstData';
+import { NATIONAL_EPST_OPTIONS } from '../data/referentielEPST';
 import type { Eleve, ClasseScolaire } from '../types';
 
 /**
@@ -87,6 +88,10 @@ export function normalizeOptionCode(value?: string | null): string | undefined {
   const official = EPST_SECTIONS_OPTIONS.find(o => o.value === upper);
   if (official) return official.value;
 
+  // Répertoire national élargi EPST RDC (50+ options)
+  const national = NATIONAL_EPST_OPTIONS.find(o => o.code === upper);
+  if (national) return national.code;
+
   // Alias
   const key = raw.toLowerCase().replace(/[_\-/\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
   const alias = OPTION_ALIASES[key];
@@ -100,6 +105,11 @@ export function normalizeOptionCode(value?: string | null): string | undefined {
     if (labelNorm.includes(lower) || lower.includes(labelNorm)) return opt.value;
   }
 
+  for (const nat of NATIONAL_EPST_OPTIONS) {
+    const labelNorm = nat.label.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (labelNorm.includes(lower) || lower.includes(labelNorm)) return nat.code;
+  }
+
   // Retourne la valeur nettoyée en majuscules avec underscores
   return raw.toUpperCase().replace(/[-\s/]+/g, '_');
 }
@@ -107,6 +117,8 @@ export function normalizeOptionCode(value?: string | null): string | undefined {
 export function getOptionLabel(value?: string | null): string {
   if (!value) return '—';
   const code = normalizeOptionCode(value) || value;
+  const national = NATIONAL_EPST_OPTIONS.find(o => o.code === code || o.code === value);
+  if (national) return national.label;
   const opt = EPST_SECTIONS_OPTIONS.find(o => o.value === code);
   return opt?.label || value;
 }

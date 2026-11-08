@@ -312,20 +312,77 @@ export const PROVINCES_RDC = [
 ];
 
 // LISTE OFFICIELLE COMPLÈTE DES OPTIONS DE L'ENSEIGNEMENT NATIONAL EPST RDC
+// Source : DIPROMAD / Ministère de l'Éducation Nationale et Nouvelle Citoyenneté (EPST)
 export const NATIONAL_EPST_OPTIONS: { code: string; label: string; cite: string; category: string }[] = [
-  { code: 'MATH_PHYS', label: 'Mathématique-Physique (STEM)', cite: 'CITE 344', category: 'Sciences' },
-  { code: 'BIO_CHIMIE', label: 'Chimie-Biologie (SVT)', cite: 'CITE 344', category: 'Sciences' },
-  { code: 'COMMERCE', label: 'Commerciale & Gestion (OHADA)', cite: 'CITE 344', category: 'Commercial' },
-  { code: 'PEDAGOGIE', label: 'Pédagogie Générale (Sciences Éducation)', cite: 'CITE 344', category: 'Pédagogie' },
-  { code: 'LITTERAIRE', label: 'Littéraire & Langues (Latin-Philo)', cite: 'CITE 344', category: 'Humanités' },
-  { code: 'TECHNIQUE', label: 'Technique Industrielle & Électricité', cite: 'CITE 344', category: 'Technique' },
-  { code: 'MECANIQUE', label: 'Mécanique Générale & Automobile', cite: 'CITE 344', category: 'Technique' },
-  { code: 'AGRONOMIE', label: 'Agronomie & Agriculture Générale', cite: 'CITE 344', category: 'Agro-Pasteur' },
-  { code: 'COUPE_COUTURE', label: 'Coupe & Couture (Habillement)', cite: 'CITE 344', category: 'Arts & Métiers' },
-  { code: 'INFORMATIQUE', label: 'Informatique de Gestion & Réseaux', cite: 'CITE 344', category: 'Nouvelles Tech' },
-  { code: 'SOCIALE', label: 'Sociale & Économie Familiale', cite: 'CITE 344', category: 'Social' },
-  { code: 'ARTS', label: 'Arts Plastiques & Musique', cite: 'CITE 344', category: 'Culture' },
-  { code: 'SANTE', label: 'Sages-Femmes & Infirmerie Scolaire', cite: 'CITE 344', category: 'Santé' },
+  // ── 1. Humanités Générales & Scientifiques ──
+  { code: 'MATH_PHYS', label: 'Mathématique-Physique (Scientifique B)', cite: 'CITE 344', category: 'Sciences' },
+  { code: 'BIO_CHIMIE', label: 'Chimie-Biologie (Sciences de la Vie et Terre)', cite: 'CITE 344', category: 'Sciences' },
+  { code: 'LAT_PHILO', label: 'Latin-Philosophie (Lettres Humaines)', cite: 'CITE 344', category: 'Générales' },
+  { code: 'LITTERAIRE', label: 'Littéraire & Langues (Lettres Modernes)', cite: 'CITE 344', category: 'Générales' },
+  { code: 'LAT_GREC', label: 'Latin-Grec (Lettres Classiques)', cite: 'CITE 344', category: 'Générales' },
+  { code: 'SCIENCES_SOC', label: 'Sciences Sociales & Économiques', cite: 'CITE 344', category: 'Générales' },
+
+  // ── 2. Humanités Pédagogiques (Formation des Enseignants) ──
+  { code: 'PEDAGOGIE', label: "Pédagogie Générale (Sciences de l'Éducation)", cite: 'CITE 344', category: 'Pédagogie' },
+  { code: 'PEDA_MAT', label: 'Pédagogie Maternelle / Éducateurs Préscolaires', cite: 'CITE 344', category: 'Pédagogie' },
+  { code: 'HPR', label: 'Humanités Pédagogiques Rénovées (HPR - APC)', cite: 'CITE 344', category: 'Pédagogie' },
+  { code: 'EDU_PHY', label: 'Éducation Physique & Sports (EPS)', cite: 'CITE 344', category: 'Pédagogie' },
+
+  // ── 3. Humanités Commerciales, Gestion & Économie (OHADA) ──
+  { code: 'COMMERCE', label: 'Commerciale & Gestion (Comptabilité & Fiscalité OHADA)', cite: 'CITE 344', category: 'Commercial' },
+  { code: 'INFORMATIQUE', label: 'Informatique de Gestion & Réseaux', cite: 'CITE 344', category: 'Commercial' },
+  { code: 'SECR_ADMIN', label: 'Secrétariat-Administration & Bureautique', cite: 'CITE 344', category: 'Commercial' },
+  { code: 'DOUANE_TRANS', label: 'Douane, Transit & Commerce Extérieur', cite: 'CITE 344', category: 'Commercial' },
+  { code: 'MARKETING_VENTE', label: 'Marketing, Vente & Distribution', cite: 'CITE 344', category: 'Commercial' },
+  { code: 'FINANCE_BANQUE', label: 'Finance, Microfinance & Banque', cite: 'CITE 344', category: 'Commercial' },
+
+  // ── 4. Humanités Techniques Industrielles & Bâtiment ──
+  { code: 'ELECTRICITE', label: 'Électricité Générale & Électrotechnique Industrielle', cite: 'CITE 354', category: 'Technique' },
+  { code: 'ELECTRONIQUE', label: 'Électronique, Télécommunications & Systèmes', cite: 'CITE 354', category: 'Technique' },
+  { code: 'MECANIQUE', label: 'Mécanique Générale & Productique', cite: 'CITE 354', category: 'Technique' },
+  { code: 'MEC_AUTO', label: 'Mécanique Automobile & Motorisation', cite: 'CITE 354', category: 'Technique' },
+  { code: 'CONST_BAT', label: 'Construction & Bâtiment (Génie Civil, Maçonnerie)', cite: 'CITE 354', category: 'Technique' },
+  { code: 'DESSIN_BAT', label: 'Dessin de Bâtiment & Architecture Technique', cite: 'CITE 354', category: 'Technique' },
+  { code: 'CHAUDRONNERIE', label: 'Chaudronnerie, Tôlerie & Soudure Industrielle', cite: 'CITE 354', category: 'Technique' },
+  { code: 'METALLURGIE', label: 'Métallurgie & Fonderie', cite: 'CITE 354', category: 'Technique' },
+  { code: 'CHIMIE_IND', label: 'Chimie Industrielle & Génie des Procédés', cite: 'CITE 354', category: 'Technique' },
+  { code: 'MINES_GEOL', label: 'Mines, Géologie & Carrières', cite: 'CITE 354', category: 'Technique' },
+  { code: 'PETROLE_GAZ', label: 'Pétrole, Gaz & Hydrocarbures', cite: 'CITE 354', category: 'Technique' },
+  { code: 'MENUISERIE', label: 'Menuiserie, Ébénisterie & Industrie du Bois', cite: 'CITE 354', category: 'Technique' },
+  { code: 'FROID_CLIM', label: 'Froid, Climatisation & Réfrigération', cite: 'CITE 354', category: 'Technique' },
+  { code: 'IMPRIMERIE', label: 'Imprimerie, Sérigraphie & Arts Graphiques', cite: 'CITE 354', category: 'Technique' },
+  { code: 'TOPOGRAPHIE', label: 'Topographie, Géomatique & Arpentage', cite: 'CITE 354', category: 'Technique' },
+
+  // ── 5. Humanités Techniques Agricoles, Pastorales & Environnement ──
+  { code: 'AGRONOMIE', label: 'Agriculture Générale & Agronomie', cite: 'CITE 354', category: 'Agricole' },
+  { code: 'VETERINAIRE', label: 'Vétérinaire, Élevage & Zootechnie', cite: 'CITE 354', category: 'Agricole' },
+  { code: 'FORESTERIE', label: 'Foresterie, Eaux et Forêts & Environnement', cite: 'CITE 354', category: 'Agricole' },
+  { code: 'PECHE_PISCI', label: 'Pêche & Pisciculture', cite: 'CITE 354', category: 'Agricole' },
+  { code: 'INDUSTRIE_AGRO', label: 'Industries Agroalimentaires & Transformation', cite: 'CITE 354', category: 'Agricole' },
+
+  // ── 6. Humanités Sociales, Artistiques, Hôtellerie & Métiers ──
+  { code: 'COUPE_COUTURE', label: 'Coupe & Couture (Stylisme, Modélisme & Habillement)', cite: 'CITE 354', category: 'Arts & Métiers' },
+  { code: 'HOTELLERIE', label: 'Hôtellerie, Restauration & Arts Culinaires', cite: 'CITE 354', category: 'Services' },
+  { code: 'TOURISME', label: 'Tourisme, Loisirs & Écotourisme', cite: 'CITE 354', category: 'Services' },
+  { code: 'SOCIALE', label: 'Sciences Sociales & Développement Communautaire', cite: 'CITE 344', category: 'Social' },
+  { code: 'NUTRITION', label: 'Nutrition, Diététique & Économie Familiale', cite: 'CITE 354', category: 'Social' },
+  { code: 'ESTHETIQUE', label: 'Esthétique, Coiffure & Soins Corporels', cite: 'CITE 354', category: 'Arts & Métiers' },
+  { code: 'ARTS', label: 'Arts Plastiques, Peinture, Sculpture & Céramique', cite: 'CITE 354', category: 'Arts & Culture' },
+  { code: 'ARTS_DRAM', label: 'Arts Dramatiques, Cinéma & Audiovisuel', cite: 'CITE 354', category: 'Arts & Culture' },
+  { code: 'MUSIQUE', label: 'Musique, Musicologie & Pratique Instrumentale', cite: 'CITE 354', category: 'Arts & Culture' },
+
+  // ── 7. Humanités Médicales & Techniques de Santé (ITM / IEM) ──
+  { code: 'SANTE', label: 'Sciences Infirmières / Soins Généraux (Niveau A2)', cite: 'CITE 354', category: 'Santé' },
+  { code: 'LABO_MED', label: 'Techniques de Laboratoire Médical & Analyses Biomédicales', cite: 'CITE 354', category: 'Santé' },
+  { code: 'PHARMACIE', label: 'Pharmacie Auxiliaire & Préparations Officinales', cite: 'CITE 354', category: 'Santé' },
+  { code: 'ACCOUCHEMENT', label: 'Sages-Femmes & Santé Maternelle', cite: 'CITE 354', category: 'Santé' },
+  { code: 'SANTE_COMM', label: 'Santé Publique & Hygiène Communautaire', cite: 'CITE 354', category: 'Santé' },
+
+  // ── 8. Enseignement Professionnel & Cycle Court (CAP) ──
+  { code: 'MEC_MOTO', label: 'Mécanique Moto & Petits Moteurs Thermiques', cite: 'CITE 354', category: 'Professionnel' },
+  { code: 'PLOMBERIE', label: 'Plomberie Sanitaire & Tuyauterie Industrielle', cite: 'CITE 354', category: 'Professionnel' },
+  { code: 'MACONNERIE', label: 'Maçonnerie, Carrelage & Gros Œuvre', cite: 'CITE 354', category: 'Professionnel' },
+  { code: 'BOULANGERIE', label: 'Boulangerie & Pâtisserie Artisanale', cite: 'CITE 354', category: 'Professionnel' },
 ];
 
 // ─── Fonctions Utilitaires ────────────────────────────────────────────────────
