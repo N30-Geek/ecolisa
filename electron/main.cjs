@@ -3725,8 +3725,20 @@ function createWindow() {
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
+    console.log('[ECOLISA] webContents did-finish-load OK! Title:', mainWindow ? mainWindow.getTitle() : 'N/A');
     applyConfiguredZoom();
   });
+
+  mainWindow.webContents.on('dom-ready', () => {
+    console.log('[ECOLISA] webContents dom-ready OK!');
+  });
+
+  mainWindow.on('show', () => console.log('[ECOLISA] Window event: show'));
+  mainWindow.on('focus', () => console.log('[ECOLISA] Window event: focus'));
+  mainWindow.on('blur', () => console.log('[ECOLISA] Window event: blur'));
+  mainWindow.on('minimize', () => console.log('[ECOLISA] Window event: minimize'));
+  mainWindow.on('restore', () => console.log('[ECOLISA] Window event: restore'));
+  mainWindow.on('maximize', () => console.log('[ECOLISA] Window event: maximize'));
 
   // Support des raccourcis de zoom haute résolution (Ctrl + / Ctrl - / Ctrl 0)
   mainWindow.webContents.on('before-input-event', (event, input) => {
