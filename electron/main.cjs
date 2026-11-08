@@ -3711,11 +3711,16 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     console.log('[ECOLISA] Evenement ready-to-show recu -> affichage et premier plan de la fenetre.');
     applyConfiguredZoom();
-    mainWindow.setAlwaysOnTop(true);
     mainWindow.show();
     mainWindow.maximize();
     mainWindow.focus();
-    mainWindow.setAlwaysOnTop(false);
+    mainWindow.moveTop();
+    mainWindow.setAlwaysOnTop(true);
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setAlwaysOnTop(false);
+      }
+    }, 800);
     mainWindow.flashFrame(true);
   });
 
