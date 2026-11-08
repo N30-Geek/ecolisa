@@ -25,32 +25,12 @@ interface TitleBarProps {
 
 export const TitleBar: React.FC<TitleBarProps> = ({ isOnline }) => {
   const [isMaximized, setIsMaximized] = useState(true);
-  const [zoomFactor, setZoomFactorState] = useState<number>(0.85);
 
   useEffect(() => {
     if (window.electronAPI?.isMaximized) {
       window.electronAPI.isMaximized().then(setIsMaximized).catch(() => {});
     }
-    if (window.electronAPI?.getZoomFactor) {
-      window.electronAPI.getZoomFactor().then(f => {
-        if (typeof f === 'number') setZoomFactorState(f);
-      }).catch(() => {});
-    }
   }, []);
-
-  const changeZoom = async (delta: number) => {
-    if (!window.electronAPI?.setZoomFactor) return;
-    const cur = zoomFactor;
-    const next = Math.max(0.6, Math.min(1.4, Number((cur + delta).toFixed(2))));
-    const res = await window.electronAPI.setZoomFactor(next);
-    setZoomFactorState(res);
-  };
-
-  const resetZoom = async () => {
-    if (!window.electronAPI?.setZoomFactor) return;
-    const res = await window.electronAPI.setZoomFactor(0.85);
-    setZoomFactorState(res);
-  };
 
   const handleMinimize = () => { window.electronAPI?.minimize(); };
   const handleMaximize = () => {
@@ -119,33 +99,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isOnline }) => {
         </div>
       </div>
 
-      {/* ── Right: Zoom Controls & Window Controls ── */}
+      {/* ── Right: Window Controls ── */}
       <div className="flex items-center gap-1.5 -mr-1" style={noDragStyle}>
-        {window.electronAPI?.setZoomFactor && (
-          <div className="flex items-center gap-0.5 mr-2 px-1 py-0.5 bg-slate-500/10 text-[10px] font-bold border border-slate-500/20">
-            <button
-              onClick={() => changeZoom(-0.05)}
-              className="w-4 h-4 flex items-center justify-center hover:bg-slate-500/20 transition-all cursor-pointer text-slate-400 hover:text-white"
-              title="Réduire l'échelle (Ctrl -)"
-            >
-              -
-            </button>
-            <button
-              onClick={resetZoom}
-              className="px-1 text-[9.5px] tabular-nums hover:underline cursor-pointer text-slate-300"
-              title="Réinitialiser l'échelle à 85% (Ctrl 0)"
-            >
-              {Math.round(zoomFactor * 100)}%
-            </button>
-            <button
-              onClick={() => changeZoom(0.05)}
-              className="w-4 h-4 flex items-center justify-center hover:bg-slate-500/20 transition-all cursor-pointer text-slate-400 hover:text-white"
-              title="Agrandir l'échelle (Ctrl +)"
-            >
-              +
-            </button>
-          </div>
-        )}
         <button
           onClick={handleMinimize}
           className="w-7 h-6 flex items-center justify-center rounded hover:bg-slate-500/15 active:scale-90 transition-all cursor-pointer"
