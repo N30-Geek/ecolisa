@@ -7,12 +7,12 @@ import type { AppSettings, ThemeConfig } from '../types';
  * 'system' suit prefers-color-scheme de l'OS.
  */
 export const DEFAULT_THEME_CONFIG: ThemeConfig = {
-  accentColor: '#6366f1',
+  accentColor: '#0284c7',
   appearance: 'system',
-  fontScale: 'medium',
-  density: 'comfortable',
+  fontScale: 'small',
+  density: 'compact',
   fontFamily: 'sans',
-  borderRadius: 'rounded',
+  borderRadius: 'sharp',
 };
 
 export type ResolvedTheme = 'light' | 'dark';
@@ -90,24 +90,29 @@ const FONT_STACKS: Record<ThemeConfig['fontFamily'], string | null> = {
 };
 
 const FONT_SIZES: Record<ThemeConfig['fontScale'], string | null> = {
-  small: '13px',
-  medium: null, // null = clamp() responsive du stylesheet
-  large: '17px',
+  small: '12px',
+  medium: '12.5px',
+  large: '14px',
+};
+
+const ZERO_RADIUS_MAP: Record<string, string> = {
+  '--radius-none': '0px',
+  '--radius-sm': '0px',
+  '--radius-md': '0px',
+  '--radius-lg': '0px',
+  '--radius-xl': '0px',
+  '--radius-2xl': '0px',
+  '--radius-3xl': '0px',
+  '--radius-full': '0px',
 };
 
 const RADIUS_PRESETS: Record<NonNullable<ThemeConfig['borderRadius']>, Record<string, string> | null> = {
-  sharp: {
-    '--radius-sm': '2px', '--radius-md': '4px', '--radius-lg': '6px',
-    '--radius-xl': '8px', '--radius-2xl': '10px', '--radius-3xl': '12px',
-  },
-  rounded: null, // valeurs par défaut du stylesheet
-  extra: {
-    '--radius-sm': '12px', '--radius-md': '16px', '--radius-lg': '22px',
-    '--radius-xl': '26px', '--radius-2xl': '30px', '--radius-3xl': '36px',
-  },
+  sharp: ZERO_RADIUS_MAP,
+  rounded: ZERO_RADIUS_MAP,
+  extra: ZERO_RADIUS_MAP,
 };
 
-const RADIUS_VARS = ['--radius-sm', '--radius-md', '--radius-lg', '--radius-xl', '--radius-2xl', '--radius-3xl'];
+const RADIUS_VARS = ['--radius-none', '--radius-sm', '--radius-md', '--radius-lg', '--radius-xl', '--radius-2xl', '--radius-3xl', '--radius-full'];
 
 // Variables injectées dynamiquement (pour nettoyage éventuel)
 const ACCENT_VARS = [
@@ -216,15 +221,10 @@ export function applyThemeVariables(theme: ThemeConfig, mode: ResolvedTheme): vo
   else root.style.removeProperty('--font-sans');
 
   // 5) Densité → attribut consommé par index.css
-  root.dataset.density = theme.density || 'comfortable';
+  root.dataset.density = theme.density || 'compact';
 
-  // 6) Rayon de bordure
-  const radius = RADIUS_PRESETS[theme.borderRadius || 'rounded'];
-  if (radius) {
-    Object.entries(radius).forEach(([k, v]) => root.style.setProperty(k, v));
-  } else {
-    RADIUS_VARS.forEach((v) => root.style.removeProperty(v));
-  }
+  // 6) Rayon de bordure : 0px strict partout
+  RADIUS_VARS.forEach((v) => root.style.setProperty(v, '0px'));
 
   // 7) Accessibilité
   if (theme.reducedMotion) root.dataset.reducedMotion = 'true';
@@ -299,13 +299,20 @@ export const useThemeConfig = (): UseThemeConfigReturn => {
       setAppSettings(settings);
 
       if (settings?.themeConfig) {
-        setThemeConfig({ ...DEFAULT_THEME_CONFIG, ...settings.themeConfig });
+        setThemeConfig({
+          ...DEFAULT_THEME_CONFIG,
+          ...settings.themeConfig,
+          borderRadius: 'sharp',
+          density: 'compact',
+        });
       } else {
         // Migration douce : l'ancienne préférence vivait dans localStorage('ecolisa_theme')
         const legacy = (localStorage.getItem('ecolisa_theme') as 'dark' | 'light' | null);
         setThemeConfig({
           ...DEFAULT_THEME_CONFIG,
           appearance: legacy === 'dark' || legacy === 'light' ? legacy : 'system',
+          borderRadius: 'sharp',
+          density: 'compact',
         });
       }
     } catch (e) {
@@ -335,7 +342,12 @@ export const useThemeConfig = (): UseThemeConfigReturn => {
   }, [themeConfig, resolvedTheme]);
 
   const applyThemeConfig = useCallback(async (theme: ThemeConfig) => {
-    const merged: ThemeConfig = { ...DEFAULT_THEME_CONFIG, ...theme };
+    const merged: ThemeConfig = {
+      ...DEFAULT_THEME_CONFIG,
+      ...theme,
+      borderRadius: 'sharp',
+      density: 'compact',
+    };
     setThemeConfig(merged);
     setAppSettings((prev) => {
       const next: AppSettings = { ...(prev || {}), themeConfig: merged };

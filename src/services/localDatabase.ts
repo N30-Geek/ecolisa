@@ -127,104 +127,8 @@ const memoryDb: Record<string, any[]> = {
   invoiceSendingHistory: [],
   staffLeaves: [],
   deliberations: [],
-  pedagogicalVisits: [
-    {
-      id: 'visite_demo_1',
-      dateVisite: '2025-10-15',
-      heureDebut: '08:30',
-      heureFin: '09:20',
-      typeVisiteur: 'INSPECTEUR_EPST',
-      nomVisiteur: 'Insp. Kabongo Mutombo',
-      qualiteVisiteur: 'Inspecteur Pool Secondaire EPST',
-      nomEnseignant: 'Prof. Ilunga Kabasele',
-      nomClasse: '3ème Scientifique',
-      nomMatiere: 'Mathématiques',
-      sujetLecon: 'Résolution des équations trigonométriques du second degré',
-      pointsForts: 'Maîtrise remarquable de la matière, participation active des élèves et tenue régulière du journal de classe.',
-      pointsAAmeliorer: 'Multiplier les exercices d’application au tableau pour les élèves moins rapides.',
-      recommandations: 'Poursuivre avec la méthode participative et vérifier les cahiers d’exercices chaque quinzaine.',
-      coteChiffree: 82,
-      appreciationGlobale: 'TRES_BIEN',
-      statutSuivi: 'VERIFIE',
-    },
-    {
-      id: 'visite_demo_2',
-      dateVisite: '2025-11-04',
-      heureDebut: '10:15',
-      heureFin: '11:05',
-      typeVisiteur: 'CHEF_ETABLISSEMENT',
-      nomVisiteur: 'Préfet des Études',
-      qualiteVisiteur: 'Chef d’Établissement',
-      nomEnseignant: 'Mme Mbuyi Chantal',
-      nomClasse: '7ème CTEB',
-      nomMatiere: 'Français',
-      sujetLecon: 'Analyse grammaticale et accord du participe passé',
-      pointsForts: 'Bonne diction, supports didactiques clairs et discipline exemplaire en classe.',
-      pointsAAmeliorer: 'Gestion du temps sur la phase d’évaluation écrite en fin de séance.',
-      recommandations: 'Réserver 10 minutes systématiques au contrôle rapide des acquis en fin de leçon.',
-      coteChiffree: 76,
-      appreciationGlobale: 'BIEN',
-      statutSuivi: 'APPLIQUE',
-    },
-  ],
-  schoolInventory: [
-    {
-      id: 'inv_mat_1',
-      codeInventaire: 'INV-MOB-001',
-      designation: 'Bancs-pupitres biplaces en bois massif',
-      categorie: 'MOBILIER',
-      quantite: 120,
-      etat: 'BON',
-      localisation: 'Bâtiment A — Salles Primaire & CTEB',
-      valeurUnitaire: 45,
-      devise: 'USD',
-      dateAcquisition: '2024-08-20',
-      sourceFinancement: 'FONDS_PROPRES',
-      observations: 'Vérifiés avant la rentrée scolaire',
-    },
-    {
-      id: 'inv_mat_2',
-      codeInventaire: 'INV-INF-001',
-      designation: 'Ordinateurs de bureau Core i5 (Salle Informatique)',
-      categorie: 'INFORMATIQUE',
-      quantite: 25,
-      etat: 'NEUF',
-      localisation: 'Laboratoire Informatique — Bloc B',
-      valeurUnitaire: 480,
-      devise: 'USD',
-      dateAcquisition: '2025-01-12',
-      sourceFinancement: 'FONDS_PROPRES',
-      observations: 'Équipés d’onduleurs stabilisés',
-    },
-    {
-      id: 'inv_mat_3',
-      codeInventaire: 'INV-LAB-001',
-      designation: 'Microscopes optiques binoculaires & kits de chimie',
-      categorie: 'LABORATOIRE',
-      quantite: 15,
-      etat: 'BON',
-      localisation: 'Laboratoire Sciences — Humanités Scientifiques',
-      valeurUnitaire: 220,
-      devise: 'USD',
-      dateAcquisition: '2024-09-05',
-      sourceFinancement: 'DOTATION_EPST',
-      observations: 'Entretien semestriel effectué',
-    },
-    {
-      id: 'inv_mat_4',
-      codeInventaire: 'INV-MAN-001',
-      designation: 'Lot de manuels scolaires conformes au programme national EPST',
-      categorie: 'MANUELS_SCOLAIRES',
-      quantite: 350,
-      etat: 'BON',
-      localisation: 'Bibliothèque Centrale',
-      valeurUnitaire: 12,
-      devise: 'USD',
-      dateAcquisition: '2024-09-01',
-      sourceFinancement: 'DOTATION_EPST',
-      observations: 'Couvre les cycles Primaire, CTEB et Humanités',
-    },
-  ],
+  pedagogicalVisits: [],
+  schoolInventory: [],
 };
 
 const loadFallbackStorage = (key: string): any[] => {
@@ -2547,9 +2451,22 @@ export class LocalDatabaseService {
     memoryDb.presences = [];
     memoryDb.expenses = [];
     memoryDb.auditLog = [];
+    memoryDb.pedagogicalVisits = [];
+    memoryDb.schoolInventory = [];
     memoryDb.classes.forEach(c => c.nombreEleves = 0);
     memoryDb.schoolYears.forEach(y => y.nombreElevesTotal = 0);
-    return { success: true, message: 'Base de données nettoyée avec succès (0 élève, 0 enseignant).' };
+    try {
+      const appSettings = (await LocalDatabaseService.getConfig('app_settings')) || {};
+      appSettings.themeConfig = {
+        ...(appSettings.themeConfig || {}),
+        density: 'compact',
+        borderRadius: 'sharp',
+        fontScale: 'small',
+        accentColor: '#0284c7',
+      };
+      await LocalDatabaseService.setConfig('app_settings', appSettings);
+    } catch {}
+    return { success: true, message: 'Base de données nettoyée avec succès (0 élève, données factices purgées).' };
   }
 
   // ── RÔLES & PERMISSIONS SYSTEME ───────────────────────────────────────

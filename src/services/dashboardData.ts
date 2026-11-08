@@ -440,7 +440,7 @@ export const computeDashboardStats = (
     }))
     .sort((a, b) => b.amount - a.amount);
 
-  if (paymentMethods.length === 0) {
+  if (paymentMethods.length === 0 && totalRevenue > 0) {
     paymentMethods.push({ method: 'Caisse Espèces École', amount: totalRevenue, pct: 100 });
   }
 

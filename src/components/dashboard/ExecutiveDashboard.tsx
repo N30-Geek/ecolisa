@@ -179,60 +179,56 @@ const KpiCard: React.FC<KpiCardProps> = ({
 
   return (
     <div
-      className="animate-fade-in p-4 rounded-2xl border transition-all duration-250 relative overflow-hidden group flex flex-col justify-between cursor-default"
+      className="animate-fade-in p-3 sm:p-3.5 border transition-all duration-200 relative overflow-hidden group flex flex-col justify-between cursor-default"
       style={{
         animationDelay: `${delay}ms`,
         background: 'var(--bg-surface)',
         borderColor: 'var(--border)',
-        boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.02)',
+        boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
       }}
       onMouseEnter={(e) => {
-        (e.currentTarget as HTMLDivElement).style.boxShadow = '0 8px 24px -6px rgba(0,0,0,0.08), 0 4px 12px -4px rgba(0,0,0,0.04)';
-        (e.currentTarget as HTMLDivElement).style.borderColor = 'rgba(99,102,241,0.25)';
-        (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-2px)';
+        (e.currentTarget as HTMLDivElement).style.borderColor = 'rgba(99,102,241,0.35)';
       }}
       onMouseLeave={(e) => {
-        (e.currentTarget as HTMLDivElement).style.boxShadow = '0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.02)';
         (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border)';
-        (e.currentTarget as HTMLDivElement).style.transform = 'translateY(0)';
       }}
     >
       <div className="relative z-10">
         {/* Header: Label & Icon */}
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <span className="text-[10px] font-semibold tracking-wide block text-slate-500 dark:text-slate-400 truncate">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <span className="text-[10px] font-bold tracking-wider uppercase block text-slate-500 dark:text-slate-400 truncate">
               {label}
             </span>
-            <span className="text-[11px] font-medium block text-slate-400 dark:text-slate-500 truncate">
+            <span className="text-[10.5px] font-normal block text-slate-400 dark:text-slate-500 truncate mt-0.5">
               {sublabel}
             </span>
           </div>
 
           <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-250 group-hover:scale-105"
-            style={{ background: `${color}10`, color }}
+            className="w-7 h-7 flex items-center justify-center shrink-0 border"
+            style={{ background: `${color}12`, borderColor: `${color}25`, color }}
           >
-            <Icon className="w-[18px] h-[18px]" />
+            <Icon className="w-4 h-4" />
           </div>
         </div>
 
         {/* Value and Trend */}
-        <div className="mt-3">
-          <div className="text-2xl font-bold tracking-tight leading-none tabular-nums" style={{ color: 'var(--text-primary)' }}>
+        <div className="mt-2">
+          <div className="text-xl sm:text-2xl font-black tracking-tight leading-none tabular-nums" style={{ color: 'var(--text-primary)' }}>
             {value}
           </div>
 
-          <div className="mt-2.5 flex items-center gap-2">
+          <div className="mt-1.5 flex items-center gap-1.5">
             <span
-              className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-md border"
+              className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 border"
               style={{
-                background: trendNeutral ? 'rgba(100,116,139,0.08)' : trendUp ? 'rgba(16,185,129,0.08)' : 'rgba(244,63,94,0.08)',
+                background: trendNeutral ? 'rgba(100,116,139,0.06)' : trendUp ? 'rgba(16,185,129,0.06)' : 'rgba(244,63,94,0.06)',
                 borderColor: trendNeutral ? 'rgba(100,116,139,0.18)' : trendUp ? 'rgba(16,185,129,0.18)' : 'rgba(244,63,94,0.18)',
                 color: trendNeutral ? '#64748b' : trendUp ? '#059669' : '#e11d48',
               }}
             >
-              {!trendNeutral && (trendUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />)}
+              {!trendNeutral && (trendUp ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />)}
               {trend}
             </span>
           </div>
@@ -577,63 +573,6 @@ const RdcOfficialSchoolCalendar: React.FC<{ events?: CalendarEventData[] }> = ({
     </div>
   );
 };
-
-// ── SECTION SPÉCIFIQUE : PRÉSENCE DU JOUR PAR CATÉGORIE ET CYCLE EPST ─────────
-interface CycleAttendanceData {
-  id: string;
-  nom: string;
-  code: string;
-  isPresentInSchool: boolean;
-  hasPointage?: boolean;
-  effectifTotal: number;
-  presentsTotal: number;
-  fillesTotal: number;
-  fillesPresents: number;
-  garconsTotal: number;
-  garconsPresents: number;
-}
-
-const mockDailyAttendance: CycleAttendanceData[] = [
-  {
-    id: 'mat',
-    nom: 'Cycle Maternelle (3–5 ans)',
-    code: 'MATERNELLE',
-    isPresentInSchool: true,
-    hasPointage: false,
-    effectifTotal: 0,
-    presentsTotal: 0,
-    fillesTotal: 0,
-    fillesPresents: 0,
-    garconsTotal: 0,
-    garconsPresents: 0,
-  },
-  {
-    id: 'prim',
-    nom: 'Cycle Primaire (1ère–6ème)',
-    code: 'PRIMAIRE',
-    isPresentInSchool: true,
-    hasPointage: false,
-    effectifTotal: 0,
-    presentsTotal: 0,
-    fillesTotal: 0,
-    fillesPresents: 0,
-    garconsTotal: 0,
-    garconsPresents: 0,
-  },
-  {
-    id: 'sec',
-    nom: 'Secondaire & Humanités',
-    code: 'SECONDAIRE',
-    isPresentInSchool: true,
-    hasPointage: false,
-    effectifTotal: 0,
-    presentsTotal: 0,
-    fillesTotal: 0,
-    fillesPresents: 0,
-    garconsTotal: 0,
-    garconsPresents: 0,
-  },
-];
 
 // ── Composant d'Alerte Guidée ───────────────────────────────────────────────
 interface AlertItemProps {
@@ -1712,11 +1651,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
       {/* ===== BANNIÈRE D'ACCUEIL SOBRE & ÉLÉGANTE ===== */}
       <div
-        className="animate-fade-in p-4 sm:p-5 rounded-2xl border relative overflow-hidden flex flex-col xl:flex-row xl:items-start justify-between gap-4 transition-all"
+        className="animate-fade-in p-3 sm:p-4 border relative overflow-hidden flex flex-col xl:flex-row xl:items-center justify-between gap-3 transition-all"
         style={{
           background: 'var(--bg-surface)',
           borderColor: 'var(--border)',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.02)',
+          boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
         }}
       >
         <div className="space-y-1.5">

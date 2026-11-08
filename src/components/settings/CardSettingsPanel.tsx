@@ -46,6 +46,7 @@ import { CardCustomization, CardFieldOverride } from '../onboarding/OnboardingWi
 import { IdCardRenderer, defaultCardCustomization, resolveCardConfig } from '../academic/IdCardRenderer';
 import { RDCEleveCardTemplate } from '../academic/RDCEleveCardTemplate';
 import { Eleve, CodeCycle } from '../../types';
+import { LocalDatabaseService } from '../../services/localDatabase';
 import { ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
 
 interface CardSettingsPanelProps {
@@ -90,30 +91,30 @@ const FIELD_DEFS: { key: string; label: string }[] = [
 ];
 
 const PREVIEW_STUDENT: Eleve = {
-  id: 'preview-001',
-  registrationNumber: '2026-ED-094',
-  prenom: 'Jeanne',
-  nom: 'MUKENDI',
-  postnom: 'NZUZI',
-  sexe: 'F',
-  dateNaissance: '2010-04-15',
-  lieuNaissance: 'Kinshasa',
-  province: 'Kinshasa',
-  provinceOrigine: 'Haut-Katanga',
-  adressePhysique: '12 Av. de la Justice, Gombe',
+  id: 'modele-apercu',
+  registrationNumber: 'MAT-00000',
+  prenom: 'Prénom',
+  nom: 'NOM',
+  postnom: 'POSTNOM',
+  sexe: 'M',
+  dateNaissance: '2015-01-01',
+  lieuNaissance: 'Ville',
+  province: 'Province',
+  provinceOrigine: 'Province',
+  adressePhysique: 'Adresse officielle',
   nationalite: 'Congolaise',
   groupeSanguin: 'O+',
   telephoneEleve: '',
   emailEleve: '',
-  nomPere: 'Patrick MUKENDI',
-  nomMere: 'Marie NZUZI',
-  nomClasse: '6ème Année Primaire',
-  nomParent: 'Patrick MUKENDI / Marie NZUZI',
-  telephoneParent: '+243 81 333 4444',
+  nomPere: 'Père / Tuteur',
+  nomMere: 'Mère / Tutrice',
+  nomClasse: 'Classe de l’élève',
+  nomParent: 'Responsable Légal',
+  telephoneParent: '+243 ...',
   statut: 'ACTIF',
-  schoolYearId: 'sy-2025',
-  classId: 'cl-6em',
-  photoUrl: '', // Utilise l'icône d'illustration vectorielle à la place de l'image de démonstration
+  schoolYearId: '',
+  classId: '',
+  photoUrl: '',
 };
 
 const THEME_OPTIONS = [
@@ -171,6 +172,13 @@ export const CardSettingsPanel: React.FC<CardSettingsPanelProps> = ({
   const [previewFace, setPreviewFace] = useState<'front' | 'back'>('front');
   const [previewCycle, setPreviewCycle] = useState<CodeCycle>('PRIMAIRE');
   const [previewZoom, setPreviewZoom] = useState<number>(0.95);
+  const [realStudent, setRealStudent] = useState<Eleve | null>(null);
+
+  useEffect(() => {
+    LocalDatabaseService.getEleves().then((list: Eleve[]) => {
+      if (list && list.length > 0) setRealStudent(list[0]);
+    }).catch(() => {});
+  }, []);
   const [activeCycleTab, setActiveCycleTab] = useState<CodeCycle | null>(null);
   const [fieldSearch, setFieldSearch] = useState('');
   const [fieldDropdownOpen, setFieldDropdownOpen] = useState(false);
@@ -201,7 +209,7 @@ export const CardSettingsPanel: React.FC<CardSettingsPanelProps> = ({
 
   const previewStudent = useMemo(
     () => ({
-      ...PREVIEW_STUDENT,
+      ...(realStudent || PREVIEW_STUDENT),
       cycleCode: previewCycle,
       nomClasse:
         previewCycle === 'PRIMAIRE'
@@ -212,7 +220,7 @@ export const CardSettingsPanel: React.FC<CardSettingsPanelProps> = ({
           ? '3ème Humanités'
           : 'Maternelle',
     }),
-    [previewCycle]
+    [previewCycle, realStudent]
   );
 
   const updateValue = (patch: Partial<CardCustomization>) => onChange({ ...value, ...patch });

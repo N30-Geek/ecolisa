@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const zlib = require('zlib');
@@ -6,6 +6,7 @@ const os = require('os');
 const { scryptSync, randomBytes, timingSafeEqual, randomUUID } = require('crypto');
 
 process.env['ELECTRON_DISABLE_SECURITY_WARNINGS'] = 'true';
+app.commandLine.appendSwitch('high-dpi-support', '1');
 app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
 app.disableHardwareAcceleration();
 
@@ -1983,6 +1984,40 @@ function enforceBackupRetention() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+//  FACTEUR D'ÉCHELLE & ZOOM HAUTE RÉSOLUTION (DPI-AWARE)
+// ─────────────────────────────────────────────────────────────────────────────
+function getSavedOrOptimalZoomFactor() {
+  try {
+    if (db) {
+      const row = db.prepare("SELECT value FROM app_config WHERE key = 'zoom_factor'").get();
+      if (row && row.value) {
+        const val = parseFloat(row.value);
+        if (!isNaN(val) && val >= 0.5 && val <= 2.0) return val;
+      }
+    }
+  } catch (e) {}
+
+  try {
+    const primary = screen.getPrimaryDisplay();
+    const scale = primary.scaleFactor || 1;
+    const { width } = primary.bounds || { width: 1920 };
+    if (scale >= 1.5) return 0.80;
+    if (scale >= 1.25) return 0.82;
+    if (width >= 1920) return 0.85;
+  } catch (e) {}
+
+  return 0.85;
+}
+
+function saveZoomFactor(val) {
+  try {
+    if (db) {
+      db.prepare("INSERT OR REPLACE INTO app_config (key, value) VALUES ('zoom_factor', ?)").run(String(val));
+    }
+  } catch (e) {}
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 //  ENREGISTREMENT DES HANDLERS IPC (TOUJOURS AVANT CREATEWINDOW)
 // ─────────────────────────────────────────────────────────────────────────────
 function registerIpcHandlers() {
@@ -3557,21 +3592,53 @@ function registerIpcHandlers() {
     try {
       const cleanTx = db.transaction(() => {
         db.prepare('DELETE FROM eleves').run();
-        db.prepare('DELETE FROM staff').run();
+        db.prepare('DELETE FROM staff WHERE role != "PROMOTEUR_ADMIN"').run();
         db.prepare('DELETE FROM invoices').run();
         db.prepare('DELETE FROM payments').run();
         db.prepare('DELETE FROM cotes').run();
         db.prepare('DELETE FROM presences').run();
         db.prepare('DELETE FROM cash_operations').run();
+        try { db.prepare('DELETE FROM pedagogical_visits').run(); } catch(e){}
+        try { db.prepare('DELETE FROM school_inventory').run(); } catch(e){}
         db.prepare('UPDATE classes SET nombre_eleves = 0').run();
         db.prepare('UPDATE school_years SET nombre_eleves_total = 0').run();
+
+        // Réinitialisation de app_settings vers le profil compact rectangulaire
+        try {
+          const row = db.prepare("SELECT value FROM app_config WHERE key = 'app_settings'").get();
+          if (row) {
+            let s = JSON.parse(row.value);
+            s.themeConfig = {
+              ...(s.themeConfig || {}),
+              density: 'compact',
+              borderRadius: 'sharp',
+              fontScale: 'small',
+              accentColor: '#0284c7',
+            };
+            db.prepare("UPDATE app_config SET value = ? WHERE key = 'app_settings'").run(JSON.stringify(s));
+          }
+        } catch(e){}
+        saveZoomFactor(0.85);
       });
       cleanTx();
-      return { success: true, message: 'Base de données nettoyée avec succès. 0 élève et 0 membre du personnel.' };
+      return { success: true, message: 'Base de données nettoyée avec succès. 0 élève et données factices purgées.' };
     } catch (err) {
       console.error('[ECOLISA IPC] Erreur db:clean-mock-data :', err);
       return { success: false, error: err.message };
     }
+  });
+
+  // Gestion du facteur d'échelle (Zoom) haute résolution avec persistance
+  ipcMain.handle('set-zoom-factor', (_e, factor) => {
+    if (mainWindow && typeof factor === 'number' && factor >= 0.5 && factor <= 2.0) {
+      mainWindow.webContents.setZoomFactor(factor);
+      saveZoomFactor(factor);
+      return mainWindow.webContents.getZoomFactor();
+    }
+    return mainWindow ? mainWindow.webContents.getZoomFactor() : getSavedOrOptimalZoomFactor();
+  });
+  ipcMain.handle('get-zoom-factor', () => {
+    return mainWindow ? mainWindow.webContents.getZoomFactor() : getSavedOrOptimalZoomFactor();
   });
 
   // Seeding de données de test massives (Désactivé pour garder la base propre)
@@ -3634,14 +3701,54 @@ function createWindow() {
   const hwndBuf = mainWindow.getNativeWindowHandle();
   console.log('[ECOLISA DEBUG] HWND hex:', hwndBuf.toString('hex'));
 
+  const applyConfiguredZoom = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const factor = getSavedOrOptimalZoomFactor();
+    mainWindow.webContents.setZoomFactor(factor);
+    mainWindow.webContents.setVisualZoomLevelLimits(0.5, 2.0);
+  };
+
   mainWindow.once('ready-to-show', () => {
     console.log('[ECOLISA] Evenement ready-to-show recu -> affichage et premier plan de la fenetre.');
+    applyConfiguredZoom();
     mainWindow.setAlwaysOnTop(true);
     mainWindow.show();
     mainWindow.maximize();
     mainWindow.focus();
     mainWindow.setAlwaysOnTop(false);
     mainWindow.flashFrame(true);
+  });
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    applyConfiguredZoom();
+  });
+
+  // Support des raccourcis de zoom haute résolution (Ctrl + / Ctrl - / Ctrl 0)
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.control || input.meta) {
+      if (input.key === '+' || input.key === '=') {
+        const cur = mainWindow.webContents.getZoomFactor();
+        if (cur < 1.5) {
+          const next = Number((cur + 0.05).toFixed(2));
+          mainWindow.webContents.setZoomFactor(next);
+          saveZoomFactor(next);
+        }
+        event.preventDefault();
+      } else if (input.key === '-') {
+        const cur = mainWindow.webContents.getZoomFactor();
+        if (cur > 0.5) {
+          const next = Number((cur - 0.05).toFixed(2));
+          mainWindow.webContents.setZoomFactor(next);
+          saveZoomFactor(next);
+        }
+        event.preventDefault();
+      } else if (input.key === '0') {
+        const optimal = getSavedOrOptimalZoomFactor();
+        mainWindow.webContents.setZoomFactor(optimal);
+        saveZoomFactor(optimal);
+        event.preventDefault();
+      }
+    }
   });
 
   mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {

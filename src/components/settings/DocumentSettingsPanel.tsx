@@ -3,24 +3,38 @@ import { FileText, Check, RefreshCw, Save, Palette, Type, Ruler, LayoutTemplate,
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { DOCUMENT_FONTS, DOCUMENT_PRESETS, DOCUMENT_TEMPLATES_KEY, DEFAULT_DOCUMENT_TEMPLATE, resolveDocumentTemplate, resolveDocumentTemplatesConfig, type DocumentTemplate } from '../../utils/documentTemplates';
 
-const SAMPLE_STUDENTS = [
-  { id: '1', n: 1, registrationNumber: '2026-ED-001', prenom: 'Jeanne', nom: 'MUKENDI', postnom: 'KABONGO', nomClasse: '3ème Math-Physique', sexe: 'F', dateNaissance: '2008-04-12', statut: 'ACTIF' },
-  { id: '2', n: 2, registrationNumber: '2026-ED-002', prenom: 'Pascal', nom: 'TSHIBANGU', postnom: 'LOMATA', nomClasse: '3ème Math-Physique', sexe: 'M', dateNaissance: '2007-09-23', statut: 'ACTIF' },
-  { id: '3', n: 3, registrationNumber: '2026-ED-003', prenom: 'Grâce', nom: 'ILUNGA', postnom: 'MUTOMBO', nomClasse: '3ème Math-Physique', sexe: 'F', dateNaissance: '2008-01-05', statut: 'ACTIF' },
-];
+
 
 export const DocumentSettingsPanel: React.FC = () => {
   const [template, setTemplate] = useState<DocumentTemplate>({ ...DEFAULT_DOCUMENT_TEMPLATE });
   const [loading, setLoading] = useState(true);
+  const [realStudents, setRealStudents] = useState<any[]>([]);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
+  const [schoolInfo, setSchoolInfo] = useState<{ name: string; address: string; phone: string; head: string }>({
+    name: 'ÉTABLISSEMENT SCOLAIRE',
+    address: '',
+    phone: '',
+    head: 'Le Chef d’Établissement',
+  });
 
   const load = async () => {
     setLoading(true);
     try {
       const stored = await LocalDatabaseService.getConfig(DOCUMENT_TEMPLATES_KEY);
       setTemplate(resolveDocumentTemplatesConfig(stored).active);
+      const studentList = await LocalDatabaseService.getEleves().catch(() => []);
+      setRealStudents(studentList || []);
+      const schoolCfg = (await LocalDatabaseService.getConfig('school_config')) as any;
+      if (schoolCfg) {
+        setSchoolInfo({
+          name: schoolCfg.schoolName || 'ÉTABLISSEMENT SCOLAIRE',
+          address: schoolCfg.address || '',
+          phone: schoolCfg.phone || '',
+          head: (schoolCfg as any).directorName || (schoolCfg as any).promoterName || 'Le Promoteur / Chef d’Établissement',
+        });
+      }
       setDirty(false);
     } catch {
       setNotice({ error: true, text: 'Impossible de charger les modèles. Réessayez avant de modifier les réglages.' });
@@ -79,14 +93,14 @@ export const DocumentSettingsPanel: React.FC = () => {
   const headerLines = [
     'RÉPUBLIQUE DÉMOCRATIQUE DU CONGO',
     'MINISTÈRE DE L\'ENSEIGNEMENT PRIMAIRE, SECONDAIRE ET TECHNIQUE',
-    'COMPLEXE SCOLAIRE ACADEMIA',
-    '12, Avenue de la Justice, Gombe · +243 81 555 0192',
+    schoolInfo.name,
+    [schoolInfo.address, schoolInfo.phone].filter(Boolean).join(' · '),
     template.headerText,
   ].filter(Boolean);
   const footerLines = [
     template.footerText,
-    template.showSignature ? 'Fait à Kinshasa, le ' + new Date().toLocaleDateString('fr-FR') : '',
-    template.showSignature ? 'Dr. Jean-Baptiste KABANGE — Promoteur' : '',
+    template.showSignature ? 'Fait le ' + new Date().toLocaleDateString('fr-FR') : '',
+    template.showSignature ? `${schoolInfo.head} — Signature & Sceau` : '',
     template.showSignature ? 'Signature et cachet à apposer par une personne habilitée.' : '',
   ].filter(Boolean);
 
@@ -101,7 +115,7 @@ export const DocumentSettingsPanel: React.FC = () => {
 
           <div className="text-center" style={{ borderBottom: `1px solid ${accent}`, paddingBottom: 6 }}>
             <h3 style={{ fontSize: 16, fontWeight: 900, color: accent }}>LISTE DES ÉLÈVES</h3>
-            <p style={{ fontSize: 9 }}>Année : 2025–2026 | Classe : 3ème Math-Physique | Total : 3 élève(s)</p>
+            <p style={{ fontSize: 9 }}>Année : En cours | Total : {realStudents.length} élève(s)</p>
           </div>
 
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 9, marginTop: 8 }}>
@@ -113,16 +127,24 @@ export const DocumentSettingsPanel: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {SAMPLE_STUDENTS.map((s, i) => (
-                <tr key={s.id} style={{ background: template.tableStyle === 'striped' && i % 2 === 0 ? '#f1f5f9' : 'transparent' }}>
-                  {[
-                    s.n, s.registrationNumber, s.prenom, s.nom, s.postnom, s.nomClasse, s.sexe,
-                    new Date(s.dateNaissance).toLocaleDateString('fr-FR'), s.statut,
-                  ].map((cell, j) => (
-                    <td key={j} style={{ border: template.tableStyle === 'grid' ? '1px solid #cbd5e1' : 'none', borderTop: template.tableStyle !== 'plain' ? '1px solid #cbd5e1' : 'none', padding: 4 }}>{cell}</td>
-                  ))}
+              {realStudents.length > 0 ? (
+                realStudents.slice(0, 3).map((s, i) => (
+                  <tr key={s.id || i} style={{ background: template.tableStyle === 'striped' && i % 2 === 0 ? '#f1f5f9' : 'transparent' }}>
+                    {[
+                      i + 1, s.registrationNumber || s.matricule || '—', s.prenom || '—', s.nom || '—', s.postnom || '—', s.nomClasse || '—', s.sexe || '—',
+                      s.dateNaissance ? new Date(s.dateNaissance).toLocaleDateString('fr-FR') : '—', s.statut || 'ACTIF',
+                    ].map((cell, j) => (
+                      <td key={j} style={{ border: template.tableStyle === 'grid' ? '1px solid #cbd5e1' : 'none', borderTop: template.tableStyle !== 'plain' ? '1px solid #cbd5e1' : 'none', padding: 4 }}>{cell}</td>
+                    ))}
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={9} style={{ textAlign: 'center', padding: '12px 4px', color: '#64748b', fontStyle: 'italic' }}>
+                    Aucun élève enregistré — les données réelles de votre établissement apparaîtront ici.
+                  </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
 
@@ -133,7 +155,7 @@ export const DocumentSettingsPanel: React.FC = () => {
         </div>
       </div>
     </div>
-  ), [template]);
+  ), [template, realStudents]);
 
   return (
     <section className="space-y-5" aria-labelledby="document-settings-title">

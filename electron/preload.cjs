@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   maximize:    ()  => ipcRenderer.send('window-maximize'),
   close:       ()  => ipcRenderer.send('window-close'),
   isMaximized: ()  => ipcRenderer.invoke('window-is-maximized'),
+  setZoomFactor: (f) => ipcRenderer.invoke('set-zoom-factor', f),
+  getZoomFactor: ()  => ipcRenderer.invoke('get-zoom-factor'),
   platform:    process.platform,
   isElectron:  true,
 

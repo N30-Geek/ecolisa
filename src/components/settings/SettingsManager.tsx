@@ -424,7 +424,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
 
   const defaultUserPreferences: UserPreferences = {
     defaultTab: getDefaultTabForRole(userRole),
-    compactLists: false,
+    compactLists: true,
     emailNotifications: true,
     sessionTimeoutMinutes: 30,
     landingPage: 'dashboard',
@@ -1096,14 +1096,11 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                     { id: 'serif', label: 'Serif' },
                     { id: 'mono', label: 'Mono' },
                   ] },
-                  { id: 'density', label: 'Densité', options: [
-                    { id: 'compact', label: 'Compacte' },
-                    { id: 'comfortable', label: 'Confortable' },
+                  { id: 'density', label: 'Densité d’affichage', options: [
+                    { id: 'compact', label: 'Compacte (Haute Densité ERP)' },
                   ] },
                   { id: 'borderRadius', label: 'Rayon des bordures', options: [
-                    { id: 'sharp', label: 'Droit' },
-                    { id: 'rounded', label: 'Arrondi' },
-                    { id: 'extra', label: 'Très arrondi' },
+                    { id: 'sharp', label: 'Droit (0px — Rectangulaire net)' },
                   ] },
                 ].map((row) => (
                   <div key={row.id} className="space-y-2">

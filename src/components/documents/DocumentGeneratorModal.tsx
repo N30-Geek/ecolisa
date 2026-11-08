@@ -528,26 +528,7 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
       }
 
       case 'CERTIFICAT_SCOLARITE': {
-        const list = filteredStudents.length
-          ? filteredStudents
-          : ([
-              {
-                id: 'demo_cert',
-                registrationNumber: 'MAT-EPST-001',
-                prenom: 'Élève',
-                nom: 'Inscrit',
-                postnom: '',
-                sexe: 'M',
-                dateNaissance: new Date().toISOString().split('T')[0],
-                lieuNaissance: lieu,
-                statut: 'ACTIF',
-                schoolYearId: filters.yearId,
-                classId: filters.classId,
-                nomClasse: selectedClass,
-                nomParent: 'Parent / Tuteur',
-                telephoneParent: '',
-              },
-            ] as Eleve[]);
+        const list = filteredStudents;
         const certificates = list.map(s => [
           `Je soussigné(e), ${signataireName}, agissant en qualité de ${signataireRole} de l’établissement ${schoolName}, atteste par la présente que :`,
           `L’élève ${[s.nom, s.postnom, s.prenom].filter(Boolean).join(' ')}, immatriculé(e) sous le numéro ${s.registrationNumber || 'N/A'}, né(e) à ${s.lieuNaissance || lieu} le ${fmtDate(s.dateNaissance)}, est régulièrement inscrit(e) et fréquente effectivement notre établissement en classe de ${getClassName(s)} au titre de l’année scolaire ${years.find(y => y.id === s.schoolYearId)?.nom || selectedYear}.`,
@@ -565,11 +546,11 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
           s.statut || 'ACTIF',
         ]);
         return {
-          isCertificate: true,
+          isCertificate: list.length > 0,
           subtitle: `Certificat officiel de scolarité — Année : ${selectedYear}`,
-          countLabel: `${list.length} certificat(s) officiel(s)`,
+          countLabel: list.length > 0 ? `${list.length} certificat(s) officiel(s)` : '0 certificat (aucun élève)',
           headers,
-          rows,
+          rows: rows.length ? rows : [['—', '—', 'Aucun élève enregistré dans cette classe', selectedClass, '—', selectedYear, '—']],
           certificates,
         };
       }
@@ -1155,25 +1136,7 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
       }
 
       case 'AUTORISATION_SORTIE': {
-        const list = filteredStudents.length
-          ? filteredStudents
-          : ([
-              {
-                id: 'demo_sortie',
-                registrationNumber: 'MAT-EPST-001',
-                prenom: 'Élève',
-                nom: 'Autorisé',
-                sexe: 'M',
-                dateNaissance: new Date().toISOString().split('T')[0],
-                lieuNaissance: lieu,
-                statut: 'ACTIF',
-                schoolYearId: filters.yearId,
-                classId: filters.classId,
-                nomClasse: selectedClass,
-                nomParent: 'Parent / Tuteur légal',
-                telephoneParent: '—',
-              },
-            ] as Eleve[]);
+        const list = filteredStudents;
         const certificates = list.map(s => [
           `BILLET OFFICIEL D’AUTORISATION DE SORTIE — ÉTABLISSEMENT ${schoolName.toUpperCase()}`,
           `La Direction de Discipline autorise l’élève ${[s.nom, s.postnom, s.prenom].filter(Boolean).join(' ')} (Matricule : ${s.registrationNumber || 'N/A'}, Classe : ${getClassName(s)}) à quitter l’enceinte de l’établissement ce jour ${new Date().toLocaleDateString('fr-FR')}.`,
@@ -1191,11 +1154,11 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
           new Date().toLocaleDateString('fr-FR'),
         ]);
         return {
-          isCertificate: true,
+          isCertificate: list.length > 0,
           subtitle: `Billet Officiel d’Autorisation de Sortie — Classe : ${selectedClass}`,
-          countLabel: `${list.length} billet(s) d’autorisation`,
+          countLabel: list.length > 0 ? `${list.length} billet(s) d’autorisation` : '0 billet (aucun élève)',
           headers,
-          rows,
+          rows: rows.length ? rows : [['—', '—', 'Aucun élève enregistré dans cette classe', selectedClass, '—', '—', '—']],
           certificates,
         };
       }

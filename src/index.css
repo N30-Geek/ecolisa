@@ -7,6 +7,19 @@
 /* stylelint-enable at-rule-no-unknown */
 
 /* =====================================================
+   RÈGLE ABSOLUE & UNIVERSELLE : 0 COIN ARRONDI (HAUTE DENSITÉ ERP)
+   Élimination stricte de tous les rayons de courbure sur l'ensemble de l'interface
+   ===================================================== */
+*,
+*::before,
+*::after,
+::-webkit-scrollbar,
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-thumb {
+  border-radius: 0px !important;
+}
+
+/* =====================================================
    ECOLISA — DESIGN SYSTEM v2 · PREMIUM TOKENS
    ERP Scolaire Desktop — RDC / International
    ===================================================== */
@@ -87,14 +100,15 @@
     --font-sans: 'Inter', 'DM Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'DM Mono', 'Fira Code', monospace;
 
-    /* ── Radius tokens ── */
-    --radius-sm:   8px;
-    --radius-md:   12px;
-    --radius-lg:   16px;
-    --radius-xl:   20px;
-    --radius-2xl:  24px;
-    --radius-3xl:  28px;
-    --radius-full: 9999px;
+    /* ── Radius tokens (0px partout pour un rendu net et rectangulaire) ── */
+    --radius-none: 0px;
+    --radius-sm:   0px;
+    --radius-md:   0px;
+    --radius-lg:   0px;
+    --radius-xl:   0px;
+    --radius-2xl:  0px;
+    --radius-3xl:  0px;
+    --radius-full: 0px;
 
     /* ── Transitions ── */
     --transition-fast:   all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
@@ -173,10 +187,15 @@
     padding: 0;
     height: 100%;
     overflow: hidden;
-    font-size: clamp(14px, 0.5vw + 11.5px, 17px);
+    /* Échelle compacte haute densité (12.5px pour affichage haute résolution net) */
+    font-size: 12.5px;
   }
 
-  * { box-sizing: border-box; }
+  /* Règle absolue : Élimination complète de tous les coins arrondis partout */
+  *, *::before, *::after {
+    box-sizing: border-box;
+    border-radius: 0px !important;
+  }
 }
 
 /* =====================================================
@@ -287,7 +306,7 @@ button:hover .icon-animated,
   content: '';
   position: absolute;
   inset: -1px;
-  border-radius: 18px;
+  border-radius: 0px;
   padding: 1px;
   background: linear-gradient(135deg, rgba(99,102,241,0.55), rgba(168,85,247,0.35));
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -386,12 +405,12 @@ button:hover .icon-animated,
 
 ::-webkit-scrollbar-track {
   background: transparent;
-  border-radius: 10px;
+  border-radius: 0px;
 }
 
 ::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, rgba(99,102,241,0.35), rgba(79,70,229,0.55));
-  border-radius: 10px;
+  border-radius: 0px;
   border: 1px solid rgba(255,255,255,0.08);
   transition: all 0.3s ease;
 }
@@ -408,7 +427,7 @@ button:hover .icon-animated,
 
 .sidebar-scroll::-webkit-scrollbar-thumb {
   background: rgba(148,163,184,0.25);
-  border-radius: 9999px;
+  border-radius: 0px;
 }
 
 /* =====================================================
@@ -1353,13 +1372,13 @@ html[data-high-contrast="true"] .dark * {
   box-shadow: var(--elevation-1);
 }
 .md3-switch {
-  appearance: none; width: 52px; height: 32px; border-radius: 16px;
+  appearance: none; width: 44px; height: 26px; border-radius: 0px;
   background: var(--md-sys-color-surface-variant); border: 2px solid var(--md-sys-color-outline);
   position: relative; cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease;
 }
 .md3-switch::after {
-  content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
-  border-radius: 50%; background: var(--md-sys-color-outline); transition: transform 0.2s ease, background 0.2s ease;
+  content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px;
+  border-radius: 0px; background: var(--md-sys-color-outline); transition: transform 0.2s ease, background 0.2s ease;
 }
 .md3-switch:checked { background: var(--md-sys-color-primary); border-color: var(--md-sys-color-primary); }
 .md3-switch:checked::after { transform: translateX(20px); background: var(--md-sys-color-on-primary); }
