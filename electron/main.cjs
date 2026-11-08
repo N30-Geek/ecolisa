@@ -6,9 +6,13 @@ const os = require('os');
 const { scryptSync, randomBytes, timingSafeEqual, randomUUID } = require('crypto');
 
 process.env['ELECTRON_DISABLE_SECURITY_WARNINGS'] = 'true';
-app.commandLine.appendSwitch('high-dpi-support', '1');
-app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
 app.disableHardwareAcceleration();
+app.commandLine.appendSwitch('disable-gpu');
+app.commandLine.appendSwitch('disable-gpu-compositing');
+app.commandLine.appendSwitch('disable-direct-composition');
+app.commandLine.appendSwitch('disable-direct-composition-video-overlays');
+app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
+app.commandLine.appendSwitch('high-dpi-support', '1');
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  CRYPTOGRAPHIE — Hachage scrypt (Node.js natif, sans dépendances)
@@ -3682,7 +3686,7 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 700,
     center: true,
-    show: true,
+    show: false,
     frame: true,
     autoHideMenuBar: true,
     title: 'ECOLISA - ERP Scolaire Enterprise (Offline-First)',
@@ -3709,19 +3713,10 @@ function createWindow() {
   };
 
   mainWindow.once('ready-to-show', () => {
-    console.log('[ECOLISA] Evenement ready-to-show recu -> affichage et premier plan de la fenetre.');
+    console.log('[ECOLISA] Evenement ready-to-show recu -> affichage de la fenetre.');
     applyConfiguredZoom();
     mainWindow.show();
-    mainWindow.maximize();
     mainWindow.focus();
-    mainWindow.moveTop();
-    mainWindow.setAlwaysOnTop(true);
-    setTimeout(() => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.setAlwaysOnTop(false);
-      }
-    }, 800);
-    mainWindow.flashFrame(true);
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
@@ -3777,9 +3772,6 @@ function createWindow() {
       callback(false);
     }
   });
-
-  mainWindow.show();
-  mainWindow.focus();
 
   mainWindow.webContents.on('console-message', (_e, _level, message, line, sourceId) => {
     console.log(`[Renderer console] ${message} (${sourceId}:${line})`);
