@@ -367,12 +367,14 @@ export function App() {
     return (
       <div className={`h-screen w-screen overflow-hidden flex flex-col antialiased font-sans select-none ${theme}`}>
         <TitleBar isOnline={isOnline} />
-        <OnboardingWizard
-          onComplete={handleCompleteOnboarding}
-          onSkip={isOnboardingCompleted ? () => setShowOnboardingModal(false) : undefined}
-          isDarkMode={theme === 'dark'}
-          toggleTheme={toggleTheme}
-        />
+        <div className="flex-1 w-full min-h-0 flex flex-col">
+          <OnboardingWizard
+            onComplete={handleCompleteOnboarding}
+            onSkip={isOnboardingCompleted ? () => setShowOnboardingModal(false) : undefined}
+            isDarkMode={theme === 'dark'}
+            toggleTheme={toggleTheme}
+          />
+        </div>
       </div>
     );
   }

@@ -6,13 +6,6 @@ const os = require('os');
 const { scryptSync, randomBytes, timingSafeEqual, randomUUID } = require('crypto');
 
 process.env['ELECTRON_DISABLE_SECURITY_WARNINGS'] = 'true';
-app.disableHardwareAcceleration();
-app.commandLine.appendSwitch('disable-gpu');
-app.commandLine.appendSwitch('disable-gpu-compositing');
-app.commandLine.appendSwitch('disable-direct-composition');
-app.commandLine.appendSwitch('disable-direct-composition-video-overlays');
-app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
-app.commandLine.appendSwitch('high-dpi-support', '1');
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  CRYPTOGRAPHIE — Hachage scrypt (Node.js natif, sans dépendances)
@@ -2001,16 +1994,7 @@ function getSavedOrOptimalZoomFactor() {
     }
   } catch (e) {}
 
-  try {
-    const primary = screen.getPrimaryDisplay();
-    const scale = primary.scaleFactor || 1;
-    const { width } = primary.bounds || { width: 1920 };
-    if (scale >= 1.5) return 0.80;
-    if (scale >= 1.25) return 0.82;
-    if (width >= 1920) return 0.85;
-  } catch (e) {}
-
-  return 0.85;
+  return 1.0;
 }
 
 function saveZoomFactor(val) {
@@ -3705,11 +3689,12 @@ function createWindow() {
   const hwndBuf = mainWindow.getNativeWindowHandle();
   console.log('[ECOLISA DEBUG] HWND hex:', hwndBuf.toString('hex'));
 
+  mainWindow.maximize();
+
   const applyConfiguredZoom = () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     const factor = getSavedOrOptimalZoomFactor();
     mainWindow.webContents.setZoomFactor(factor);
-    mainWindow.webContents.setVisualZoomLevelLimits(0.5, 2.0);
   };
 
   mainWindow.once('ready-to-show', () => {
