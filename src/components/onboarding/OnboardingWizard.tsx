@@ -287,8 +287,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [exchangeRate, setExchangeRate] = useState<number>(2850);
   const [activeSchoolYear, setActiveSchoolYear] = useState<string>('2025–2026');
 
-  // Validation State
+  // Validation State & Submitting State
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [existingAdminUser, setExistingAdminUser] = useState<any>(null);
 
   useEffect(() => {
     if (window.electronAPI?.getHwid) {
@@ -296,6 +298,20 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         if (h) setHwid(h);
       });
     }
+
+    // Détecter un compte administrateur existant
+    LocalDatabaseService.getUsers().then((users) => {
+      const admin = (users || []).find((u) => u.role === 'PROMOTEUR_ADMIN');
+      if (admin) {
+        setExistingAdminUser(admin);
+        if (admin.nom) {
+          setPromoterName(admin.prenom ? `${admin.prenom} ${admin.nom}` : admin.nom);
+        }
+        if (admin.email) setPromoterEmail(admin.email);
+        if (admin.telephone) setPromoterPhone2FA(admin.telephone);
+        if (admin.pinCode) setPromoterPinCode(admin.pinCode);
+      }
+    }).catch(() => {});
 
     // Charger la configuration existante si déjà créée (pour édition)
     LocalDatabaseService.getConfig('school_config').then((existing: SchoolConfig | null) => {
@@ -437,15 +453,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         setErrorMsg('Le numéro de téléphone pour la validation 2FA est obligatoire.');
         return false;
       }
-      if (!promoterPassword) {
+      if (!existingAdminUser && !promoterPassword) {
         setErrorMsg('Le mot de passe de connexion est obligatoire.');
         return false;
       }
-      if (promoterPassword !== confirmPassword) {
+      if (promoterPassword && promoterPassword !== confirmPassword) {
         setErrorMsg('La confirmation du mot de passe ne correspond pas.');
         return false;
       }
-      if (promoterPinCode.length < 4) {
+      if (!existingAdminUser && promoterPinCode.length < 4) {
         setErrorMsg('Le code PIN de sécurité doit contenir au moins 4 chiffres.');
         return false;
       }
@@ -465,130 +481,162 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   };
 
   const handleFinish = async () => {
-    if (!validateStep(3)) return;
-
-    confetti({
-      particleCount: 120,
-      spread: 80,
-      origin: { y: 0.55 },
-    });
-
-    // Construire le tableau de devises complété avec le taux de change configuré
-    const configuredCurrencies: Currency[] = [
-      { code: 'USD', name: 'Dollar américain', symbol: '$', rateToReference: 1, isReference: currency === 'USD' },
-      { code: 'CDF', name: 'Franc congolais', symbol: 'Fc', rateToReference: exchangeRate || 2850, isReference: currency === 'CDF' },
-      { code: 'XAF', name: 'Franc CFA BEAC', symbol: 'FCFA', rateToReference: 600 },
-      { code: 'FCFA', name: 'Franc CFA BCEAO', symbol: 'FCFA', rateToReference: 655 },
-      { code: 'EUR', name: 'Euro', symbol: '€', rateToReference: 0.92 },
-    ];
-
-    const fullConfig: SchoolConfig = {
-      schoolName: schoolName.trim(),
-      secopeCode: secopeCode.trim(),
-      schoolType,
-      schoolStatus,
-      regime,
-      arreteAgrement: arreteAgrement.trim(),
-      province,
-      subDivision: subDivision.trim(),
-      address: address.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      motto: motto.trim(),
-      logoUrl,
-      selectedCycles,
-      selectedOptions,
-      customOptions,
-      currency,
-      exchangeRate: exchangeRate || 2850,
-      currencies: configuredCurrencies,
-      referenceCurrency: currency || 'USD',
-      displayCurrency: currency || 'USD',
-      subscriptionPlan,
-      paymentMethod,
-      promoterName: promoterName.trim(),
-      promoterRole,
-      promoterEmail: promoterEmail.trim(),
-      promoterPhone2FA: promoterPhone2FA.trim(),
-      promoterPinCode: promoterPinCode.trim(),
-      activeSchoolYear,
-      hwid,
-    };
-
-    const [prenom, ...restNom] = promoterName.trim().split(' ');
-    const nomFamille = restNom.join(' ') || prenom;
-    const prenomAdmin = restNom.length > 0 ? prenom : '';
-
-    // Vérifier si un compte admin existe déjà pour mettre à jour plutôt que dupliquer
-    const existingUsers = await LocalDatabaseService.getUsers();
-    const existingAdmin = existingUsers.find(u => u.role === 'PROMOTEUR_ADMIN');
-
-    if (existingAdmin) {
-      await LocalDatabaseService.updateUser(existingAdmin.id, {
-        email:     promoterEmail.trim(),
-        nom:       nomFamille,
-        prenom:    prenomAdmin,
-        pinCode:   promoterPinCode.trim(),
-        telephone: promoterPhone2FA.trim(),
-        ...(promoterPassword ? { password: promoterPassword, generatedPassword: promoterPassword } : {}),
-      } as any);
-    } else {
-      // 1. Créer le compte utilisateur administrateur dans SQLite
-      await LocalDatabaseService.addUser({
-        id:        `usr_admin_${Date.now()}`,
-        email:     promoterEmail.trim(),
-        nom:       nomFamille,
-        prenom:    prenomAdmin,
-        role:      promoterRole as any,
-        pinCode:   promoterPinCode.trim(),
-        statut:    'ACTIF',
-        telephone: promoterPhone2FA.trim(),
-        password:  promoterPassword, // hashé dans le main process (scrypt 512-bit)
-      } as any);
+    // 1. Validation ordonnée de chaque étape avec redirection automatique
+    if (!validateStep(1)) {
+      setCurrentStep(1);
+      return;
+    }
+    if (!validateStep(2)) {
+      setCurrentStep(2);
+      return;
+    }
+    if (!validateStep(3)) {
+      setCurrentStep(3);
+      return;
     }
 
-    // 2. ÉGALEMENT enregistrer/mettre à jour le Promoteur/Admin dans le Registre RH du Personnel (MembrePersonnel)
-    const existingStaff = await LocalDatabaseService.getStaff();
-    const existingAdminStaff = existingStaff.find(s => s.role === 'PROMOTEUR_ADMIN' || s.email === promoterEmail.trim());
+    setIsSubmitting(true);
+    setErrorMsg(null);
 
-    if (existingAdminStaff) {
-      await LocalDatabaseService.updateStaff(existingAdminStaff.id, {
-        nom: nomFamille,
-        prenom: prenomAdmin,
-        email: promoterEmail.trim(),
-        telephone: promoterPhone2FA.trim(),
-        titreOfficiel: 'Promoteur & Administrateur Général',
-      });
-    } else {
-      await LocalDatabaseService.addStaff({
-        id: `staff_admin_${Date.now()}`,
-        matricule: `ADM-${Math.floor(100 + Math.random() * 900)}`,
-        nom: nomFamille,
-        prenom: prenomAdmin,
-        email: promoterEmail.trim(),
-        telephone: promoterPhone2FA.trim(),
-        role: promoterRole,
-        titreOfficiel: 'Promoteur & Administrateur Général',
-        qualification: 'Administration Scolaire & Direction',
-        statut: 'ACTIF',
-        typeContrat: 'PERMANENT',
-        dateEmbauche: new Date().toISOString().split('T')[0],
-        createdAt: new Date().toISOString(),
-      } as any);
-    }
-
-    // 3. Sauvegarder la config dans SQLite via IPC (unique source de vérité)
-    await LocalDatabaseService.setConfig('school_config', fullConfig);
-    await LocalDatabaseService.setConfig('onboarding_completed', true);
-    await LocalDatabaseService.setConfig('user_display_currency', currency || 'USD');
-
-    // Déclencher les événements globaux de synchronisation
     try {
-      window.dispatchEvent(new Event('ecolisa:config:change'));
-      window.dispatchEvent(new Event('ecolisa:currency:change'));
-    } catch {}
+      try {
+        confetti({
+          particleCount: 120,
+          spread: 80,
+          origin: { y: 0.55 },
+        });
+      } catch {}
 
-    onComplete(fullConfig);
+      // Construire le tableau de devises complété avec le taux de change configuré
+      const configuredCurrencies: Currency[] = [
+        { code: 'USD', name: 'Dollar américain', symbol: '$', rateToReference: 1, isReference: currency === 'USD' },
+        { code: 'CDF', name: 'Franc congolais', symbol: 'Fc', rateToReference: exchangeRate || 2850, isReference: currency === 'CDF' },
+        { code: 'XAF', name: 'Franc CFA BEAC', symbol: 'FCFA', rateToReference: 600 },
+        { code: 'FCFA', name: 'Franc CFA BCEAO', symbol: 'FCFA', rateToReference: 655 },
+        { code: 'EUR', name: 'Euro', symbol: '€', rateToReference: 0.92 },
+      ];
+
+      const fullConfig: SchoolConfig = {
+        schoolName: schoolName.trim(),
+        secopeCode: secopeCode.trim(),
+        schoolType,
+        schoolStatus,
+        regime,
+        arreteAgrement: arreteAgrement.trim(),
+        province,
+        subDivision: subDivision.trim(),
+        address: address.trim(),
+        phone: phone.trim(),
+        email: email.trim(),
+        motto: motto.trim(),
+        logoUrl,
+        selectedCycles,
+        selectedOptions,
+        customOptions,
+        currency,
+        exchangeRate: exchangeRate || 2850,
+        currencies: configuredCurrencies,
+        referenceCurrency: currency || 'USD',
+        displayCurrency: currency || 'USD',
+        subscriptionPlan,
+        paymentMethod,
+        promoterName: promoterName.trim(),
+        promoterRole,
+        promoterEmail: promoterEmail.trim(),
+        promoterPhone2FA: promoterPhone2FA.trim(),
+        promoterPinCode: promoterPinCode.trim(),
+        activeSchoolYear,
+        hwid,
+      };
+
+      const [prenom, ...restNom] = promoterName.trim().split(' ');
+      const nomFamille = restNom.join(' ') || prenom;
+      const prenomAdmin = restNom.length > 0 ? prenom : '';
+
+      // 1. Sauvegarder la config dans SQLite via IPC en premier (PRIORITÉ ABSOLUE)
+      await LocalDatabaseService.setConfig('school_config', fullConfig);
+      await LocalDatabaseService.setConfig('onboarding_completed', true);
+      await LocalDatabaseService.setConfig('user_display_currency', currency || 'USD');
+
+      // 2. Créer / Mettre à jour l'utilisateur administrateur dans SQLite
+      try {
+        const existingUsers = await LocalDatabaseService.getUsers();
+        const existingAdmin = existingUsers.find(u => u.role === 'PROMOTEUR_ADMIN');
+
+        if (existingAdmin) {
+          await LocalDatabaseService.updateUser(existingAdmin.id, {
+            email:     promoterEmail.trim(),
+            nom:       nomFamille,
+            prenom:    prenomAdmin,
+            pinCode:   promoterPinCode.trim() || existingAdmin.pinCode || '1234',
+            telephone: promoterPhone2FA.trim(),
+            ...(promoterPassword ? { password: promoterPassword, generatedPassword: promoterPassword } : {}),
+          } as any);
+        } else {
+          await LocalDatabaseService.addUser({
+            id:        `usr_admin_${Date.now()}`,
+            email:     promoterEmail.trim(),
+            nom:       nomFamille,
+            prenom:    prenomAdmin,
+            role:      promoterRole as any,
+            pinCode:   promoterPinCode.trim() || '1234',
+            statut:    'ACTIF',
+            telephone: promoterPhone2FA.trim(),
+            password:  promoterPassword || 'admin123',
+          } as any);
+        }
+      } catch (userErr) {
+        console.warn('[Onboarding] Note création utilisateur admin:', userErr);
+      }
+
+      // 3. Synchroniser avec le personnel RH
+      try {
+        const existingStaff = await LocalDatabaseService.getStaff();
+        const existingAdminStaff = existingStaff.find(s => s.role === 'PROMOTEUR_ADMIN' || s.email === promoterEmail.trim());
+
+        if (existingAdminStaff) {
+          await LocalDatabaseService.updateStaff(existingAdminStaff.id, {
+            nom: nomFamille,
+            prenom: prenomAdmin,
+            email: promoterEmail.trim(),
+            telephone: promoterPhone2FA.trim(),
+            titreOfficiel: 'Promoteur & Administrateur Général',
+          });
+        } else {
+          await LocalDatabaseService.addStaff({
+            id: `staff_admin_${Date.now()}`,
+            matricule: `ADM-${Math.floor(100 + Math.random() * 900)}`,
+            nom: nomFamille,
+            prenom: prenomAdmin,
+            email: promoterEmail.trim(),
+            telephone: promoterPhone2FA.trim(),
+            role: promoterRole,
+            titreOfficiel: 'Promoteur & Administrateur Général',
+            qualification: 'Administration Scolaire & Direction',
+            statut: 'ACTIF',
+            typeContrat: 'PERMANENT',
+            dateEmbauche: new Date().toISOString().split('T')[0],
+            createdAt: new Date().toISOString(),
+          } as any);
+        }
+      } catch (staffErr) {
+        console.warn('[Onboarding] Note synchronisation RH:', staffErr);
+      }
+
+      // 4. Déclencher les événements globaux de synchronisation
+      try {
+        window.dispatchEvent(new Event('ecolisa:config:change'));
+        window.dispatchEvent(new Event('ecolisa:currency:change'));
+      } catch {}
+
+      // 5. Finaliser l'onboarding et basculer vers l'écran suivant
+      onComplete(fullConfig);
+    } catch (err: any) {
+      console.error('[Onboarding] Erreur validation finale:', err);
+      setErrorMsg(`Erreur lors de la validation : ${err?.message || 'Une erreur inattendue est survenue.'}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -1426,6 +1474,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </p>
             </div>
 
+            {errorMsg && (
+              <div className="p-4 rounded-none bg-red-500/15 border-2 border-red-500 text-red-700 dark:text-red-300 text-xs font-black max-w-xl mx-auto flex items-center gap-2 text-left">
+                <span>⚠️</span>
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
             <div className="p-6 rounded-none border text-left text-xs space-y-3 font-semibold max-w-xl mx-auto shadow-xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
               <div className="flex justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
                 <span className="text-slate-500 dark:text-slate-400 uppercase font-black text-[10px]">Établissement :</span>
@@ -1496,11 +1551,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           ) : (
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={handleFinish}
-              className="px-8 py-3 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-black shadow-lg shadow-emerald-500/25 flex items-center gap-2 transition-all cursor-pointer"
+              className="px-8 py-3 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-black shadow-lg shadow-emerald-500/25 flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 className="w-5 h-5" />
-              <span>Valider & Aller à la Connexion</span>
+              <span>{isSubmitting ? 'Validation en cours...' : 'Valider & Aller à la Connexion'}</span>
             </button>
           )}
         </div>

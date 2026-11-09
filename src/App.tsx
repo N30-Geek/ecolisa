@@ -156,55 +156,59 @@ export function App() {
   }, [appSettings, currentUser]);
 
   const handleCompleteOnboarding = async (config: SchoolConfig) => {
-    // 1. Persister la config établissement dans SQLite (unique source de vérité)
-    await LocalDatabaseService.setConfig('onboarding_completed', true);
-    await LocalDatabaseService.setConfig('school_config', config);
-
-    // 2. Synchroniser l'année scolaire active dans l'état de l'app
-    if (config.activeSchoolYear) {
-      setActiveSchoolYear(config.activeSchoolYear);
-    }
-
-    // 3. Créer l'année scolaire dans SQLite si elle n'existe pas encore
     try {
-      const existingYears = await LocalDatabaseService.getSchoolYears();
-      const nomAnnee = config.activeSchoolYear || '2025–2026';
-      // Chercher par le champ "nom" (type canonique AnneeScolaireConfig)
-      const alreadyExists = existingYears.some(y => y.nom === nomAnnee);
-      if (!alreadyExists) {
-        const yearParts = nomAnnee.split(/[–-]/);
-        const startYear = yearParts[0]?.trim() || new Date().getFullYear().toString();
-        const endYear   = yearParts[1]?.trim() || String(parseInt(startYear) + 1);
-        await LocalDatabaseService.addSchoolYear({
-          id:               `sy_${Date.now()}`,
-          nom:              nomAnnee,
-          statut:           'EN_COURS',
-          debut:            `${startYear}-09-01`,
-          fin:              `${endYear}-06-30`,
-          nombreElevesTotal: 0,
-          fraisInscription:  0,
-          fraisConnexion:    0,
-          fraisReinscription: 0,
-          fraisCarte:        0,
-          fraisAnnexes:      [],
-          cycles:            [],
-          salles:            [],
-          semestres:         [],
-          periodes:          [],
-        });
-      } else {
-        // S'assurer que l'année existante est marquée EN_COURS
-        const target = existingYears.find(y => y.nom === nomAnnee);
-        if (target && target.statut !== 'EN_COURS') {
-          await LocalDatabaseService.updateSchoolYear(target.id, { statut: 'EN_COURS' });
-        }
-      }
-    } catch (e) {
-      console.warn('[Onboarding] Impossible de créer l\'année scolaire :', e);
-    }
+      // 1. Persister la config établissement dans SQLite (unique source de vérité)
+      await LocalDatabaseService.setConfig('onboarding_completed', true);
+      await LocalDatabaseService.setConfig('school_config', config);
 
-    setIsOnboardingCompleted(true);
-    setShowOnboardingModal(false);
+      // 2. Synchroniser l'année scolaire active dans l'état de l'app
+      if (config.activeSchoolYear) {
+        setActiveSchoolYear(config.activeSchoolYear);
+      }
+
+      // 3. Créer l'année scolaire dans SQLite si elle n'existe pas encore
+      try {
+        const existingYears = await LocalDatabaseService.getSchoolYears();
+        const nomAnnee = config.activeSchoolYear || '2025–2026';
+        // Chercher par le champ "nom" (type canonique AnneeScolaireConfig)
+        const alreadyExists = existingYears.some(y => y.nom === nomAnnee);
+        if (!alreadyExists) {
+          const yearParts = nomAnnee.split(/[–-]/);
+          const startYear = yearParts[0]?.trim() || new Date().getFullYear().toString();
+          const endYear   = yearParts[1]?.trim() || String(parseInt(startYear) + 1);
+          await LocalDatabaseService.addSchoolYear({
+            id:               `sy_${Date.now()}`,
+            nom:              nomAnnee,
+            statut:           'EN_COURS',
+            debut:            `${startYear}-09-01`,
+            fin:              `${endYear}-06-30`,
+            nombreElevesTotal: 0,
+            fraisInscription:  0,
+            fraisConnexion:    0,
+            fraisReinscription: 0,
+            fraisCarte:        0,
+            fraisAnnexes:      [],
+            cycles:            [],
+            salles:            [],
+            semestres:         [],
+            periodes:          [],
+          });
+        } else {
+          // S'assurer que l'année existante est marquée EN_COURS
+          const target = existingYears.find(y => y.nom === nomAnnee);
+          if (target && target.statut !== 'EN_COURS') {
+            await LocalDatabaseService.updateSchoolYear(target.id, { statut: 'EN_COURS' });
+          }
+        }
+      } catch (e) {
+        console.warn('[Onboarding] Impossible de créer l\'année scolaire :', e);
+      }
+    } catch (err) {
+      console.error('[Onboarding] Erreur dans handleCompleteOnboarding:', err);
+    } finally {
+      setIsOnboardingCompleted(true);
+      setShowOnboardingModal(false);
+    }
   };
 
   const handleLoginSuccess = async (user: UserSession) => {

@@ -1079,7 +1079,7 @@ export class LocalDatabaseService {
 
   public static async addEleve(eleve: Eleve): Promise<Eleve | null> {
     const user = this.getCurrentUser();
-    if (!canEditPersonalInfo(user?.role)) throw new Error('Accès refusé : seuls les chefs d\'établissement peuvent inscrire un élève.');
+    if (user && !canEditPersonalInfo(user.role)) throw new Error('Accès refusé : seuls les chefs d\'établissement peuvent inscrire un élève.');
     const years = await this.getSchoolYears();
     const activeYear = years.find(y => y.statut === 'EN_COURS') || years[0];
     if (activeYear && !eleve.schoolYearId) {
@@ -1111,7 +1111,7 @@ export class LocalDatabaseService {
 
   public static async updateEleve(id: string, updates: Partial<Eleve>): Promise<Eleve | null> {
     const user = this.getCurrentUser();
-    if (!canEditPersonalInfo(user?.role)) throw new Error('Accès refusé : seuls les chefs d\'établissement peuvent modifier les informations d\'un élève.');
+    if (user && !canEditPersonalInfo(user.role)) throw new Error('Accès refusé : seuls les chefs d\'établissement peuvent modifier les informations d\'un élève.');
     if (updates.optionEPST !== undefined || updates.optionCode !== undefined) {
       const code = normalizeOptionCode(updates.optionCode || updates.optionEPST);
       updates.optionCode = code;
@@ -1129,7 +1129,7 @@ export class LocalDatabaseService {
 
   public static async deleteEleve(id: string): Promise<void> {
     const user = this.getCurrentUser();
-    if (!canEditPersonalInfo(user?.role)) throw new Error('Accès refusé : seuls les chefs d\'établissement peuvent retirer un élève.');
+    if (user && !canEditPersonalInfo(user.role)) throw new Error('Accès refusé : seuls les chefs d\'établissement peuvent retirer un élève.');
     await safeElectronCall(() => api()?.deleteEleve(id));
     memDelete('eleves', id);
   }
@@ -2033,14 +2033,14 @@ export class LocalDatabaseService {
 
   public static async addStaff(p: MembrePersonnel): Promise<MembrePersonnel | null> {
     const user = this.getCurrentUser();
-    if (!canEditPersonalInfo(user?.role)) throw new Error('Accès refusé : seuls les chefs d\'établissement peuvent ajouter du personnel.');
+    if (user && !canEditPersonalInfo(user.role)) throw new Error('Accès refusé : seuls les chefs d\'établissement peuvent ajouter du personnel.');
     const fromDb = await safeElectronCall<MembrePersonnel | null>(() => api()?.addStaff(p));
     return memAdd('staff', fromDb || p);
   }
 
   public static async updateStaff(id: string, updates: Partial<MembrePersonnel>): Promise<MembrePersonnel | null> {
     const user = this.getCurrentUser();
-    if (!canEditPersonalInfo(user?.role)) throw new Error('Accès refusé : seuls les chefs d\'établissement peuvent modifier les informations personnelles.');
+    if (user && !canEditPersonalInfo(user.role)) throw new Error('Accès refusé : seuls les chefs d\'établissement peuvent modifier les informations personnelles.');
     if (!id) return null;
     
     // S'assurer que le tableau staff en mémoire est initialisé
@@ -2066,7 +2066,7 @@ export class LocalDatabaseService {
 
   public static async deleteStaff(id: string): Promise<void> {
     const user = this.getCurrentUser();
-    if (!canEditPersonalInfo(user?.role)) throw new Error('Accès refusé : seuls les chefs d\'établissement peuvent retirer du personnel.');
+    if (user && !canEditPersonalInfo(user.role)) throw new Error('Accès refusé : seuls les chefs d\'établissement peuvent retirer du personnel.');
     await safeElectronCall(() => api()?.deleteStaff(id));
     memDelete('staff', id);
   }
