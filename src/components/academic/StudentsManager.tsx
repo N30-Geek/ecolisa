@@ -33,10 +33,15 @@ import {
   ArrowUpDown,
   X,
   Maximize2,
+  Minimize2,
+  ChevronUp,
+  ChevronDown,
+  SlidersHorizontal,
   RefreshCw
 } from 'lucide-react';
 import { Eleve, ClasseScolaire } from '../../types';
 import { getStudentOption, getOptionLabel } from '../../utils/options';
+import { formatClassSelectOptions } from '../../utils/academicContext';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { canEditPersonalInfo } from '../../utils/permissions';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
@@ -140,7 +145,7 @@ const StudentActionMenu: React.FC<StudentActionMenuProps> = ({
         ref={triggerRef}
         type="button"
         onClick={toggleMenu}
-        className="p-2 rounded-xl text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 hover:bg-indigo-500/10 active:scale-[0.95] transition-all cursor-pointer"
+        className="p-2 rounded-none text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 hover:bg-indigo-500/10 active:scale-[0.95] transition-all cursor-pointer"
         title="Options & Actions Élève"
       >
         <MoreVertical className="w-4 h-4" />
@@ -149,7 +154,7 @@ const StudentActionMenu: React.FC<StudentActionMenuProps> = ({
       {isOpen && position && createPortal(
         <div
           ref={menuRef}
-          className="fixed w-56 rounded-2xl border shadow-2xl p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-150"
+          className="fixed w-52 rounded-none border shadow-lg p-1 space-y-0.5 animate-fade-in"
           style={{
             top: position.top,
             left: position.left,
@@ -157,48 +162,48 @@ const StudentActionMenu: React.FC<StudentActionMenuProps> = ({
             background: 'var(--sidebar-popover-bg, var(--bg-surface))',
             borderColor: 'var(--sidebar-popover-border, var(--border))',
             color: 'var(--text-primary)',
-            boxShadow: '0 20px 35px -5px rgba(0, 0, 0, 0.35)',
+            boxShadow: 'var(--shadow-sm)',
           }}
         >
           <button
             onClick={() => { setIsOpen(false); onViewDetail(student); }}
-            className="w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2.5 hover:bg-indigo-500/10 text-left transition-colors cursor-pointer"
+            className="w-full px-2.5 py-1.5 rounded-none text-xs font-medium flex items-center gap-2 hover:bg-indigo-500/10 text-left transition-colors cursor-pointer"
           >
-            <Eye className="w-4 h-4 text-indigo-500" />
+            <Eye className="w-3.5 h-3.5 text-indigo-500" />
             <span>Voir la Fiche Élève</span>
           </button>
 
           <button
             onClick={() => { setIsOpen(false); onViewQrCard(student); }}
-            className="w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2.5 hover:bg-indigo-500/10 text-left transition-colors cursor-pointer"
+            className="w-full px-2.5 py-1.5 rounded-none text-xs font-medium flex items-center gap-2 hover:bg-indigo-500/10 text-left transition-colors cursor-pointer"
           >
-            <QrCode className="w-4 h-4 text-indigo-500" />
+            <QrCode className="w-3.5 h-3.5 text-indigo-500" />
             <span>Carte QR d'Élève</span>
           </button>
 
           <button
             onClick={() => { setIsOpen(false); onViewDocs(student); }}
-            className="w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2.5 hover:bg-indigo-500/10 text-left transition-colors cursor-pointer"
+            className="w-full px-2.5 py-1.5 rounded-none text-xs font-medium flex items-center gap-2 hover:bg-indigo-500/10 text-left transition-colors cursor-pointer"
           >
-            <FileCheck className="w-4 h-4 text-indigo-500" />
+            <FileCheck className="w-3.5 h-3.5 text-indigo-500" />
             <span>Dossier & Pièces (Scans)</span>
           </button>
 
           {canEdit && (
             <button
               onClick={() => { setIsOpen(false); onEdit(student); }}
-              className="w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2.5 hover:bg-amber-500/10 text-amber-700 dark:text-amber-300 text-left transition-colors cursor-pointer"
+              className="w-full px-2.5 py-1.5 rounded-none text-xs font-medium flex items-center gap-2 hover:bg-amber-500/10 text-amber-700 dark:text-amber-300 text-left transition-colors cursor-pointer"
             >
-              <Edit3 className="w-4 h-4 text-amber-500" />
+              <Edit3 className="w-3.5 h-3.5 text-amber-500" />
               <span>Éditer les Informations</span>
             </button>
           )}
 
           <button
             onClick={() => { setIsOpen(false); onZoomPhoto?.(student); }}
-            className="w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2.5 hover:bg-indigo-500/10 text-left transition-colors cursor-pointer"
+            className="w-full px-2.5 py-1.5 rounded-none text-xs font-medium flex items-center gap-2 hover:bg-indigo-500/10 text-left transition-colors cursor-pointer"
           >
-            <Maximize2 className="w-4 h-4 text-indigo-500" />
+            <Maximize2 className="w-3.5 h-3.5 text-indigo-500" />
             <span>Agrandir la Photo</span>
           </button>
 
@@ -208,9 +213,9 @@ const StudentActionMenu: React.FC<StudentActionMenuProps> = ({
 
               <button
                 onClick={() => { setIsOpen(false); onDelete(student.id); }}
-                className="w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2.5 hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 text-left transition-colors cursor-pointer"
+                className="w-full px-2.5 py-1.5 rounded-none text-xs font-medium flex items-center gap-2 hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 text-left transition-colors cursor-pointer"
               >
-                <Trash2 className="w-4 h-4 text-rose-500" />
+                <Trash2 className="w-3.5 h-3.5 text-rose-500" />
                 <span>Supprimer du Registre</span>
               </button>
             </>
@@ -231,6 +236,7 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
   // Filtres & Tri
   const [search, setSearch] = useState('');
   const [selectedClass, setSelectedClass] = useState(initialClassFilter);
+  const [selectedSalle, setSelectedSalle] = useState<string>('ALL');
   const [selectedOption, setSelectedOption] = useState<string>('ALL');
   const [selectedCycle, setSelectedCycle] = useState('ALL');
   const [selectedStatut, setSelectedStatut] = useState('ALL');
@@ -248,6 +254,29 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
       setTableSortOrder('asc');
     }
   };
+
+  // Gestion des espaces et Plein Écran (Focus Mode)
+  const [isFiltersCollapsed, setIsFiltersCollapsed] = useState(false);
+  const [isTableFullscreen, setIsTableFullscreen] = useState(false);
+
+  // Raccourci Échap pour quitter le plein écran
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isTableFullscreen) {
+        setIsTableFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isTableFullscreen]);
+
+  // Bloquer le scroll du document en mode plein écran
+  useEffect(() => {
+    if (!isTableFullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [isTableFullscreen]);
 
   // Modales & Vues Dédiées
   const [selectedStudent, setSelectedStudent] = useState<Eleve | null>(null);
@@ -332,24 +361,63 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
     }
   }, [apply]);
 
-  // Sync initial class filter
+  // Sync initial class filter et réinitialisation de salle
   useEffect(() => {
     if (initialClassFilter) setSelectedClass(initialClassFilter);
   }, [initialClassFilter]);
 
+  useEffect(() => {
+    setSelectedSalle('ALL');
+  }, [selectedClass]);
+
   // Options pour CustomSelect Classe
   const classOptions = useMemo(() => [
     { value: '', label: `Toutes les classes (${classes.length})` },
-    ...classes.map(cls => ({ value: cls.id, label: cls.nom })),
+    ...formatClassSelectOptions(classes),
   ], [classes]);
 
-  const cycleOptions: SelectOption[] = [
-    { value: 'ALL', label: 'Tous les Cycles' },
-    { value: 'MATERNELLE', label: 'Cycle Maternelle' },
-    { value: 'PRIMAIRE', label: 'Cycle Primaire' },
-    { value: 'SECONDAIRE_CTEB', label: 'CTEB (7e & 8e)' },
-    { value: 'HUMANITES', label: 'Humanités (Scolaires)' },
-  ];
+  const cycleOptions = useMemo<SelectOption[]>(() => {
+    if (!currentUser || currentUser.role === 'PROMOTEUR_ADMIN') {
+      return [
+        { value: 'ALL', label: 'Tous les Cycles' },
+        { value: 'MATERNELLE', label: 'Cycle Maternelle' },
+        { value: 'PRIMAIRE', label: 'Cycle Primaire' },
+        { value: 'SECONDAIRE_CTEB', label: 'CTEB (7e & 8e)' },
+        { value: 'HUMANITES', label: 'Humanités (Scolaires)' },
+      ];
+    }
+    if (
+      currentUser.role === 'PREFET_DIRECTEUR' ||
+      currentUser.role === 'DIRECTEUR_ETUDES' ||
+      currentUser.role === 'CENSEUR' ||
+      currentUser.role === 'DIRECTEUR_DISCIPLINE'
+    ) {
+      return [
+        { value: 'ALL', label: 'Tout le Secondaire' },
+        { value: 'SECONDAIRE_CTEB', label: 'CTEB (7e & 8e)' },
+        { value: 'HUMANITES', label: 'Humanités' },
+      ];
+    }
+    if (currentUser.role === 'DIRECTEUR_ECOLE') {
+      const emailLower = (currentUser.email || '').toLowerCase();
+      const nomLower = (currentUser.nom || '').toLowerCase();
+      const isMaternelle =
+        currentUser.cycle === 'MATERNELLE' ||
+        emailLower.includes('maternelle') ||
+        nomLower.includes('maternelle');
+      if (isMaternelle) {
+        return [{ value: 'MATERNELLE', label: 'Cycle Maternelle' }];
+      }
+      return [{ value: 'PRIMAIRE', label: 'Cycle Primaire' }];
+    }
+    return [
+      { value: 'ALL', label: 'Tous les Cycles' },
+      { value: 'MATERNELLE', label: 'Cycle Maternelle' },
+      { value: 'PRIMAIRE', label: 'Cycle Primaire' },
+      { value: 'SECONDAIRE_CTEB', label: 'CTEB (7e & 8e)' },
+      { value: 'HUMANITES', label: 'Humanités' },
+    ];
+  }, [currentUser]);
 
   const statutOptions: SelectOption[] = [
     { value: 'ALL', label: 'Tous les Statuts' },
@@ -372,6 +440,22 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
     return [
       { value: 'ALL', label: 'Toutes les options' },
       ...all.map(value => ({ value, label: getOptionLabel(value) })),
+    ];
+  }, [students, classes]);
+
+  const salleOptions = useMemo<SelectOption[]>(() => {
+    const setS = new Set<string>();
+    classes.forEach(c => {
+      if (c.salle) setS.add(c.salle);
+      (c.salles || []).forEach(s => { if (s) setS.add(s); });
+    });
+    students.forEach(st => {
+      const s = (st as any).salle;
+      if (s) setS.add(s);
+    });
+    return [
+      { value: 'ALL', label: 'Toutes les salles' },
+      ...Array.from(setS).map(s => ({ value: s, label: `Salle ${s}` })),
     ];
   }, [students, classes]);
 
@@ -398,11 +482,12 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
       const matchesQuery = !q || hay.includes(q);
 
       const matchesClass = !selectedClass || s.classId === selectedClass || s.nomClasse === classes.find(c => c.id === selectedClass)?.nom;
+      const matchesSalle = selectedSalle === 'ALL' || (s as any).salle === selectedSalle || cls?.salle === selectedSalle;
       const matchesOption = selectedOption === 'ALL' || getStudentOption(s, classes) === selectedOption;
       const matchesStatut = selectedStatut === 'ALL' || s.statut === selectedStatut;
       const matchesSexe = selectedSexe === 'ALL' || s.sexe === selectedSexe;
 
-      return matchesQuery && matchesClass && matchesOption && matchesStatut && matchesSexe;
+      return matchesQuery && matchesClass && matchesSalle && matchesOption && matchesStatut && matchesSexe;
     });
 
     // Tri
@@ -506,50 +591,64 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
 
 
   return (
-    <div className="space-y-6 animate-fade-in select-none">
+    <div className="space-y-4 animate-fade-in select-none">
       {/* EN-TÊTE DE SECTION & ACTIONS HAUT DE PAGE */}
       <div
-        className="p-6 rounded-2xl border-0 shadow-lg shadow-indigo-500/5 transition-all duration-300"
-        style={{ background: 'var(--bg-surface)' }}
+        className="p-3.5 sm:p-4 rounded-none border shadow-xs transition-all duration-300"
+        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-0.5">
             <div className="flex items-center gap-3 flex-wrap">
-              <div className="p-3 rounded-2xl bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white shrink-0 shadow-md shadow-indigo-500/30">
-                <GraduationCap className="w-6 h-6 text-white" />
+              <div className="w-8 h-8 rounded-none bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                <GraduationCap className="w-4.5 h-4.5 text-white" />
               </div>
               <div>
-                <h1 className="text-xl sm:text-2xl font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
-                  Dossiers Élèves & Inscriptions
-                </h1>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-base sm:text-lg font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                    Dossiers Élèves & Inscriptions
+                  </h1>
+                  {(currentUser?.role === 'ENSEIGNANT' || currentUser?.role === 'TITULAIRE') && (
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-none text-[11px] font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                      <ShieldCheck className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>Vue Enseignant · {classes.length} classe{classes.length > 1 ? 's' : ''} assignée{classes.length > 1 ? 's' : ''}</span>
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-normal">
                   Répertoire national certifié EPST RDC · Inscription, fiches médicales & cartes QR d'élèves
                 </p>
               </div>
             </div>
           </div>
 
-          {assignedClasses !== null && (
-            <div className="w-full mt-3 p-3.5 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 font-bold text-xs flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-indigo-500 shrink-0" />
-                <span>
-                  {assignedClasses.length > 0
-                    ? `Mode Enseignant / Titulaire : Affichage limité à vos classes et élèves assignés (${assignedClasses.join(', ')})`
-                    : "Mode Enseignant / Titulaire : Aucune classe ou salle ne vous est attribuée pour le moment."}
-                </span>
-              </div>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] bg-indigo-500/20 uppercase tracking-wider">Accès Réduit</span>
-            </div>
-          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => setIsFiltersCollapsed(prev => !prev)}
+              className="h-7.5 px-2.5 rounded-none text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border shadow-2xs hover:bg-slate-500/10 text-slate-600 dark:text-slate-300"
+              style={{ borderColor: 'var(--border)' }}
+              title={isFiltersCollapsed ? "Afficher les indicateurs et répartitions" : "Réduire les indicateurs pour maximiser la hauteur du tableau"}
+            >
+              {isFiltersCollapsed ? (
+                <>
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-500" />
+                  <span>Afficher Indicateurs</span>
+                  <ChevronDown className="w-3 h-3" />
+                </>
+              ) : (
+                <>
+                  <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Réduire Indicateurs</span>
+                </>
+              )}
+            </button>
 
-          <div className="flex items-center gap-3 flex-wrap">
             <button
               onClick={() => setShowBulkIdCardModal(true)}
-              className="px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all duration-200 cursor-pointer shadow-xs hover:shadow-md active:scale-[0.97]"
-              style={{ background: 'var(--bg-sunken)', color: 'var(--text-primary)' }}
+              className="h-7.5 px-2.5 rounded-none text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border shadow-2xs hover:bg-slate-500/10"
+              style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
             >
-              <QrCode className="w-4 h-4 text-indigo-500 icon-animated" />
+              <QrCode className="w-3.5 h-3.5 text-indigo-500" />
               <span>Cartes QR par Classe</span>
             </button>
 
@@ -560,17 +659,17 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                     setEditingStudent(null);
                     setShowRegisterModal(true);
                   }}
-                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white text-xs font-bold shadow-md shadow-indigo-500/25 hover:shadow-lg flex items-center gap-2 transition-all duration-200 cursor-pointer"
+                  className="h-7.5 px-3 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  <Plus className="w-4 h-4 text-white" />
-                  <span>Nouveau Dossier Élève (Wizard)</span>
+                  <Plus className="w-3.5 h-3.5 text-white" />
+                  <span>Nouveau Dossier (Wizard)</span>
                 </button>
 
                 <button
                   onClick={() => setShowReinscriptionPage(true)}
-                  className="px-4 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 active:scale-[0.97] text-emerald-700 dark:text-emerald-300 text-xs font-bold shadow-md shadow-emerald-500/10 hover:shadow-lg flex items-center gap-2 transition-all duration-200 cursor-pointer"
+                  className="h-7.5 px-3 rounded-none border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  <RefreshCw className="w-4 h-4" />
+                  <RefreshCw className="w-3.5 h-3.5" />
                   <span>Réinscription</span>
                 </button>
               </>
@@ -578,78 +677,104 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
           </div>
         </div>
 
-        {/* CARTE STATISTIQUES KPI */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 mt-6 border-t border-slate-100 dark:border-slate-800/40">
-          <div className="p-4 rounded-xl border-0 shadow-sm hover:shadow-md transition-all space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Inscrits</span>
-            <div className="flex items-center justify-between">
-              <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400">{students.length}</span>
-              <GraduationCap className="w-4.5 h-4.5 text-indigo-500/60" />
-            </div>
-            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">Élèves enregistrés</p>
-          </div>
-
-          <div className="p-4 rounded-xl border-0 shadow-sm hover:shadow-md transition-all space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Élèves Actifs</span>
-            <div className="flex items-center justify-between">
-              <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{students.filter(s => s.statut === 'ACTIF' || !s.statut).length}</span>
-              <Check className="w-4.5 h-4.5 text-emerald-500/60" />
-            </div>
-            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">Fréquentation régulière</p>
-          </div>
-
-          <div className="p-4 rounded-xl border-0 shadow-sm hover:shadow-md transition-all space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Filles & Garçons</span>
-            <div className="flex items-center justify-between">
-              <span className="text-2xl font-black text-pink-600 dark:text-pink-400">{students.filter(s => s.sexe === 'F').length} F</span>
-              <Users className="w-4.5 h-4.5 text-pink-500/60" />
-            </div>
-            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">{students.filter(s => s.sexe === 'M' || !s.sexe).length} Garçons</p>
-          </div>
-
-          <div className="p-4 rounded-xl border-0 shadow-sm hover:shadow-md transition-all space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Finalistes EXETAT</span>
-            <div className="flex items-center justify-between">
-              <span className="text-2xl font-black text-purple-600 dark:text-purple-400">{students.filter(s => s.statut === 'FINALISTE').length}</span>
-              <Star className="w-4.5 h-4.5 text-purple-500/60" />
-            </div>
-            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">Session d'Examens 2026</p>
-          </div>
-        </div>
-
-        {/* RÉPARTITION PAR CYCLES SCOLAIRES */}
-        <div className="mt-4 pt-3 border-t flex items-center gap-2 flex-wrap text-xs" style={{ borderColor: 'var(--border)' }}>
-          <span className="font-bold text-slate-400 text-[11px] uppercase tracking-wider">Répartition par Cycle :</span>
-          <span className="px-2.5 py-1 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 font-black">
-            Maternelle : {students.filter(s => { const c = classes.find(cl => cl.id === s.classId || cl.nom === s.nomClasse); return c?.cycleId === 'MATERNELLE' || s.nomClasse?.toLowerCase().includes('mat'); }).length}
-          </span>
-          <span className="px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 font-black">
-            Primaire : {students.filter(s => { const c = classes.find(cl => cl.id === s.classId || cl.nom === s.nomClasse); return c?.cycleId === 'PRIMAIRE' || s.nomClasse?.toLowerCase().includes('prim'); }).length}
-          </span>
-          <span className="px-2.5 py-1 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-300 font-black">
-            CTEB 7è-8è : {students.filter(s => { const c = classes.find(cl => cl.id === s.classId || cl.nom === s.nomClasse); return c?.cycleId === 'SECONDAIRE_CTEB' || s.nomClasse?.toLowerCase().includes('eb') || s.nomClasse?.toLowerCase().includes('7') || s.nomClasse?.toLowerCase().includes('8'); }).length}
-          </span>
-          <span className="px-2.5 py-1 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-300 font-black">
-            Humanités : {students.filter(s => { const c = classes.find(cl => cl.id === s.classId || cl.nom === s.nomClasse); return c?.cycleId === 'HUMANITES' || s.nomClasse?.toLowerCase().includes('hum'); }).length}
-          </span>
-        </div>
-
-        {/* RÉPARTITION PAR OPTIONS (visible dès qu'il y a des options variées) */}
-        {(students.length > 0 && students.some(s => getStudentOption(s, classes) !== 'TRONC_COMMUN')) && (
-          <div className="mt-3 pt-3 border-t flex items-center gap-2 flex-wrap text-xs" style={{ borderColor: 'var(--border)' }}>
-            <span className="font-bold text-slate-400 text-[11px] uppercase tracking-wider">Répartition par Option :</span>
-            {Array.from(new Set(students.map(s => getStudentOption(s, classes)))).sort().map(opt => (
-              <span key={opt} className="px-2.5 py-1 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300 font-black text-[11px]">
-                {getOptionLabel(opt)} : {students.filter(s => getStudentOption(s, classes) === opt).length}
+        {/* INDICATEURS EN MODE RÉDUIT (LIGNE COMPACTE DENSE) */}
+        {isFiltersCollapsed ? (
+          <div className="mt-3 pt-2.5 border-t flex items-center justify-between gap-2 flex-wrap text-xs font-mono" style={{ borderColor: 'var(--border)' }}>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2 py-0.5 rounded-none bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 font-bold">
+                Total Inscrits: {students.length}
               </span>
-            ))}
+              <span className="px-2 py-0.5 rounded-none bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 font-bold">
+                Actifs: {students.filter(s => s.statut === 'ACTIF' || !s.statut).length}
+              </span>
+              <span className="px-2 py-0.5 rounded-none bg-pink-500/10 text-pink-700 dark:text-pink-300 border border-pink-500/20 font-bold">
+                Filles: {students.filter(s => s.sexe === 'F').length} · Garçons: {students.filter(s => s.sexe === 'M' || !s.sexe).length}
+              </span>
+              <span className="px-2 py-0.5 rounded-none bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 font-bold">
+                Finalistes: {students.filter(s => s.statut === 'FINALISTE').length}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-400 font-sans">
+              Espace optimisé pour la saisie et consultation du tableau
+            </div>
           </div>
+        ) : (
+          /* INDICATEURS EN MODE DÉPLIÉ */
+          <>
+            {/* CARTE STATISTIQUES KPI */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 mt-3 border-t" style={{ borderColor: 'var(--border)' }}>
+              <div className="p-3 rounded-none border shadow-2xs space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Inscrits</span>
+                <div className="flex items-center justify-between">
+                  <span className="text-xl font-semibold text-indigo-600 dark:text-indigo-400">{students.length}</span>
+                  <GraduationCap className="w-4 h-4 text-indigo-500/60" />
+                </div>
+                <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">Élèves enregistrés</p>
+              </div>
+
+              <div className="p-3 rounded-none border shadow-2xs space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Élèves Actifs</span>
+                <div className="flex items-center justify-between">
+                  <span className="text-xl font-semibold text-emerald-600 dark:text-emerald-400">{students.filter(s => s.statut === 'ACTIF' || !s.statut).length}</span>
+                  <Check className="w-4 h-4 text-emerald-500/60" />
+                </div>
+                <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">Fréquentation régulière</p>
+              </div>
+
+              <div className="p-3 rounded-none border shadow-2xs space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Filles & Garçons</span>
+                <div className="flex items-center justify-between">
+                  <span className="text-xl font-semibold text-pink-600 dark:text-pink-400">{students.filter(s => s.sexe === 'F').length} F</span>
+                  <Users className="w-4 h-4 text-pink-500/60" />
+                </div>
+                <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">{students.filter(s => s.sexe === 'M' || !s.sexe).length} Garçons</p>
+              </div>
+
+              <div className="p-3 rounded-none border shadow-2xs space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Finalistes EXETAT</span>
+                <div className="flex items-center justify-between">
+                  <span className="text-xl font-semibold text-purple-600 dark:text-purple-400">{students.filter(s => s.statut === 'FINALISTE').length}</span>
+                  <Star className="w-4 h-4 text-purple-500/60" />
+                </div>
+                <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">Session d'Examens 2026</p>
+              </div>
+            </div>
+
+            {/* RÉPARTITION PAR CYCLES SCOLAIRES */}
+            <div className="mt-3 pt-2.5 border-t flex items-center gap-2 flex-wrap text-xs" style={{ borderColor: 'var(--border)' }}>
+              <span className="font-bold text-slate-400 text-[11px] uppercase tracking-wider">Répartition par Cycle :</span>
+              <span className="px-2 py-0.5 rounded-none bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 font-bold border border-indigo-500/20 text-[11px]">
+                Maternelle : {students.filter(s => { const c = classes.find(cl => cl.id === s.classId || cl.nom === s.nomClasse); return c?.cycleId === 'MATERNELLE' || s.nomClasse?.toLowerCase().includes('mat'); }).length}
+              </span>
+              <span className="px-2 py-0.5 rounded-none bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 font-bold border border-emerald-500/20 text-[11px]">
+                Primaire : {students.filter(s => { const c = classes.find(cl => cl.id === s.classId || cl.nom === s.nomClasse); return c?.cycleId === 'PRIMAIRE' || s.nomClasse?.toLowerCase().includes('prim'); }).length}
+              </span>
+              <span className="px-2 py-0.5 rounded-none bg-amber-500/10 text-amber-600 dark:text-amber-300 font-bold border border-amber-500/20 text-[11px]">
+                CTEB 7è-8è : {students.filter(s => { const c = classes.find(cl => cl.id === s.classId || cl.nom === s.nomClasse); return c?.cycleId === 'SECONDAIRE_CTEB' || s.nomClasse?.toLowerCase().includes('eb') || s.nomClasse?.toLowerCase().includes('7') || s.nomClasse?.toLowerCase().includes('8'); }).length}
+              </span>
+              <span className="px-2 py-0.5 rounded-none bg-purple-500/10 text-purple-600 dark:text-purple-300 font-bold border border-purple-500/20 text-[11px]">
+                Humanités : {students.filter(s => { const c = classes.find(cl => cl.id === s.classId || cl.nom === s.nomClasse); return c?.cycleId === 'HUMANITES' || s.nomClasse?.toLowerCase().includes('hum'); }).length}
+              </span>
+            </div>
+
+            {/* RÉPARTITION PAR OPTIONS */}
+            {(students.length > 0 && students.some(s => getStudentOption(s, classes) !== 'TRONC_COMMUN')) && (
+              <div className="mt-2.5 pt-2 border-t flex items-center gap-2 flex-wrap text-xs" style={{ borderColor: 'var(--border)' }}>
+                <span className="font-bold text-slate-400 text-[11px] uppercase tracking-wider">Répartition par Option :</span>
+                {Array.from(new Set(students.map(s => getStudentOption(s, classes)))).sort().map(opt => (
+                  <span key={opt} className="px-2 py-0.5 rounded-none bg-amber-500/10 text-amber-700 dark:text-amber-300 font-bold border border-amber-500/20 text-[11px]">
+                    {getOptionLabel(opt)} : {students.filter(s => getStudentOption(s, classes) === opt).length}
+                  </span>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
 
       {/* CADRE UNIQUE GLOBAL : RECHERCHE + FILTRES + TABLEAU ÉLÈVES + PAGINATION */}
       <div
-        className="rounded-2xl border shadow-xs transition-colors overflow-hidden flex flex-col"
+        className="rounded-none border shadow-xs transition-colors overflow-hidden flex flex-col"
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
       >
         {/* EN-TÊTE DU CADRE : DEUX LIGNES (RECHERCHE + FILTRES MULTI-CRITÈRES) */}
@@ -664,7 +789,7 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                 placeholder="Rechercher par nom, prénom, matricule EPST, téléphone parent..."
                 value={search}
                 onChange={e => { setSearch(e.target.value); studentsPagination.setPage(1); }}
-                className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all shadow-xs"
+                className="w-full pl-10 pr-4 py-2 text-xs rounded-none border font-semibold focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-all shadow-xs"
                 style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               />
             </div>
@@ -680,10 +805,10 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                 />
               </div>
 
-              <div className="flex items-center gap-1 p-1 rounded-xl border shadow-xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <div className="flex items-center gap-1 p-1 rounded-none border shadow-xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                 <button
                   onClick={() => setViewMode('grid')}
-                  className={`p-2 rounded-lg transition-all cursor-pointer ${
+                  className={`p-1.5 rounded-none transition-all cursor-pointer ${
                     viewMode === 'grid' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                   title="Vue en Grille de Cartes"
@@ -692,7 +817,7 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                 </button>
                 <button
                   onClick={() => setViewMode('table')}
-                  className={`p-2 rounded-lg transition-all cursor-pointer ${
+                  className={`p-1.5 rounded-none transition-all cursor-pointer ${
                     viewMode === 'table' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                   title="Vue en Tableau Liste (Par Défaut)"
@@ -700,6 +825,15 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                   <List className="w-4 h-4" />
                 </button>
               </div>
+
+              <button
+                onClick={() => setIsTableFullscreen(true)}
+                className="h-8 px-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                title="Afficher la liste en plein écran (Sous-fenêtre séparée)"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Plein Écran Table</span>
+              </button>
             </div>
           </div>
 
@@ -739,7 +873,7 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
         <div className="flex-1">
           {loading ? (
             <div className="p-12 text-center">
-              <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+              <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-none animate-spin mx-auto mb-3" />
               <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">Chargement des dossiers élèves en cours...</p>
             </div>
           ) : filteredStudents.length === 0 ? (
@@ -755,7 +889,7 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                     setEditingStudent(null);
                     setShowRegisterModal(true);
                   }}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md shadow-indigo-500/25 cursor-pointer"
+                  className="px-4 py-2 rounded-none bg-indigo-600 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md shadow-indigo-500/25 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" /> Inscrire un Élève
                 </button>
@@ -767,7 +901,7 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
               {paginatedStudents.map(s => (
                 <div
                   key={s.id}
-                  className="p-5 rounded-2xl border shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group"
+                  className="p-5 rounded-none border shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group"
                   style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
                 >
                   <div className="space-y-3.5">
@@ -779,13 +913,13 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                             src={s.photoUrl}
                             alt={s.prenom}
                             onClick={() => setZoomStudent(s)}
-                            className="w-12 h-12 rounded-xl object-cover shadow-xs shrink-0 cursor-pointer hover:scale-110 hover:border-2 hover:border-indigo-500 transition-all"
+                            className="w-12 h-12 rounded-none object-cover shadow-xs shrink-0 cursor-pointer hover:scale-110 hover:border-2 hover:border-indigo-500 transition-all"
                             title="Cliquer pour voir la photo en grand"
                           />
                         ) : (
                           <div
                             onClick={() => setZoomStudent(s)}
-                            className="w-12 h-12 rounded-xl flex items-center justify-center text-white text-base font-black shrink-0 shadow-xs cursor-pointer hover:scale-110 transition-all"
+                            className="w-12 h-12 rounded-none flex items-center justify-center text-white text-base font-semibold shrink-0 shadow-xs cursor-pointer hover:scale-110 transition-all"
                             style={{ background: 'linear-gradient(135deg, #4f46e5, #6366f1)' }}
                             title="Cliquer pour voir la photo"
                           >
@@ -801,7 +935,7 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-emerald-500/15 text-emerald-600">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-emerald-500/15 text-emerald-600">
                           {s.statut}
                         </span>
                         <StudentActionMenu
@@ -819,13 +953,13 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
 
                     {/* Badges Matricule & Classe */}
                     <div className="flex items-center gap-2 flex-wrap text-xs">
-                      <span className="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                      <span className="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-none bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
                         {s.registrationNumber}
                       </span>
-                      <span className="font-bold px-2.5 py-0.5 rounded-md border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
+                      <span className="font-bold px-2.5 py-0.5 rounded-none border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
                         {s.nomClasse}
                       </span>
-                      <span className="font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10.5px]">
+                      <span className="font-bold px-2 py-0.5 rounded-none bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10.5px]">
                         {getOptionLabel(getStudentOption(s, classes))}
                       </span>
                       <span className={`px-2 py-0.5 rounded text-[10.5px] font-bold ${s.sexe === 'M' ? 'bg-indigo-500/10 text-indigo-500' : 'bg-pink-500/10 text-pink-500'}`}>
@@ -834,7 +968,7 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                     </div>
 
                     {/* Parent Contact */}
-                    <div className="p-3 rounded-xl border space-y-1 text-xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                    <div className="p-3 rounded-none border space-y-1 text-xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
                       <p className="font-bold truncate" style={{ color: 'var(--text-primary)' }}>{s.nomParent || s.nomPere || 'Non renseigné'}</p>
                       <div className="flex items-center gap-2 font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
                         <Phone className="w-3.5 h-3.5" />
@@ -847,7 +981,7 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                   <div className="pt-4 mt-4 border-t flex items-center justify-between gap-2" style={{ borderColor: 'var(--border)' }}>
                     <button
                       onClick={() => setSelectedStudent(s)}
-                      className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer"
+                      className="w-full py-2 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer"
                     >
                       <Eye className="w-4 h-4" />
                       <span>Ouvrir la Fiche Élève</span>
@@ -874,67 +1008,67 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                 </thead>
                 <tbody>
                   {paginatedStudents.map(s => (
-                    <tr key={s.id} className="group">
-                      <td>
-                        <div className="flex items-center gap-3">
+                    <tr key={s.id} className="group hover:bg-slate-500/5 transition-colors">
+                      <td className="py-1.5 px-2.5">
+                        <div className="flex items-center gap-2">
                           {s.photoUrl ? (
                             <img
                               src={s.photoUrl}
                               alt={s.prenom}
                               onClick={() => setZoomStudent(s)}
-                              className="w-9 h-9 rounded-xl object-cover shadow-xs shrink-0 cursor-pointer hover:scale-110 border border-slate-500/20 hover:border-indigo-500 transition-all"
-                              title="Cliquer pour voir la photo en grand"
+                              className="w-7 h-7 rounded-none object-cover shrink-0 cursor-pointer hover:scale-105 border border-slate-500/20 hover:border-indigo-500 transition-all"
+                              title="Cliquer pour voir la photo"
                             />
                           ) : (
                             <div
                               onClick={() => setZoomStudent(s)}
-                              className="w-9 h-9 rounded-xl flex items-center justify-center text-white text-xs font-black shrink-0 shadow-xs cursor-pointer hover:scale-110 transition-all bg-gradient-to-tr from-indigo-600 to-indigo-500"
+                              className="w-7 h-7 rounded-none flex items-center justify-center text-white text-[10px] font-semibold shrink-0 shadow-2xs cursor-pointer hover:scale-105 transition-all bg-indigo-600"
                               title="Cliquer pour voir la photo"
                             >
                               {s.prenom[0]}{s.nom[0]}
                             </div>
                           )}
-                          <div>
-                            <p className="font-bold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" style={{ color: 'var(--text-primary)' }}>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors truncate" style={{ color: 'var(--text-primary)' }}>
                               {s.prenom} {s.nom}
                             </p>
-                            <p className="text-[10.5px] font-semibold text-slate-400">{s.postnom || '—'}</p>
+                            <p className="text-[10px] text-slate-400 truncate">{s.postnom || '—'}</p>
                           </div>
                         </div>
                       </td>
 
-                      <td>
-                        <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">
+                      <td className="py-1.5 px-2.5">
+                        <span className="font-mono text-[10.5px] font-medium px-1.5 py-0.5 rounded-none bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 inline-block">
                           {s.registrationNumber}
                         </span>
                       </td>
-                      <td className="font-bold" style={{ color: 'var(--text-primary)' }}>{s.nomClasse}</td>
-                      <td>
-                        <span className="chip-tonal chip-tonal-amber text-[11px]">
+                      <td className="py-1.5 px-2.5 font-medium text-xs" style={{ color: 'var(--text-primary)' }}>{s.nomClasse}</td>
+                      <td className="py-1.5 px-2.5">
+                        <span className="chip-tonal chip-tonal-amber text-[10.5px] rounded-none py-0.5 px-1.5">
                           {getOptionLabel(getStudentOption(s, classes))}
                         </span>
                       </td>
-                      <td>
-                        <span className={`chip-tonal ${s.sexe === 'M' ? 'chip-tonal-indigo' : 'chip-tonal-rose'}`}>
+                      <td className="py-1.5 px-2.5">
+                        <span className={`chip-tonal rounded-none text-[10.5px] py-0.5 px-1.5 ${s.sexe === 'M' ? 'chip-tonal-indigo' : 'chip-tonal-rose'}`}>
                           {s.sexe === 'M' ? 'Masculin' : 'Féminin'}
                         </span>
                       </td>
-                      <td>
-                        <span className="chip-tonal chip-tonal-emerald">
+                      <td className="py-1.5 px-2.5">
+                        <span className="chip-tonal chip-tonal-emerald rounded-none text-[10.5px] py-0.5 px-1.5">
                           {s.statut}
                         </span>
                       </td>
-                      <td className="font-medium text-slate-600 dark:text-slate-300">
-                        <div>
-                          <p className="font-semibold text-xs truncate max-w-[160px]">{s.nomParent || s.nomPere || '—'}</p>
-                          <p className="text-[10.5px] font-mono text-slate-400 truncate">{s.telephoneParent || s.telephonePere || '—'}</p>
+                      <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-medium text-xs truncate max-w-[150px]">{s.nomParent || s.nomPere || '—'}</p>
+                          <p className="text-[10px] font-mono text-slate-400 truncate">{s.telephoneParent || s.telephonePere || '—'}</p>
                         </div>
                       </td>
-                      <td className="text-right">
-                        <div className="flex items-center justify-end gap-2">
+                      <td className="py-1.5 px-2.5 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => setSelectedStudent(s)}
-                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs active:scale-[0.97] shadow-xs cursor-pointer transition-all"
+                            className="h-6.5 px-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs cursor-pointer transition-colors shadow-2xs"
                           >
                             Fiche
                           </button>
@@ -1006,16 +1140,16 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
       {deleteStudentId && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none" onClick={() => setDeleteStudentId(null)}>
           <div
-            className="w-full max-w-md rounded-2xl shadow-2xl border-0 p-6 space-y-4 text-center"
+            className="w-full max-w-md rounded-none shadow-2xl border-0 p-6 space-y-4 text-center"
             style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
             onClick={e => e.stopPropagation()}
           >
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border-0 shadow-xs">
+            <div className="w-12 h-12 rounded-none bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border-0 shadow-xs">
               <AlertTriangle className="w-6 h-6" />
             </div>
 
             <div className="space-y-1">
-              <h3 className="text-base font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              <h3 className="text-base font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                 Confirmer la Suppression ?
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
@@ -1026,14 +1160,14 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
             <div className="flex items-center gap-3 pt-2">
               <button
                 onClick={() => setDeleteStudentId(null)}
-                className="flex-1 py-2.5 rounded-xl font-bold text-xs border-0 shadow-xs hover:bg-slate-500/10 cursor-pointer active:scale-[0.97]"
+                className="flex-1 py-2.5 rounded-none font-bold text-xs border-0 shadow-xs hover:bg-slate-500/10 cursor-pointer active:scale-[0.97]"
                 style={{ background: 'var(--bg-sunken)', color: 'var(--text-primary)' }}
               >
                 Annuler
               </button>
               <button
                 onClick={() => handleDeleteStudent(deleteStudentId)}
-                className="flex-1 py-2.5 rounded-xl font-bold text-xs bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-500/25 cursor-pointer active:scale-[0.97]"
+                className="flex-1 py-2.5 rounded-none font-bold text-xs bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-500/25 cursor-pointer active:scale-[0.97]"
               >
                 Supprimer Définitivement
               </button>
@@ -1062,6 +1196,216 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
             await loadData();
           }}
         />
+      )}
+      {/* SOUS-FENÊTRE PLEIN ÉCRAN TABLE ÉLÈVES */}
+      {isTableFullscreen && createPortal(
+        <div
+          className="fixed inset-0 z-[99999] flex flex-col font-sans animate-fade-in"
+          style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+        >
+          {/* Header de la sous-fenêtre */}
+          <div
+            className="h-13 px-4 border-b flex items-center justify-between gap-3 shrink-0 shadow-xs"
+            style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+          >
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="w-8 h-8 rounded-none bg-indigo-600 text-white flex items-center justify-center font-semibold shrink-0">
+                <GraduationCap className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-xs sm:text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+                    Répertoire des Élèves · Plein Écran
+                  </h2>
+                  <span className="text-[11px] px-2 py-0.5 rounded-none font-bold bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
+                    {filteredStudents.length} élèves affichés / {students.length} inscrits
+                  </span>
+                </div>
+                <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Vue haute densité optimisée pour la consultation et le tri des dossiers
+                </p>
+              </div>
+            </div>
+
+            {/* Quick search (fluide plein conteneur) & filters */}
+            <div className="flex items-center gap-2 flex-1 justify-end max-w-4xl">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Recherche nom, prénom, matricule..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1 rounded-none border text-xs focus:outline-none focus:border-indigo-500 font-medium transition-colors"
+                  style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                />
+                {search && (
+                  <button
+                    onClick={() => setSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              <div className="w-36 hidden sm:block shrink-0">
+                <CustomSelect
+                  options={classOptions}
+                  value={selectedClass}
+                  onChange={val => setSelectedClass(val)}
+                  placeholder="Classe"
+                />
+              </div>
+
+              <div className="w-36 hidden md:block shrink-0">
+                <CustomSelect
+                  options={salleOptions}
+                  value={selectedSalle}
+                  onChange={val => setSelectedSalle(val)}
+                  placeholder="Salle"
+                />
+              </div>
+
+              <div className="w-36 hidden lg:block shrink-0">
+                <CustomSelect
+                  options={optionOptions}
+                  value={selectedOption}
+                  onChange={val => setSelectedOption(val)}
+                  placeholder="Option"
+                />
+              </div>
+
+              <button
+                onClick={() => setIsTableFullscreen(false)}
+                className="px-3 py-1.5 rounded-none border font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 hover:bg-rose-500/10 hover:text-rose-600 hover:border-rose-500/30"
+                style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                title="Fermer la sous-fenêtre plein écran (Échap)"
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>Quitter Plein Écran (Échap)</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Fullscreen Table Viewport */}
+          <div className="flex-1 overflow-auto p-2 modern-table-container" style={{ background: 'var(--bg-surface)' }}>
+            <table className="modern-table w-full">
+              <thead>
+                <tr className="table-sticky-header">
+                  <SortableTh label="Élève & Identité" field="name" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} className="w-1/4" />
+                  <SortableTh label="Matricule EPST" field="matricule" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
+                  <SortableTh label="Classe & Promotion" field="classe" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
+                  <SortableTh label="Option / Section" field="option" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
+                  <SortableTh label="Sexe" field="sexe" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
+                  <SortableTh label="Statut Scolaire" field="statut" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
+                  <SortableTh label="Parent / Tuteur" field="parent" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
+                  <th className="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredStudents.map(s => (
+                  <tr key={s.id} className="group hover:bg-slate-500/5 transition-colors">
+                    <td className="py-1.5 px-2.5">
+                      <div className="flex items-center gap-2">
+                        {s.photoUrl ? (
+                          <img
+                            src={s.photoUrl}
+                            alt={s.prenom}
+                            onClick={() => setZoomStudent(s)}
+                            className="w-7 h-7 rounded-none object-cover shrink-0 cursor-pointer hover:scale-105 border border-slate-500/20 hover:border-indigo-500 transition-all"
+                            title="Cliquer pour voir la photo"
+                          />
+                        ) : (
+                          <div
+                            onClick={() => setZoomStudent(s)}
+                            className="w-7 h-7 rounded-none flex items-center justify-center text-white text-[10px] font-semibold shrink-0 shadow-2xs cursor-pointer hover:scale-105 transition-all bg-indigo-600"
+                            title="Cliquer pour voir la photo"
+                          >
+                            {s.prenom[0]}{s.nom[0]}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-semibold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors truncate" style={{ color: 'var(--text-primary)' }}>
+                            {s.prenom} {s.nom}
+                          </p>
+                          <p className="text-[10px] text-slate-400 truncate">{s.postnom || '—'}</p>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="py-1.5 px-2.5">
+                      <span className="font-mono text-[10.5px] font-medium px-1.5 py-0.5 rounded-none bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20 inline-block">
+                        {s.registrationNumber}
+                      </span>
+                    </td>
+                    <td className="py-1.5 px-2.5 font-medium text-xs" style={{ color: 'var(--text-primary)' }}>{s.nomClasse}</td>
+                    <td className="py-1.5 px-2.5">
+                      <span className="chip-tonal chip-tonal-amber text-[10.5px] rounded-none py-0.5 px-1.5">
+                        {getOptionLabel(getStudentOption(s, classes))}
+                      </span>
+                    </td>
+                    <td className="py-1.5 px-2.5">
+                      <span className={`chip-tonal rounded-none text-[10.5px] py-0.5 px-1.5 ${s.sexe === 'M' ? 'chip-tonal-indigo' : 'chip-tonal-rose'}`}>
+                        {s.sexe === 'M' ? 'Masculin' : 'Féminin'}
+                      </span>
+                    </td>
+                    <td className="py-1.5 px-2.5">
+                      <span className="chip-tonal chip-tonal-emerald rounded-none text-[10.5px] py-0.5 px-1.5">
+                        {s.statut}
+                      </span>
+                    </td>
+                    <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-medium text-xs truncate max-w-[150px]">{s.nomParent || s.nomPere || '—'}</p>
+                        <p className="text-[10px] font-mono text-slate-400 truncate">{s.telephoneParent || s.telephonePere || '—'}</p>
+                      </div>
+                    </td>
+                    <td className="py-1.5 px-2.5 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => {
+                            setSelectedStudent(s);
+                            setIsTableFullscreen(false);
+                          }}
+                          className="h-6.5 px-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs cursor-pointer transition-colors shadow-2xs"
+                        >
+                          Fiche
+                        </button>
+                        <StudentActionMenu
+                          student={s}
+                          onViewDetail={(st) => {
+                            setSelectedStudent(st);
+                            setIsTableFullscreen(false);
+                          }}
+                          onViewQrCard={setCardModalStudent}
+                          onViewDocs={setDocsModalStudent}
+                          onEdit={(st) => {
+                            setEditingStudent(st);
+                            setIsTableFullscreen(false);
+                          }}
+                          onDelete={setDeleteStudentId}
+                          canEdit={canEditStudent}
+                          onZoomPhoto={setZoomStudent}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Footer */}
+          <div
+            className="h-9 px-4 border-t flex items-center justify-between text-xs shrink-0"
+            style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+          >
+            <span className="text-[11px]">Raccourci : <kbd className="px-1.5 py-0.5 rounded-none font-mono text-[10px] border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>Échap</kbd> pour fermer le plein écran</span>
+            <span className="font-semibold text-[11px]" style={{ color: 'var(--text-secondary)' }}>{filteredStudents.length} élèves affichés</span>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

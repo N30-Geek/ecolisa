@@ -25,7 +25,7 @@ import { DeliberationPVModal } from './DeliberationPVModal';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import type { Cote, ClasseScolaire, Discipline, Eleve, AnneeScolaireConfig, DeliberationSession } from '../../types';
 import { EPST_SECTIONS_OPTIONS } from '../../data/referentielEpstData';
-import { filterSubjectsByContext, getAllowedOptionsForClass, getClassCycle } from '../../utils/academicContext';
+import { filterSubjectsByContext, getAllowedOptionsForClass, getClassCycle, formatClassSelectOptions } from '../../utils/academicContext';
 import {
   computeClassStats,
   computeStudentAnnualResult,
@@ -361,7 +361,7 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
   };
 
   const yearOptions = useMemo(() => schoolYears.map((y) => ({ value: y.id, label: y.nom })), [schoolYears]);
-  const classOptions = useMemo(() => filteredClasses.map((c) => ({ value: c.id, label: c.nom })), [filteredClasses]);
+  const classOptions = useMemo(() => formatClassSelectOptions(filteredClasses), [filteredClasses]);
 
   const StatCard: React.FC<{
     label: string;
@@ -532,7 +532,7 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Nom / matricule"
-              className="w-full pl-9 pr-3 py-2 rounded-lg border text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              className="w-full pl-9 pr-3 py-2 rounded-none border text-xs font-medium focus:outline-none focus:ring-1 focus:ring-indigo-500"
               style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
             />
           </div>

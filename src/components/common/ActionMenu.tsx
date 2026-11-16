@@ -95,10 +95,10 @@ export const ActionMenu: React.FC<ActionMenuProps> = ({
         title={title}
         aria-haspopup="menu"
         aria-expanded={isOpen}
-        className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
+        className={`w-7 h-7 inline-flex items-center justify-center rounded-none border transition-colors cursor-pointer shrink-0 ${
           isOpen
             ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
-            : 'text-slate-500 dark:text-slate-400 hover:bg-slate-500/10 hover:text-indigo-600 dark:hover:text-indigo-400'
+            : 'text-slate-500 dark:text-slate-400 hover:bg-slate-500/15 hover:text-indigo-600 dark:hover:text-indigo-400'
         } ${className}`}
         style={isOpen ? undefined : { borderColor: 'var(--border)' }}
       >
@@ -110,7 +110,7 @@ export const ActionMenu: React.FC<ActionMenuProps> = ({
           ref={menuRef}
           role="menu"
           onClick={e => e.stopPropagation()}
-          className="fixed rounded-xl border shadow-sm p-1.5 space-y-0.5 animate-scale-in"
+          className="fixed rounded-none border shadow-md p-1 space-y-0.5 animate-fade-in"
           style={{
             top: position.top,
             left: position.left,
@@ -145,12 +145,12 @@ export const ActionMenu: React.FC<ActionMenuProps> = ({
                     setIsOpen(false);
                     item.onClick();
                   }}
-                  className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left transition-colors ${
+                  className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-none text-xs font-semibold text-left transition-colors ${
                     item.disabled
                       ? 'opacity-40 cursor-not-allowed'
                       : item.danger
                         ? 'text-rose-500 hover:bg-rose-500/10 cursor-pointer'
-                        : 'hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer'
+                        : 'hover:bg-slate-500/10 cursor-pointer'
                   }`}
                   style={item.danger || item.disabled ? undefined : { color: 'var(--text-primary)' }}
                 >

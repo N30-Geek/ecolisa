@@ -106,7 +106,7 @@ export const CalendarExportModal: React.FC<CalendarExportModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl rounded-2xl border shadow-2xl overflow-hidden"
+        className="w-full max-w-4xl rounded-none border shadow-2xl overflow-hidden"
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', boxShadow: 'var(--elevation-5)' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -117,8 +117,8 @@ export const CalendarExportModal: React.FC<CalendarExportModalProps> = ({
         >
           <div className="flex items-center gap-2.5">
             <div
-              className="w-8 h-8 rounded-lg flex items-center justify-center border"
-              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: '#6366f1', boxShadow: 'var(--elevation-1)' }}
+              className="w-8 h-8 rounded-none flex items-center justify-center border"
+              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: '#6366f1' }}
             >
               <Download className="w-4 h-4" />
             </div>
@@ -131,8 +131,8 @@ export const CalendarExportModal: React.FC<CalendarExportModalProps> = ({
             <button
               onClick={handleExportAll}
               disabled={generating || events.length === 0}
-              className="px-2.5 py-1.5 rounded-lg text-[10.5px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 disabled:opacity-50 hover:shadow-sm"
-              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: '#6366f1', border: '1px solid var(--border)', boxShadow: 'var(--elevation-1)' }}
+              className="px-2.5 py-1.5 rounded-none text-[10.5px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: '#6366f1', border: '1px solid var(--border)' }}
             >
               <FileDown className="w-3.5 h-3.5" />
               Tout exporter

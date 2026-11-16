@@ -14,7 +14,7 @@ import { NATIONAL_EPST_OPTIONS } from '../../data/referentielEPST';
 import {
   Calendar, Users, School, Sparkles, Edit3, Trash2, Plus,
   Download, ArrowUpRight, X, AlertTriangle, FileText, MoreVertical,
-  Copy, Lock, LayoutGrid
+  Copy, Lock, LayoutGrid, CheckCircle2
 } from 'lucide-react';
 import { AnneeScolaireConfig, SalleConfig, ClasseScolaire, CycleConfig, OptionConfig } from '../../types';
 
@@ -324,11 +324,11 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl border shadow-sm transition-all" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shadow-xs">
+            <div className="p-2.5 rounded-none bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shadow-xs">
               <Calendar className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-xl font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              <h1 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                 Gestion de l'Année Scolaire & Structuration EPST
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
@@ -341,10 +341,10 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
         <div className="flex items-center gap-2.5 flex-wrap">
           <button
             onClick={() => setShowCreateModal(true)}
-            className="px-5 py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-lg shadow-indigo-500/25 flex items-center gap-2 transition-all cursor-pointer border border-indigo-400/30"
+            className="px-4 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-xs flex items-center gap-2 transition-all cursor-pointer border border-indigo-700/50"
           >
-            <Sparkles className="w-5 h-5 text-amber-300 animate-pulse" />
-            <span>Onboarding : Nouvelle Année</span>
+            <Plus className="w-4 h-4" />
+            <span>Nouvelle Année Scolaire</span>
           </button>
         </div>
       </div>
@@ -355,7 +355,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
           <div className="p-5 rounded-3xl border shadow-sm hover:shadow-md hover:-translate-y-0.5 space-y-3 transition-all duration-300 ease-out hover:border-indigo-500/40" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Année Sélectionnée</span>
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+              <span className={`px-2.5 py-0.5 rounded-none text-[10px] font-semibold border ${
                 selectedYear.statut === 'EN_COURS'
                   ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
                   : selectedYear.statut === 'CLOTUREE'
@@ -366,23 +366,23 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
               </span>
             </div>
             <div>
-              <h2 className="text-2xl font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>Année {selectedYear.nom}</h2>
+              <h2 className="text-2xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>Année {selectedYear.nom}</h2>
               <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">{selectedYear.debut} — {selectedYear.fin}</span>
             </div>
-            <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
-              <div className="bg-indigo-600 h-full rounded-full transition-all duration-500" style={{ width: selectedYear.statut === 'EN_COURS' ? '68%' : selectedYear.statut === 'CLOTUREE' ? '100%' : '15%' }} />
+            <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-none h-2 overflow-hidden">
+              <div className="bg-indigo-600 h-full rounded-none transition-all duration-500" style={{ width: selectedYear.statut === 'EN_COURS' ? '68%' : selectedYear.statut === 'CLOTUREE' ? '100%' : '15%' }} />
             </div>
           </div>
 
           <div className="p-5 rounded-3xl border shadow-sm hover:shadow-md hover:-translate-y-0.5 space-y-2 transition-all duration-300 ease-out hover:border-indigo-500/40" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Effectifs Inscrits</span>
-              <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+              <div className="p-1.5 rounded-none bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
                 <Users className="w-4 h-4" />
               </div>
             </div>
             <div>
-              <p className="text-2xl font-black text-indigo-600 dark:text-indigo-400">{(realStudentsCount || 0).toLocaleString()} <span className="text-xs font-bold text-slate-500">élèves</span></p>
+              <p className="text-2xl font-semibold text-indigo-600 dark:text-indigo-400">{(realStudentsCount || 0).toLocaleString()} <span className="text-xs font-bold text-slate-500">élèves</span></p>
               <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium mt-1">Inscriptions validées & dossiers complets</p>
             </div>
           </div>
@@ -390,12 +390,12 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
           <div className="p-5 rounded-3xl border shadow-sm hover:shadow-md hover:-translate-y-0.5 space-y-2 transition-all duration-300 ease-out hover:border-indigo-500/40" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cycles & Options EPST</span>
-              <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+              <div className="p-1.5 rounded-none bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                 <LayoutGrid className="w-4 h-4" />
               </div>
             </div>
             <div>
-              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{(selectedYear?.cycles || []).length} <span className="text-xs font-bold text-slate-500">cycles</span></p>
+              <p className="text-2xl font-semibold text-emerald-600 dark:text-emerald-400">{(selectedYear?.cycles || []).length} <span className="text-xs font-bold text-slate-500">cycles</span></p>
               <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium mt-1">{displayOptions.length} option(s) EPST associée(s) à l'année</p>
             </div>
           </div>
@@ -403,12 +403,12 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
           <div className="p-5 rounded-3xl border shadow-sm hover:shadow-md hover:-translate-y-0.5 space-y-2 transition-all duration-300 ease-out hover:border-indigo-500/40" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Locaux & Capacité D'Accueil</span>
-              <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+              <div className="p-1.5 rounded-none bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                 <School className="w-4 h-4" />
               </div>
             </div>
             <div>
-              <p className="text-2xl font-black text-amber-600 dark:text-amber-400">{selectedYear.salles ? selectedYear.salles.length : 0} <span className="text-xs font-bold text-slate-500">salles</span></p>
+              <p className="text-2xl font-semibold text-amber-600 dark:text-amber-400">{selectedYear.salles ? selectedYear.salles.length : 0} <span className="text-xs font-bold text-slate-500">salles</span></p>
               <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium mt-1">Capacité maximale : {totalRoomCapacity || 0} places physiques</p>
             </div>
           </div>
@@ -444,13 +444,13 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                 <div>
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2.5">
-                      <div className={`p-2.5 rounded-xl border transition-all ${
+                      <div className={`p-2.5 rounded-none border transition-all ${
                         isSelected ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20'
                       }`}>
                         <Calendar className="w-5 h-5" />
                       </div>
                       <div>
-                        <h3 className="text-base font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                        <h3 className="text-base font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                           Année {y.nom}
                         </h3>
                         <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -460,7 +460,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                     </div>
 
                     <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                      <span className={`px-2.5 py-0.5 rounded-none text-[10px] font-semibold border ${
                         isCurrent
                           ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
                           : y.statut === 'CLOTUREE'
@@ -475,7 +475,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                         <button
                           type="button"
                           onClick={() => setOpenMenuYearId(openMenuYearId === y.id ? null : y.id)}
-                          className="p-2 rounded-full border hover:bg-slate-500/15 transition-all cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+                          className="p-2 rounded-none border hover:bg-slate-500/15 transition-all cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
                           style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}
                           title="Options et actions sur l'année"
                         >
@@ -487,50 +487,50 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                           <>
                             <div className="fixed inset-0 z-40" onClick={() => setOpenMenuYearId(null)} />
                             <div
-                              className="absolute right-0 top-9 z-50 w-64 rounded-2xl border shadow-2xl animate-scale-in select-none overflow-hidden"
+                              className="absolute right-0 top-9 z-50 w-64 rounded-none border shadow-2xl animate-scale-in select-none overflow-hidden"
                               style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                             >
                               <div className="px-3 py-2.5 border-b" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                                <p className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">Actions — Année {y.nom}</p>
+                                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Actions — Année {y.nom}</p>
                               </div>
 
                               <div className="p-2 space-y-0.5">
-                                <p className="px-2 py-1 text-[10px] font-black uppercase tracking-wider text-slate-400">Gestion</p>
+                                <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Gestion</p>
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEditYearModal(y)}
-                                  className="w-full px-2.5 py-2 text-left text-xs font-black rounded-xl hover:bg-indigo-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-3 transition-all cursor-pointer"
+                                  className="w-full px-2.5 py-2 text-left text-xs font-semibold rounded-none hover:bg-indigo-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-3 transition-all cursor-pointer"
                                 >
-                                  <span className="w-7 h-7 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center"><Edit3 className="w-3.5 h-3.5" /></span>
+                                  <span className="w-7 h-7 rounded-none bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center"><Edit3 className="w-3.5 h-3.5" /></span>
                                   <span>Modifier l'année</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleDuplicateYear(y)}
-                                  className="w-full px-2.5 py-2 text-left text-xs font-black rounded-xl hover:bg-indigo-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-3 transition-all cursor-pointer"
+                                  className="w-full px-2.5 py-2 text-left text-xs font-semibold rounded-none hover:bg-indigo-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-3 transition-all cursor-pointer"
                                 >
-                                  <span className="w-7 h-7 rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center"><Copy className="w-3.5 h-3.5" /></span>
+                                  <span className="w-7 h-7 rounded-none bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center"><Copy className="w-3.5 h-3.5" /></span>
                                   <span>Dupliquer la config</span>
                                 </button>
 
-                                <p className="px-2 py-1 pt-2 text-[10px] font-black uppercase tracking-wider text-slate-400 border-t" style={{ borderColor: 'var(--border)' }}>Documents</p>
+                                <p className="px-2 py-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400 border-t" style={{ borderColor: 'var(--border)' }}>Documents</p>
                                 <button
                                   type="button"
                                   onClick={() => { setShowPdfPreviewYear(y); setOpenMenuYearId(null); }}
-                                  className="w-full px-2.5 py-2 text-left text-xs font-black rounded-xl hover:bg-amber-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-3 transition-all cursor-pointer"
+                                  className="w-full px-2.5 py-2 text-left text-xs font-semibold rounded-none hover:bg-amber-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-3 transition-all cursor-pointer"
                                 >
-                                  <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center"><FileText className="w-3.5 h-3.5" /></span>
+                                  <span className="w-7 h-7 rounded-none bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center"><FileText className="w-3.5 h-3.5" /></span>
                                   <span>PV EPST & Rapport (PDF)</span>
                                 </button>
 
-                                <p className="px-2 py-1 pt-2 text-[10px] font-black uppercase tracking-wider text-slate-400 border-t" style={{ borderColor: 'var(--border)' }}>Cycle de vie</p>
+                                <p className="px-2 py-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400 border-t" style={{ borderColor: 'var(--border)' }}>Cycle de vie</p>
                                 {!isCurrent && y.statut !== 'CLOTUREE' && (
                                   <button
                                     type="button"
                                     onClick={() => { handleActivateYear(y.id); setOpenMenuYearId(null); }}
-                                    className="w-full px-2.5 py-2 text-left text-xs font-black rounded-xl hover:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 flex items-center gap-3 transition-all cursor-pointer"
+                                    className="w-full px-2.5 py-2 text-left text-xs font-semibold rounded-none hover:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 flex items-center gap-3 transition-all cursor-pointer"
                                   >
-                                    <span className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center"><Sparkles className="w-3.5 h-3.5" /></span>
+                                    <span className="w-6 h-6 rounded-none bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center"><CheckCircle2 className="w-3.5 h-3.5" /></span>
                                     <span>Activer comme en cours</span>
                                   </button>
                                 )}
@@ -538,9 +538,9 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                                   <button
                                     type="button"
                                     onClick={() => handleCloseYear(y.id)}
-                                    className="w-full px-2.5 py-2 text-left text-xs font-black rounded-xl hover:bg-amber-500/10 text-amber-700 dark:text-amber-300 flex items-center gap-3 transition-all cursor-pointer"
+                                    className="w-full px-2.5 py-2 text-left text-xs font-semibold rounded-none hover:bg-amber-500/10 text-amber-700 dark:text-amber-300 flex items-center gap-3 transition-all cursor-pointer"
                                   >
-                                    <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center"><Lock className="w-3.5 h-3.5" /></span>
+                                    <span className="w-7 h-7 rounded-none bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center"><Lock className="w-3.5 h-3.5" /></span>
                                     <span>Clôturer l'année</span>
                                   </button>
                                 )}
@@ -549,9 +549,9 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                                   <button
                                     type="button"
                                     onClick={() => { setDeleteConfirmId(y.id); setOpenMenuYearId(null); }}
-                                    className="w-full px-2.5 py-2 text-left text-xs font-black rounded-xl hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center gap-3 transition-all cursor-pointer"
+                                    className="w-full px-2.5 py-2 text-left text-xs font-semibold rounded-none hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center gap-3 transition-all cursor-pointer"
                                   >
-                                    <span className="w-7 h-7 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center"><Trash2 className="w-3.5 h-3.5" /></span>
+                                    <span className="w-7 h-7 rounded-none bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center"><Trash2 className="w-3.5 h-3.5" /></span>
                                     <span>Supprimer l'année</span>
                                   </button>
                                 </div>
@@ -567,12 +567,12 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                   <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--border)' }}>
                     <div className="flex flex-wrap gap-1.5">
                       {(y.cycles || []).map(c => (
-                        <span key={c.id} className="px-2 py-1 rounded-full text-[10px] font-black border bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30">
+                        <span key={c.id} className="px-2 py-1 rounded-none text-[10px] font-semibold border bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30">
                           {c.nom}
                         </span>
                       ))}
                       {(y.options || []).length > 0 && (
-                        <span className="px-2 py-1 rounded-full text-[10px] font-black border bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
+                        <span className="px-2 py-1 rounded-none text-[10px] font-semibold border bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
                           {(y.options || []).length} option(s)
                         </span>
                       )}
@@ -592,13 +592,13 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                 </div>
 
                 <div className="pt-3 border-t flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
-                  <span className="text-xs font-black text-slate-500 dark:text-slate-400">👥 {(y.nombreElevesTotal || 0).toLocaleString()} élèves</span>
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">👥 {(y.nombreElevesTotal || 0).toLocaleString()} élèves</span>
 
                   <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
                     {!isCurrent && (
                       <button
                         onClick={() => handleActivateYear(y.id)}
-                        className="px-4 py-1.5 rounded-full text-xs font-black bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25 transition-all cursor-pointer"
+                        className="px-4 py-1.5 rounded-none text-xs font-semibold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25 transition-all cursor-pointer"
                       >
                         Activer
                       </button>
@@ -607,7 +607,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                     {!isCurrent && (
                       <button
                         onClick={() => setDeleteConfirmId(y.id)}
-                        className="p-2 rounded-full text-rose-500 hover:bg-rose-500/15 transition-all cursor-pointer"
+                        className="p-2 rounded-none text-rose-500 hover:bg-rose-500/15 transition-all cursor-pointer"
                         title="Supprimer l'année scolaire"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -640,10 +640,10 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2.5">
-                <h3 className="text-lg font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                <h3 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                   Configuration & Infrastructure — Année {selectedYear.nom}
                 </h3>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
+                <span className="px-2.5 py-0.5 rounded-none text-[10px] font-semibold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
                   {selectedYear.statut}
                 </span>
               </div>
@@ -653,7 +653,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
             </div>
 
             {/* Barre de navigation des sous-onglets */}
-            <div className="flex items-center gap-1 p-1 rounded-xl border flex-wrap" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+            <div className="flex items-center gap-1 p-1 rounded-none border flex-wrap" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
               {[
                 { id: 'cycles_salles', label: 'Cycles, Options & Salles', icon: School },
                 { id: 'migration', label: 'Clôture & Migration', icon: ArrowUpRight },
@@ -665,7 +665,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                   <button
                     key={t.id}
                     onClick={() => setActiveDetailTab(t.id as any)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-none text-xs font-extrabold transition-all cursor-pointer ${
                       isActive ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
@@ -691,21 +691,21 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                   </div>
                   <button
                     onClick={() => openCycleForm()}
-                    className="px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-lg shadow-indigo-500/25"
+                    className="px-4 py-2 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-lg shadow-indigo-500/25"
                   >
                     <Plus className="w-3.5 h-3.5" /> Ajouter un Cycle
                   </button>
                 </div>
 
                 {cycleFormOpen && (
-                  <form onSubmit={handleSaveCycle} className="p-4 rounded-xl border space-y-3" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <form onSubmit={handleSaveCycle} className="p-4 rounded-none border space-y-3" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Code du cycle</label>
                         <select
                           value={cycleCode}
                           onChange={e => setCycleCode(e.target.value as CycleConfig['code'])}
-                          className="w-full mt-1 px-3 py-1.5 rounded-lg border text-xs bg-slate-500/5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          className="w-full mt-1 px-3 py-1.5 rounded-none border text-xs bg-slate-500/5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                           style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                         >
                           <option value="MATERNELLE">MATERNELLE</option>
@@ -721,16 +721,16 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                           value={cycleNom}
                           onChange={e => setCycleNom(e.target.value)}
                           placeholder="ex: Maternelle"
-                          className="w-full mt-1 px-3 py-1.5 rounded-lg border text-xs bg-slate-500/5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          className="w-full mt-1 px-3 py-1.5 rounded-none border text-xs bg-slate-500/5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                           style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                         />
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <button type="submit" className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all">
+                      <button type="submit" className="px-3 py-1.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all">
                         {editingCycle ? 'Mettre à jour' : 'Enregistrer'}
                       </button>
-                      <button type="button" onClick={resetCycleForm} className="px-3 py-1.5 rounded-lg border text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-500/10 transition-all" style={{ borderColor: 'var(--border)' }}>
+                      <button type="button" onClick={resetCycleForm} className="px-3 py-1.5 rounded-none border text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-500/10 transition-all" style={{ borderColor: 'var(--border)' }}>
                         Annuler
                       </button>
                     </div>
@@ -739,17 +739,17 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {(selectedYear.cycles || []).map(cyc => (
-                    <div key={cyc.id} className="p-3.5 rounded-xl border space-y-2 relative group" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                    <div key={cyc.id} className="p-3.5 rounded-none border space-y-2 relative group" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-none bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                           {cyc.code}
                         </span>
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
-                          <button onClick={() => openCycleForm(cyc)} className="p-1 rounded-md text-slate-500 hover:bg-slate-500/15" title="Modifier"><Edit3 className="w-3.5 h-3.5" /></button>
-                          <button onClick={() => handleDeleteCycle(cyc.id)} className="p-1 rounded-md text-rose-500 hover:bg-rose-500/15" title="Supprimer"><Trash2 className="w-3.5 h-3.5" /></button>
+                          <button onClick={() => openCycleForm(cyc)} className="p-1 rounded-none text-slate-500 hover:bg-slate-500/15" title="Modifier"><Edit3 className="w-3.5 h-3.5" /></button>
+                          <button onClick={() => handleDeleteCycle(cyc.id)} className="p-1 rounded-none text-rose-500 hover:bg-rose-500/15" title="Supprimer"><Trash2 className="w-3.5 h-3.5" /></button>
                         </div>
                       </div>
-                      <p className="text-sm font-black" style={{ color: 'var(--text-primary)' }}>{cyc.nom}</p>
+                      <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{cyc.nom}</p>
                     </div>
                   ))}
                 </div>
@@ -766,14 +766,14 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                   </div>
                   <button
                     onClick={() => openOptionForm()}
-                    className="px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-lg shadow-indigo-500/25"
+                    className="px-4 py-2 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-lg shadow-indigo-500/25"
                   >
                     <Plus className="w-3.5 h-3.5" /> Ajouter une Option
                   </button>
                 </div>
 
                 {optionFormOpen && (
-                  <form onSubmit={handleSaveOption} className="p-4 rounded-xl border space-y-3" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <form onSubmit={handleSaveOption} className="p-4 rounded-none border space-y-3" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
                         <label className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Code</label>
@@ -782,7 +782,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                           value={optionCode}
                           onChange={e => setOptionCode(e.target.value)}
                           placeholder="ex: MATH-PHYSIQUE"
-                          className="w-full mt-1 px-3 py-1.5 rounded-lg border text-xs bg-slate-500/5 focus:outline-none focus:ring-1 focus:ring-indigo-500 uppercase"
+                          className="w-full mt-1 px-3 py-1.5 rounded-none border text-xs bg-slate-500/5 focus:outline-none focus:ring-1 focus:ring-indigo-500 uppercase"
                           style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                         />
                       </div>
@@ -793,7 +793,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                           value={optionNom}
                           onChange={e => setOptionNom(e.target.value)}
                           placeholder="ex: Mathématiques-Physique"
-                          className="w-full mt-1 px-3 py-1.5 rounded-lg border text-xs bg-slate-500/5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          className="w-full mt-1 px-3 py-1.5 rounded-none border text-xs bg-slate-500/5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                           style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                         />
                       </div>
@@ -802,7 +802,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                         <select
                           value={optionCycleCode}
                           onChange={e => setOptionCycleCode(e.target.value as OptionConfig['cycleCode'])}
-                          className="w-full mt-1 px-3 py-1.5 rounded-lg border text-xs bg-slate-500/5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          className="w-full mt-1 px-3 py-1.5 rounded-none border text-xs bg-slate-500/5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                           style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                         >
                           <option value="MATERNELLE">MATERNELLE</option>
@@ -813,17 +813,17 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <button type="submit" className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all">
+                      <button type="submit" className="px-3 py-1.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all">
                         {editingOption ? 'Mettre à jour' : 'Enregistrer'}
                       </button>
-                      <button type="button" onClick={resetOptionForm} className="px-3 py-1.5 rounded-lg border text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-500/10 transition-all" style={{ borderColor: 'var(--border)' }}>
+                      <button type="button" onClick={resetOptionForm} className="px-3 py-1.5 rounded-none border text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-500/10 transition-all" style={{ borderColor: 'var(--border)' }}>
                         Annuler
                       </button>
                     </div>
                   </form>
                 )}
 
-                <div className="overflow-x-auto rounded-xl border" style={{ borderColor: 'var(--border)' }}>
+                <div className="overflow-x-auto rounded-none border" style={{ borderColor: 'var(--border)' }}>
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b uppercase tracking-wider text-[10px] font-extrabold text-slate-500 dark:text-slate-400" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
@@ -841,12 +841,12 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                           <tr key={opt.id} className="hover:bg-slate-500/5 transition-colors">
                             <td className="p-3 font-bold" style={{ color: 'var(--text-primary)' }}>{opt.nom}</td>
                             <td className="p-3 font-mono text-indigo-600 dark:text-indigo-400 font-bold">{opt.code}</td>
-                            <td className="p-3"><span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20">{opt.cycleCode}</span></td>
+                            <td className="p-3"><span className="text-[10px] font-bold px-2 py-0.5 rounded-none bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20">{opt.cycleCode}</span></td>
                             <td className="p-3 text-right">
                               {opt.id.startsWith('opt_') ? (
                                 <div className="flex items-center justify-end gap-1">
-                                  <button onClick={() => openOptionForm(opt)} className="p-1 rounded-md text-slate-500 hover:bg-slate-500/15" title="Modifier"><Edit3 className="w-3.5 h-3.5" /></button>
-                                  <button onClick={() => handleDeleteOption(opt.id)} className="p-1 rounded-md text-rose-500 hover:bg-rose-500/15" title="Supprimer"><Trash2 className="w-3.5 h-3.5" /></button>
+                                  <button onClick={() => openOptionForm(opt)} className="p-1 rounded-none text-slate-500 hover:bg-slate-500/15" title="Modifier"><Edit3 className="w-3.5 h-3.5" /></button>
+                                  <button onClick={() => handleDeleteOption(opt.id)} className="p-1 rounded-none text-rose-500 hover:bg-rose-500/15" title="Supprimer"><Trash2 className="w-3.5 h-3.5" /></button>
                                 </div>
                               ) : (
                                 <span className="text-[10px] font-bold text-slate-400">Détectée</span>
@@ -872,7 +872,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
 
                   <button
                     onClick={() => { setEditingRoom(null); setShowRoomModal(true); }}
-                    className="px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-lg shadow-indigo-500/25"
+                    className="px-4 py-2 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-lg shadow-indigo-500/25"
                   >
                     <Plus className="w-3.5 h-3.5" /> Nouvelle Salle Physique
                   </button>
@@ -880,16 +880,16 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {paginatedSalles.map(sal => (
-                    <div key={sal.id} className="p-3.5 rounded-xl border space-y-2 relative group" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                    <div key={sal.id} className="p-3.5 rounded-none border space-y-2 relative group" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                       <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-black text-indigo-600 dark:text-indigo-400">{sal.codeSalle}</span>
+                        <span className="font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400">{sal.codeSalle}</span>
                         <div className="flex items-center gap-1">
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-none bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20">
                             {sal.cycleCode}
                           </span>
                           <button
                             onClick={() => handleDeleteRoom(sal.id)}
-                            className="p-1 rounded-md text-rose-500 hover:bg-rose-500/15 opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
+                            className="p-1 rounded-none text-rose-500 hover:bg-rose-500/15 opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
                             title="Supprimer la salle"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -923,13 +923,13 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
 
           {/* TAB: MIGRATION & CLÔTURE D'ANNÉE */}
           {activeDetailTab === 'migration' && (
-            <div className="space-y-4 animate-fade-in p-5 rounded-2xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div className="space-y-4 animate-fade-in p-5 rounded-none border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
               <div className="flex items-start gap-3">
-                <div className="p-3 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                <div className="p-3 rounded-none bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                   <ArrowUpRight className="w-6 h-6" />
                 </div>
                 <div>
-                  <h4 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>Passage de Classe & Migration d'Année Scolaire</h4>
+                  <h4 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Passage de Classe & Migration d'Année Scolaire</h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 max-w-2xl mt-0.5">
                     Le processus de clôture permet de promouvoir automatiquement les élèves admis dans les classes supérieures de l'année scolaire suivante et d'archiver les dossiers.
                   </p>
@@ -937,19 +937,19 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3">
-                <div className="p-4 rounded-xl border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <div className="p-4 rounded-none border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                   <span className="text-[10.5px] font-bold text-slate-500">1. Délibération & PV</span>
                   <p className="text-xs font-extrabold" style={{ color: 'var(--text-primary)' }}>Validation des Bulletins</p>
                   <p className="text-[10.5px] text-slate-400">Générer les cotes finales et délibérer les mentions (Admis / Ajournés).</p>
                 </div>
 
-                <div className="p-4 rounded-xl border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <div className="p-4 rounded-none border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                   <span className="text-[10.5px] font-bold text-slate-500">2. Basculement des Promos</span>
                   <p className="text-xs font-extrabold" style={{ color: 'var(--text-primary)' }}>Reconduction Automatique</p>
                   <p className="text-[10.5px] text-slate-400">Transfert des dossiers vers l'année scolaire planifiée suivante.</p>
                 </div>
 
-                <div className="p-4 rounded-xl border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <div className="p-4 rounded-none border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                   <span className="text-[10.5px] font-bold text-slate-500">3. Clôture Officielle</span>
                   <p className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400">Archivage Sécurisé</p>
                   <p className="text-[10.5px] text-slate-400">Verrouillage des modifications de cotes de l'année clôturée.</p>
@@ -967,13 +967,13 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                 { title: 'Calendrier Scolaire & Découpage des Périodes', code: 'PV-EPST-2026-CALENDRIER', desc: 'Planning officiel des semestres, vacances et sessions d’examens.' },
                 { title: 'Fiche Signalétique d’Immatriculation', code: 'PV-EPST-2026-IMMAT', desc: 'Formulaire homologué d’identification de l’établissement auprès de l’EPST.' },
               ].map((doc, idx) => (
-                <div key={idx} className="p-4 rounded-xl border flex items-center justify-between transition-all hover:border-indigo-500/40" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                <div key={idx} className="p-4 rounded-none border flex items-center justify-between transition-all hover:border-indigo-500/40" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
                   <div>
                     <h4 className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>{doc.title}</h4>
                     <span className="font-mono text-[9.5px] text-indigo-600 dark:text-indigo-400 font-bold block mt-0.5">{doc.code}</span>
                     <p className="text-[10.5px] mt-1 text-slate-500 dark:text-slate-400">{doc.desc}</p>
                   </div>
-                  <button className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs flex items-center gap-1 cursor-pointer transition-all">
+                  <button className="px-3 py-1.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs flex items-center gap-1 cursor-pointer transition-all">
                     <Download className="w-3.5 h-3.5" /> PDF
                   </button>
                 </div>

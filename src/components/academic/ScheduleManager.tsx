@@ -42,6 +42,7 @@ import {
   getAllowedOptionsForClass,
   isTeacherAllowedForSubject,
   dedupeClassesByName,
+  formatClassSelectOptions,
 } from '../../utils/academicContext';
 import { ScheduleExportModal } from './ScheduleExportModal';
 
@@ -846,7 +847,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
               <CustomSelect
                 value={selectedClassId}
                 onChange={(v) => setSelectedClassId(v)}
-                options={filteredClasses.map(c => ({ value: c.id, label: `${c.nom} (Salle: ${c.salle || 'N/A'})` }))}
+                options={formatClassSelectOptions(filteredClasses)}
                 placeholder="Sélectionner une classe..."
               />
             </div>
@@ -1266,7 +1267,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                         salle: prev.salle || cl?.salle || currentClassObj?.salle || 'Salle B-06',
                       }));
                     }}
-                    options={classes.map(c => ({ value: c.id, label: c.nom }))}
+                    options={formatClassSelectOptions(classes)}
                     placeholder="Sélectionner une classe..."
                   />
                 </div>

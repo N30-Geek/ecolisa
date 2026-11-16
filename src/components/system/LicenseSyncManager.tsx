@@ -68,7 +68,6 @@ export const LicenseSyncManager: React.FC = () => {
           </div>
           <div>
             <div className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-emerald-500 animate-pulse"></span>
               {licence.typePlan} PLAN (ACTIF)
             </div>
             <p className="text-xs text-slate-500 mt-1">

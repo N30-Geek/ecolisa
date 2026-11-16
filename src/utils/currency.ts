@@ -106,6 +106,45 @@ export const applyNumberFormatPreset = (preset: NumberFormatConfig['preset']): P
  */
 const CURRENCIES_WITHOUT_DECIMALS: string[] = ['CDF', 'XAF', 'FCFA', 'GNF', 'RWF', 'UGX', 'MGA', 'BIF', 'KMF', 'TND'];
 
+/**
+ * Nombre de décimales comptables d'une devise (ISO 4217 simplifié).
+ * CDF, XAF, FCFA… n'ont pas de subdivision utilisée : 0 décimale.
+ */
+export const getCurrencyDecimals = (code?: string): number =>
+  CURRENCIES_WITHOUT_DECIMALS.includes(normalize(code)) ? 0 : 2;
+
+/**
+ * Plus petite unité monétaire d'une devise (1 Fc, 0,01 $…).
+ */
+export const getCurrencyUnit = (code?: string): number => Math.pow(10, -getCurrencyDecimals(code));
+
+/**
+ * Arrondi monétaire selon la devise (bancaire « half away from zero »).
+ * À utiliser à chaque fois qu'un montant est PERSISTÉ, jamais en cours de calcul.
+ */
+export const roundMoney = (value: number, code?: string): number => {
+  if (!Number.isFinite(value)) return 0;
+  const factor = Math.pow(10, getCurrencyDecimals(code));
+  const sign = value < 0 ? -1 : 1;
+  return (sign * Math.round((Math.abs(value) + Number.EPSILON) * factor)) / factor;
+};
+
+/**
+ * Convertit puis arrondit dans la devise cible. Si les devises sont identiques,
+ * le montant est conservé tel quel (aucune perte possible).
+ */
+export const convertAndRound = (
+  amount: number,
+  from: string | undefined,
+  to: string | undefined,
+  exchangeRate?: number
+): number => {
+  const f = normalize(from);
+  const t = normalize(to);
+  if (!f || !t || f === t) return roundMoney(amount, t || f);
+  return roundMoney(convertCurrency(amount, f, t, exchangeRate), t);
+};
+
 export const formatNumber = (
   value: number,
   numberFormat?: NumberFormatConfig

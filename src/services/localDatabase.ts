@@ -48,7 +48,7 @@ import {
   ArticleInventaireScolaire,
 } from '../types';
 import { isFeeTypeApplicable } from '../utils/feeFilters';
-import { convertCurrency } from '../utils/currency';
+import { convertCurrency, roundMoney } from '../utils/currency';
 import { getInvoicePaid, getInvoiceStatus, getInvoiceTotal, round2 } from '../utils/financeCalculations';
 import { getNextUnpaidDueTranche, getTranchesForFee } from '../utils/feeTranches';
 import { normalizeAccessCycle, normalizeRole, expandMaternellePrimaireScope, canAccessMaternelleAndPrimaire, canEditPersonalInfo, canManageCashExpense } from '../utils/permissions';
@@ -76,6 +76,8 @@ export interface UserSession {
   cycle?: string;
   /** Cycles assignés au compte (contexte enrichi du personnel lié). */
   cyclesAssignes?: string[];
+  classesAssignees?: string[];
+  sallesAssignees?: string[];
 }
 
 const CYCLE_LABELS: Record<string, string> = {
@@ -360,10 +362,20 @@ export class LocalDatabaseService {
         assignmentValues.has(classe.nom.toLowerCase().trim()) ||
         (!!classe.salle && assignmentValues.has(classe.salle.toLowerCase().trim()))
       )
-      .map((classe) => normalizeAccessCycle(classe.cycleId || classe.cycleCode))
+      .map((classe) => normalizeAccessCycle(classe.cycleId || classe.cycleCode || classe.nom))
       .filter(Boolean);
 
-    return Array.from(new Set([...explicit, ...inferred]));
+    const resolved = new Set([...explicit, ...inferred]);
+
+    // Déduction par fonction / rôle / titre si rien d'autre n'est explicite
+    if (resolved.size === 0) {
+      const text = `${staff.role || ''} ${staff.titreOfficiel || ''} ${staff.qualification || ''}`.toLowerCase();
+      if (text.includes('matern') || text.includes('jardin')) resolved.add('MATERNELLE');
+      else if (text.includes('primair') || text.includes('instituteur')) resolved.add('PRIMAIRE');
+      else if (text.includes('prefet') || text.includes('second') || text.includes('cteb') || text.includes('humanit') || text.includes('professeur') || text.includes('censeur')) resolved.add('SECONDAIRE');
+    }
+
+    return Array.from(resolved);
   }
 
   /**
@@ -385,32 +397,56 @@ export class LocalDatabaseService {
   /**
    * Retourne le ou les cycles de périmètre de l'utilisateur connecté.
    * - Promoteur/Admin -> null (accès global).
-   * - Cycle sélectionné à la connexion -> [cycle].
-   * - Cycles enregistrés sur le compte -> cycles.
-   * - Cycles du dossier personnel -> cycles déduits.
-   * - Sinon [] (aucun accès).
+   * - Préfet des études & cadres secondaire -> strictement ['SECONDAIRE'].
+   * - Directeur d'école primaire -> strictement ['PRIMAIRE'].
+   * - Directrice / responsable maternelle -> strictement ['MATERNELLE'].
+   * - Enseignants / Titulaires -> cycles déduits de leurs affectations.
    */
-  private static async getCurrentUserCycleScope(classes: ClasseScolaire[]): Promise<string[] | null> {
+  public static async getCurrentUserCycleScope(classes: ClasseScolaire[] = []): Promise<string[] | null> {
     const user = this.getCurrentUser();
     if (!user || user.role === 'PROMOTEUR_ADMIN') return null;
 
+    // 1. Cadres de direction du Secondaire (Préfet des études, DE, Censeur, DD) -> strictement SECONDAIRE
+    if (
+      user.role === 'PREFET_DIRECTEUR' ||
+      user.role === 'DIRECTEUR_ETUDES' ||
+      user.role === 'CENSEUR' ||
+      user.role === 'DIRECTEUR_DISCIPLINE'
+    ) {
+      return ['SECONDAIRE'];
+    }
+
+    // 2. Directeur d'école / Directrice maternelle (JAMAIS accès au Secondaire)
+    if (user.role === 'DIRECTEUR_ECOLE') {
+      const userCycleNorm = user.cycle ? normalizeAccessCycle(user.cycle) : '';
+      const emailLower = (user.email || '').toLowerCase();
+      const nomLower = (user.nom || '').toLowerCase();
+      const isMaternelle =
+        userCycleNorm === 'MATERNELLE' ||
+        (user.cyclesAssignes || []).some(c => normalizeAccessCycle(c) === 'MATERNELLE') ||
+        emailLower.includes('maternelle') ||
+        nomLower.includes('maternelle');
+
+      if (isMaternelle) {
+        return ['MATERNELLE'];
+      }
+      return ['PRIMAIRE'];
+    }
+
     let scope: string[] = [];
     if (user.cycle) {
-      scope = [user.cycle];
+      const norm = normalizeAccessCycle(user.cycle);
+      if (norm) scope = [norm];
     } else if (user.cyclesAssignes?.length) {
       scope = user.cyclesAssignes.map(normalizeAccessCycle).filter(Boolean);
     } else {
       const staff = this.matchStaffForUser(user, await this.getRawStaff());
-      if (!staff) return [];
-      scope = this.resolveStaffCycles(staff, classes);
+      if (staff) {
+        scope = this.resolveStaffCycles(staff, classes);
+      }
     }
 
-    // Un directeur d'école Maternelle/Primaire voit les deux cycles fusionnés.
-    if (canAccessMaternelleAndPrimaire(user.role)) {
-      scope = expandMaternellePrimaireScope(scope);
-    }
-
-    return scope;
+    return scope.length > 0 ? scope : [];
   }
 
   public static async verifyAdminPassword(inputPassword: string): Promise<boolean> {
@@ -442,11 +478,17 @@ export class LocalDatabaseService {
       this.seedMemoryStore();
     }
 
-    // 3. Restaurer la session depuis SQLite si Electron disponible
+    // 3. Restaurer la session depuis SQLite si Electron disponible et migrer fontScale si nécessaire
     if (isElectron()) {
       try {
         const sess = await api()!.getCurrentSession();
         if (sess) this._currentUser = sess;
+
+        const cfg = await api()!.getConfig('app_settings');
+        if (cfg && cfg.themeConfig && (cfg.themeConfig.fontScale === 'small' || !cfg.themeConfig.fontScale)) {
+          cfg.themeConfig.fontScale = 'auto';
+          await api()!.setConfig('app_settings', cfg);
+        }
       } catch (e) {
         console.warn('[DB SQLite] Erreur de restauration de la session :', e);
       }
@@ -616,37 +658,49 @@ export class LocalDatabaseService {
   public static async getCurrentUserAssignedClasses(): Promise<string[] | null> {
     const user = this.getCurrentUser();
     if (!user) return null;
-    if (user.role === 'PROMOTEUR_ADMIN') return null;
+
+    // Seuls les enseignants et professeurs titulaires ont un périmètre restreint par classes assignées.
+    // Les rôles de direction (Promoteur, Préfet, Directeur d'école, DE, DD, Censeur), de secrétariat et de comptabilité
+    // ont un périmètre institutionnel complet sur leur cycle ou l'ensemble de l'établissement.
+    const isTeacher = user.role === 'ENSEIGNANT' || user.role === 'TITULAIRE';
+    if (!isTeacher) return null;
 
     const classes = await this.getClasses();
-    const cycles = await this.getCurrentUserCycleScope(classes);
-    if (!cycles || cycles.length === 0) return [];
-
     const staffList = await this.getRawStaff();
     const staff = this.matchStaffForUser(user, staffList);
-    const isTeacher = user.role === 'ENSEIGNANT' || user.role === 'TITULAIRE';
 
     const assignedSet = new Set<string>();
-    if (isTeacher && staff) {
+    // Inclure aussi les affectations portées directement sur le compte utilisateur s'il y en a
+    (user.classesAssignees || []).forEach((c: string) => { if (c) assignedSet.add(c.trim()); });
+    (user.sallesAssignees || []).forEach((c: string) => { if (c) assignedSet.add(c.trim()); });
+
+    if (staff) {
       (staff.classesAssignees || []).forEach(c => { if (c) assignedSet.add(c.trim()); });
       (staff.classesTitularisees || []).forEach(c => { if (c) assignedSet.add(c.trim()); });
-      (staff.sallesAssignees || []).forEach(c => { if (c) assignedSet.add(c.trim()); });
-      if (staff.salleUniqueId) assignedSet.add(staff.salleUniqueId.trim());
       if (staff.classeTitulaireId) assignedSet.add(staff.classeTitulaireId.trim());
-    }
 
-    const cycleSet = new Set(cycles);
-    classes.forEach(classe => {
-      if (cycleSet.has(normalizeAccessCycle(classe.cycleId || classe.cycleCode))) {
-        if (!isTeacher || assignedSet.size === 0) {
+      // Recherche par nom de titulaire dans les classes
+      const staffFullName = `${staff.prenom || ''} ${staff.nom || ''}`.toLowerCase().trim();
+      const staffLastName = (staff.nom || '').toLowerCase().trim();
+      classes.forEach(classe => {
+        const titulaire = (classe.professeurTitulaire || (classe as any).professeur_titulaire || '').toLowerCase().trim();
+        if (titulaire && (titulaire.includes(staffFullName) || (staffLastName.length >= 3 && titulaire.includes(staffLastName)))) {
           assignedSet.add(classe.id);
           assignedSet.add(classe.nom);
-          if (classe.salle) assignedSet.add(classe.salle);
         }
+      });
+    }
+
+    // Réconcilier les identifiants et les noms lisibles de classes
+    const finalSet = new Set<string>();
+    classes.forEach(classe => {
+      if (assignedSet.has(classe.id) || assignedSet.has(classe.nom)) {
+        finalSet.add(classe.id);
+        finalSet.add(classe.nom);
       }
     });
 
-    return Array.from(assignedSet);
+    return Array.from(finalSet);
   }
 
   /**
@@ -888,7 +942,7 @@ export class LocalDatabaseService {
       const scope = await this.getCurrentUserCycleScope(validMerged);
       if (scope) {
         const cycleSet = new Set(scope);
-        validMerged = validMerged.filter(c => cycleSet.has(normalizeAccessCycle(c.cycleId || c.cycleCode)));
+        validMerged = validMerged.filter(c => cycleSet.has(normalizeAccessCycle(c.cycleId || c.cycleCode || c.nom)));
       }
     }
 
@@ -1063,14 +1117,55 @@ export class LocalDatabaseService {
       result = result.filter(e => e.classId === filters.classId || e.nomClasse === filters.classId);
     }
 
-    const assignedClasses = await this.getCurrentUserAssignedClasses();
-    if (assignedClasses !== null) {
-      const normalizedAssignments = new Set(assignedClasses.map(value => value.toLowerCase().trim()));
+    const user = this.getCurrentUser();
+    if (user && user.role !== 'PROMOTEUR_ADMIN') {
+      // 1. Parent / Élève : accès strictement restreint à son propre dossier élève
+      if (user.role === 'PARENT_ELEVE') {
+        const parents = await this.getParents();
+        const userEmail = (user.email || '').toLowerCase().trim();
+        const userPhone = (user.telephone || '').trim();
+        const myParent = parents.find(p =>
+          p.id === user.id ||
+          (userPhone && p.telephone === userPhone) ||
+          (userEmail && p.email?.toLowerCase().trim() === userEmail)
+        );
+        const childIds = new Set<string>(myParent?.enfantsIds || []);
+        result = result.filter(student =>
+          student.id === user.id ||
+          childIds.has(student.id) ||
+          (user.email && student.registrationNumber?.toLowerCase() === userEmail)
+        );
+        return result;
+      }
+
+      // 2. Enseignant / Titulaire : restreint à ses classes assignées
+      const assignedClasses = await this.getCurrentUserAssignedClasses();
+      if (assignedClasses !== null) {
+        const normalizedAssignments = new Set(assignedClasses.map(value => value.toLowerCase().trim()));
+        result = result.filter(student => {
+          const values = [student.classId, student.nomClasse, (student as any).classe, (student as any).salle]
+            .filter(Boolean)
+            .map(value => String(value).toLowerCase().trim());
+          return values.some(value => normalizedAssignments.has(value));
+        });
+        return result;
+      }
+
+      // 3. Direction et encadrement par cycle (Préfet -> Secondaire, Directeur Primaire -> Primaire, etc.)
+      const allowedClasses = await this.getClasses();
+      const allowedClassIds = new Set(allowedClasses.map(c => c.id.toLowerCase()));
+      const allowedClassNames = new Set(allowedClasses.map(c => c.nom.toLowerCase().trim()));
+      const scope = await this.getCurrentUserCycleScope(allowedClasses);
+      const userCycles = new Set(scope || []);
+
       result = result.filter(student => {
-        const values = [student.classId, student.nomClasse, (student as any).classe, (student as any).salle]
-          .filter(Boolean)
-          .map(value => String(value).toLowerCase().trim());
-        return values.some(value => normalizedAssignments.has(value));
+        const cId = (student.classId || '').toLowerCase().trim();
+        const cNom = (student.nomClasse || (student as any).classe || '').toLowerCase().trim();
+        if (cId && allowedClassIds.has(cId)) return true;
+        if (cNom && allowedClassNames.has(cNom)) return true;
+        // Permettre aux directeurs de voir aussi les élèves de leur cycle non encore affectés à une classe
+        if (!cId && !cNom && student.cycleCode && userCycles.has(normalizeAccessCycle(student.cycleCode))) return true;
+        return false;
       });
     }
 
@@ -1387,8 +1482,8 @@ export class LocalDatabaseService {
       invoices = await safeElectronCall<FactureEleve[]>(() => api()?.getInvoices(), 'invoices');
     }
 
-    const assignedClasses = await this.getCurrentUserAssignedClasses();
-    if (assignedClasses !== null) {
+    const user = this.getCurrentUser();
+    if (user && user.role !== 'PROMOTEUR_ADMIN') {
       const accessibleStudentIds = new Set(eleves.map(e => e.id));
       invoices = invoices.filter(inv => {
         const studentId = inv.eleveId || inv.studentId;
@@ -1417,7 +1512,7 @@ export class LocalDatabaseService {
     inv.lignes = Array.isArray(inv.lignes) ? inv.lignes : [];
     inv.devise = inv.devise || inv.lignes?.[0]?.devise || 'USD';
     if (!inv.montantTotal && inv.lignes.length) {
-      inv.montantTotal = round2(getInvoiceTotal(inv, inv.devise));
+      inv.montantTotal = roundMoney(getInvoiceTotal(inv, inv.devise), inv.devise);
     }
     inv.montantPaye = inv.montantPaye || 0;
     inv.statut = inv.statut || 'NON_PAYE';
@@ -1534,7 +1629,7 @@ export class LocalDatabaseService {
       inv = (await this.getInvoices()).find(i => i.id === p.invoiceId);
       if (inv) {
         const allPayments = await this.getPayments(p.invoiceId);
-        const paid = round2(getInvoicePaid(inv, allPayments, inv.devise));
+        const paid = roundMoney(getInvoicePaid(inv, allPayments, inv.devise), inv.devise);
         const statut = getInvoiceStatus(inv, allPayments, inv.devise);
         await this.updateInvoice(p.invoiceId, { montantPaye: paid, statut });
       }
@@ -1691,37 +1786,53 @@ export class LocalDatabaseService {
     return memAdd('feeTypes', fromDb || ft);
   }
 
-  public static async updateFeeType(id: string, updates: Partial<TypeFraisScolaire>): Promise<TypeFraisScolaire | null> {
+  public static async updateFeeType(
+    id: string,
+    updates: Partial<TypeFraisScolaire>,
+    options?: { syncInvoices?: boolean }
+  ): Promise<{ feeType: TypeFraisScolaire | null; updatedCount: number; lockedCount: number }> {
     const fromDb = await safeElectronCall<TypeFraisScolaire | null>(() => api()?.updateFeeType(id, updates));
+    const targetFee = fromDb || (updates as TypeFraisScolaire);
+    let syncRes = { updatedCount: 0, lockedCount: 0 };
     if (fromDb) {
-      const updated = memUpdate<TypeFraisScolaire>('feeTypes', id, fromDb);
-      // Met à jour les factures non payées déjà générées pour ce frais
-      await this.syncUnpaidInvoicesForFeeType(fromDb).catch(() => {});
-      return updated;
+      memUpdate<TypeFraisScolaire>('feeTypes', id, fromDb);
+    } else {
+      memUpdate<TypeFraisScolaire>('feeTypes', id, updates);
     }
-    return memUpdate<TypeFraisScolaire>('feeTypes', id, updates);
+    if (options?.syncInvoices !== false && targetFee) {
+      syncRes = await this.syncUnpaidInvoicesForFeeType(targetFee).catch(() => ({ updatedCount: 0, lockedCount: 0 }));
+    }
+    return { feeType: fromDb || (updates as TypeFraisScolaire), ...syncRes };
   }
 
-  // Met à jour automatiquement les factures non payées quand le montant/tranches d'un frais change
-  public static async syncUnpaidInvoicesForFeeType(ft: TypeFraisScolaire): Promise<number> {
+  // Met à jour automatiquement les factures non soldées quand le montant/tranches d'un frais change
+  public static async syncUnpaidInvoicesForFeeType(ft: TypeFraisScolaire): Promise<{ updatedCount: number; lockedCount: number }> {
     try {
       const years = await this.getSchoolYears();
       const activeYear = years.find(y => y.id === ft.schoolYearId) || years.find(y => y.statut === 'EN_COURS') || years[0];
-      if (!activeYear) return 0;
 
-      const invoices = await this.getInvoices(activeYear.id);
+      // Récupérer toutes les factures scolaires de l'établissement
+      const invoices = await this.getInvoices();
       let updatedCount = 0;
+      let lockedCount = 0;
 
       for (const inv of invoices) {
         const lignes = inv.lignes || [];
         const hasFee = lignes.some(l => l.feeTypeId === ft.id);
         if (!hasFee) continue;
 
-        const invoiceTotal = getInvoiceTotal(inv, inv.devise);
-        const paid = inv.montantPaye || 0;
-        if (paid >= invoiceTotal - 0.001) continue; // facture déjà payée, on ne touche pas
+        const invoiceTotal = roundMoney(getInvoiceTotal(inv, inv.devise), inv.devise);
+        const paid = roundMoney(inv.montantPaye || 0, inv.devise);
 
-        const tranches = getTranchesForFee(ft, activeYear.debut, activeYear.fin);
+        // Si la quittance est déjà intégralement payée (soldée), elle est scellée (règle OHADA / conformité caisse)
+        if (paid >= invoiceTotal - 0.001) {
+          lockedCount++;
+          continue;
+        }
+
+        const tranches = (ft.tranches && ft.tranches.length > 0)
+          ? ft.tranches
+          : getTranchesForFee(ft, activeYear?.debut, activeYear?.fin);
         let changed = false;
 
         for (const l of lignes) {
@@ -1734,17 +1845,12 @@ export class LocalDatabaseService {
 
           if (tranche) {
             targetMontant = tranche.montant;
-            targetDevise = tranche.devise;
-            targetNom = `${ft.nom} — ${tranche.nom}`;
-          } else if (tranches.length > 0) {
-            // Ancienne facture globale ou tranche non reconnue : on rattache à la première tranche
-            const first = tranches[0];
-            targetMontant = first.montant;
-            targetDevise = first.devise;
-            targetNom = `${ft.nom} — ${first.nom}`;
-            if (l.trancheId !== first.id) {
-              l.trancheId = first.id;
-            }
+            targetDevise = tranche.devise || ft.devise;
+            targetNom = tranche.nom ? `${ft.nom} — ${tranche.nom}` : ft.nom;
+          } else if (tranches.length === 1) {
+            targetMontant = tranches[0].montant;
+            targetDevise = tranches[0].devise || ft.devise;
+            targetNom = tranches[0].nom ? `${ft.nom} — ${tranches[0].nom}` : ft.nom;
           }
 
           if (
@@ -1759,7 +1865,7 @@ export class LocalDatabaseService {
           }
         }
 
-        const newTotal = round2(getInvoiceTotal(inv, inv.devise));
+        const newTotal = roundMoney(getInvoiceTotal(inv, inv.devise), inv.devise);
         if (Math.abs(newTotal - (inv.montantTotal || 0)) > 0.001) {
           changed = true;
         }
@@ -1773,10 +1879,10 @@ export class LocalDatabaseService {
         }
       }
 
-      return updatedCount;
+      return { updatedCount, lockedCount };
     } catch (err: any) {
       console.error('[LocalDatabaseService] syncUnpaidInvoicesForFeeType :', err);
-      return 0;
+      return { updatedCount: 0, lockedCount: 0 };
     }
   }
 
@@ -2132,18 +2238,34 @@ export class LocalDatabaseService {
   // ── COTES & BULLETINS (SQLITE EXCLUSIF) ───────────────────────────────────
   public static async getCotes(filters?: { eleveId?: string; classeId?: string; matiereId?: string; periode?: string; type?: string; statut?: Cote['statut']; evaluationId?: string }): Promise<Cote[]> {
     const items = memFilter(await safeElectronCall<Cote[]>(() => api()?.getCotes(filters), 'cotes'), filters);
-    const assignedClasses = await this.getCurrentUserAssignedClasses();
-    if (assignedClasses === null) return items;
-    const assignments = new Set(assignedClasses.map(value => value.toLowerCase().trim()));
-    const classes = await this.getClasses();
-    const accessibleClassIds = new Set(classes.filter(classe =>
-      assignments.has(classe.id.toLowerCase()) || assignments.has(classe.nom.toLowerCase().trim()) || (classe.salle && assignments.has(classe.salle.toLowerCase().trim()))
-    ).map(classe => classe.id));
     const user = this.getCurrentUser();
-    if (user?.role === 'ENSEIGNANT') {
-      const staff = (await this.getStaff()).find(member => member.id === user.id || `usr_${member.id}` === user.id || member.email?.toLowerCase().trim() === user.email?.toLowerCase().trim());
-      return items.filter(cote => !!cote.classeId && accessibleClassIds.has(cote.classeId) && !!staff && cote.enseignantId === staff.id);
+    if (!user || user.role === 'PROMOTEUR_ADMIN') return items;
+
+    // 1. Parent / Élève : uniquement les cotes de son dossier élève
+    if (user.role === 'PARENT_ELEVE') {
+      const allowedStudents = await this.getEleves();
+      const allowedStudentIds = new Set(allowedStudents.map(e => e.id));
+      return items.filter(cote => cote.eleveId && allowedStudentIds.has(cote.eleveId));
     }
+
+    // 2. Enseignant / Titulaire : restreint à ses classes assignées
+    const assignedClasses = await this.getCurrentUserAssignedClasses();
+    if (assignedClasses !== null) {
+      const assignments = new Set(assignedClasses.map(value => value.toLowerCase().trim()));
+      const classes = await this.getClasses();
+      const accessibleClassIds = new Set(classes.filter(classe =>
+        assignments.has(classe.id.toLowerCase()) || assignments.has(classe.nom.toLowerCase().trim()) || (classe.salle && assignments.has(classe.salle.toLowerCase().trim()))
+      ).map(classe => classe.id));
+      if (user.role === 'ENSEIGNANT') {
+        const staff = (await this.getStaff()).find(member => member.id === user.id || `usr_${member.id}` === user.id || member.email?.toLowerCase().trim() === user.email?.toLowerCase().trim());
+        return items.filter(cote => !!cote.classeId && accessibleClassIds.has(cote.classeId) && !!staff && (cote.enseignantId === staff.id || (cote as any).professeurId === staff.id));
+      }
+      return items.filter(cote => !!cote.classeId && accessibleClassIds.has(cote.classeId));
+    }
+
+    // 3. Direction par cycle (Préfet Secondaire, Directeur Primaire / Maternelle)
+    const accessibleClasses = await this.getClasses();
+    const accessibleClassIds = new Set(accessibleClasses.map(classe => classe.id));
     return items.filter(cote => !!cote.classeId && accessibleClassIds.has(cote.classeId));
   }
 
@@ -2461,7 +2583,7 @@ export class LocalDatabaseService {
         ...(appSettings.themeConfig || {}),
         density: 'compact',
         borderRadius: 'sharp',
-        fontScale: 'small',
+        fontScale: 'auto',
         accentColor: '#0284c7',
       };
       await LocalDatabaseService.setConfig('app_settings', appSettings);

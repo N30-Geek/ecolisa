@@ -41,10 +41,20 @@ import {
   XCircle,
   Sliders,
   Clock,
+  Smartphone,
+  Sun,
+  Moon,
+  Plus,
+  BarChart3,
+  Receipt,
+  Calculator,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { RôleSystème } from '../../types';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
+import { useThemeConfig } from '../../hooks/useThemeConfig';
 import { hasTabAccess } from '../../utils/permissions';
 
 interface SidebarProps {
@@ -53,6 +63,10 @@ interface SidebarProps {
   userRole: RôleSystème;
   isOnline: boolean;
   isCollapsed?: boolean;
+  toggleSidebar?: () => void;
+  isDarkMode?: boolean;
+  toggleTheme?: () => void;
+  onOpenAccountSwitcher?: () => void;
 }
 
 interface SubMenuItem {
@@ -68,8 +82,6 @@ interface SectionCategory {
   title: string;
   icon: React.ElementType;
   items: SubMenuItem[];
-
-  addAction?: { tab: string; tooltip: string };
 }
 
 interface PopoverState {
@@ -90,14 +102,7 @@ const roleLabelMap: Record<string, string> = {
   PARENT_ELEVE: 'Parent d\'Élève',
 };
 
-// Tailles de polices fluides plus discrètes
-const FS_SM = 'clamp(0.7rem, calc(0.4vw + 0.5rem), 0.8rem)';          // nom école / labels principaux
-const FS_XS = 'clamp(0.6rem, calc(0.3vw + 0.45rem), 0.7rem)';         // sections / sous-menus
-const FS_XS2 = 'clamp(0.55rem, calc(0.28vw + 0.42rem), 0.65rem)';     // petits labels
-const FS_XXS = 'clamp(0.5rem, calc(0.22vw + 0.4rem), 0.6rem)';        // badges / pills
-const FS_XXXS = 'clamp(0.45rem, calc(0.18vw + 0.36rem), 0.55rem)';    // micro badges
-
-/* ── Portail "flyout" en mode réduit avec icônes colorées ── */
+/* ── Portail "flyout" en mode réduit avec icônes structurées ── */
 const FlyoutPortal: React.FC<{
   popover: PopoverState;
   title: string;
@@ -113,26 +118,24 @@ const FlyoutPortal: React.FC<{
     <div
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className="rounded-2xl p-2.5 space-y-1 select-none animate-scale-in"
+      className="rounded-none p-1.5 space-y-0.5 select-none animate-scale-in border border-slate-300 dark:border-slate-700 shadow-xl bg-white dark:bg-slate-900"
       style={{
         position: 'fixed',
         top: popover.top,
         left: popover.left,
         zIndex: 99999,
-        width: 260,
-        background: 'var(--sidebar-popover-bg)',
-        boxShadow: 'var(--elevation-4)',
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
+        width: 240,
       }}
     >
-      <div className="px-3 py-2 flex items-center gap-3 mb-1">
-        <IconComp className="w-4 h-4 shrink-0" style={{ color: 'var(--sidebar-icon-color)' }} />
-        <span className="font-semibold text-xs text-[var(--sidebar-text-title)] tracking-wide capitalize" style={{ fontSize: FS_XS }}>
+      <div className="px-2.5 py-1.5 flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 mb-0.5">
+        <div className="w-5.5 h-5.5 flex items-center justify-center shrink-0 bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400">
+          <IconComp className="w-3 h-3 stroke-[2]" />
+        </div>
+        <span className="font-semibold text-[11px] text-slate-800 dark:text-slate-200 tracking-wide uppercase">
           {title}
         </span>
       </div>
-      <div className="py-0.5 space-y-0.5 max-h-80 overflow-y-auto sidebar-scroll">
+      <div className="py-0.5 space-y-0.5 max-h-72 overflow-y-auto sidebar-scroll">
         {items.map((sub) => {
           const isActive = activeTab === sub.id;
           const SubIcon = sub.icon;
@@ -140,22 +143,22 @@ const FlyoutPortal: React.FC<{
             <button
               key={sub.id}
               onClick={() => onSelect(sub.id)}
-              className={`group w-full flex items-center gap-3 px-3 h-9 rounded-xl text-xs transition-all duration-200 cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/40 ${
+              className={`group w-full flex items-center gap-2 px-2.5 h-8 rounded-none text-xs transition-colors cursor-pointer text-left outline-none ${
                 isActive
-                  ? 'bg-[var(--sidebar-active-bg)]'
-                  : 'hover:bg-[var(--sidebar-item-hover)]'
+                  ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold border-l-2 border-indigo-600 dark:border-indigo-400 pl-2 shadow-2xs'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-950 dark:hover:text-white font-medium'
               }`}
             >
-              <SubIcon className="w-4 h-4 shrink-0" style={{ color: isActive ? 'var(--sidebar-active-text)' : 'var(--sidebar-icon-color)' }} />
-              <span className={`flex-1 text-left truncate font-medium text-xs capitalize ${isActive ? 'text-[var(--sidebar-active-text)]' : 'text-[var(--sidebar-text-item)] group-hover:text-[var(--sidebar-active-text)]'}`} style={{ fontSize: FS_XS }}>
+              <SubIcon className={`w-3.5 h-3.5 shrink-0 transition-colors ${isActive ? 'text-indigo-600 dark:text-indigo-400 stroke-[2.2]' : 'text-slate-400 dark:text-slate-500 group-hover:text-indigo-500 stroke-[1.8]'}`} />
+              <span className="flex-1 truncate tracking-tight text-[11.5px]">
                 {sub.label}
               </span>
               {sub.badge !== undefined && (
-                <span className="px-1.5 py-0.5 rounded-md leading-none font-black shrink-0 bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-text)]" style={{ fontSize: FS_XXS }}>
+                <span className="px-1.5 py-0.2 rounded-none leading-none font-semibold shrink-0 bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-[10px] tabular-nums border border-indigo-200 dark:border-indigo-800/60">
                   {sub.badge}
                 </span>
               )}
-              {isActive && <span className="w-1.5 h-1.5 rounded-full bg-[var(--sidebar-active-text)]" />}
+              {isActive && <span className="w-1 h-1 rounded-none bg-indigo-600 dark:bg-indigo-400 shrink-0" />}
             </button>
           );
         })}
@@ -168,7 +171,7 @@ const FlyoutPortal: React.FC<{
 /* ── Accordéon avec transition de hauteur fluide ── */
 const Accordion: React.FC<{ open: boolean; children: React.ReactNode }> = ({ open, children }) => (
   <div
-    className="grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+    className="grid transition-[grid-template-rows] duration-200 ease-out"
     style={{ gridTemplateRows: open ? '1fr' : '0fr' }}
   >
     <div className="overflow-hidden min-h-0">
@@ -177,7 +180,7 @@ const Accordion: React.FC<{ open: boolean; children: React.ReactNode }> = ({ ope
   </div>
 );
 
-/* ── Élément de navigation simple avec icône plate ── */
+/* ── Élément de navigation simple Desktop ERP ── */
 const NavItem: React.FC<{
   icon: React.ElementType;
   label: string;
@@ -190,36 +193,41 @@ const NavItem: React.FC<{
       <button
         onClick={onClick}
         title={label}
-        className={`w-full flex items-center justify-center py-3 rounded-xl transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/40 ${
+        className={`w-9 h-9 mx-auto flex items-center justify-center transition-colors outline-none cursor-pointer border ${
           active
-            ? 'bg-[var(--sidebar-active-bg)]'
-            : 'hover:bg-[var(--sidebar-item-hover)]'
+            ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 border-transparent hover:border-slate-200 dark:hover:border-slate-700'
         }`}
       >
-        <Icon className="w-5 h-5 shrink-0 transition-transform duration-300" style={{ color: active ? 'var(--sidebar-active-text)' : 'var(--sidebar-icon-color)' }} />
+        <Icon className={`w-4 h-4 shrink-0 ${active ? 'stroke-[2.2]' : 'stroke-[1.8]'}`} />
       </button>
     );
   }
   return (
     <button
       onClick={onClick}
-      className={`group w-full flex items-center gap-3 px-3 h-10 rounded-2xl text-xs font-medium tracking-wide transition-all duration-300 outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/40 ${
+      className={`group w-full flex items-center gap-2.5 px-2.5 h-8.5 text-xs transition-colors outline-none cursor-pointer text-left border-l-3 ${
         active
-          ? 'bg-[var(--sidebar-active-bg)] shadow-sm'
-          : 'hover:bg-[var(--sidebar-item-hover)]'
+          ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 font-semibold border-indigo-600 dark:border-indigo-400 shadow-2xs'
+          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-950 dark:hover:text-white font-medium border-transparent'
       }`}
-      style={{ fontSize: FS_XS }}
     >
-      <Icon className="w-5 h-5 shrink-0 transition-transform duration-300 group-hover:scale-105" style={{ color: active ? 'var(--sidebar-active-text)' : 'var(--sidebar-icon-color)' }} />
-      <span className={`flex-1 text-left truncate capitalize transition-transform duration-300 group-hover:translate-x-0.5 ${active ? 'text-[var(--sidebar-active-text)]' : 'text-[var(--sidebar-text-item)] group-hover:text-[var(--sidebar-active-text)]'}`}>
+      <div className={`w-6 h-6 flex items-center justify-center shrink-0 border transition-colors ${
+        active
+          ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/60 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:border-indigo-200 dark:group-hover:border-indigo-800'
+      }`}>
+        <Icon className="w-3.5 h-3.5 stroke-[2]" />
+      </div>
+      <span className="flex-1 truncate tracking-tight text-[12px]">
         {label}
       </span>
-      {active && <span className="w-1.5 h-1.5 rounded-full bg-[var(--sidebar-active-text)]" />}
+      {active && <span className="w-1 h-3.5 bg-indigo-600 dark:bg-indigo-400 shrink-0" />}
     </button>
   );
 };
 
-/* ── Catégorie avec sous-menu en cascade ── */
+/* ── Catégorie avec sous-menu Desktop ERP ── */
 const Section: React.FC<{
   section: SectionCategory;
   active: boolean;
@@ -255,66 +263,74 @@ const Section: React.FC<{
       >
         <button
           onClick={onToggle}
-          className={`w-full flex items-center justify-center py-3 rounded-xl transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/40 ${
-            active ? 'bg-[var(--sidebar-active-bg)]' : 'hover:bg-[var(--sidebar-item-hover)]'
+          className={`w-9 h-9 mx-auto flex items-center justify-center transition-colors outline-none cursor-pointer border ${
+            active
+              ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 border-transparent hover:border-slate-200 dark:hover:border-slate-700'
           }`}
           title={section.title}
         >
-          <SectionIcon className="w-5 h-5 shrink-0 transition-transform duration-300" style={{ color: active ? 'var(--sidebar-active-text)' : 'var(--sidebar-icon-color)' }} />
+          <SectionIcon className={`w-4 h-4 shrink-0 ${active ? 'stroke-[2.2]' : 'stroke-[1.8]'}`} />
         </button>
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl">
+    <div className="space-y-0.5">
       <button
+        type="button"
         onClick={onToggle}
-        className={`group/header w-full flex items-center gap-3 px-3 h-10 rounded-2xl text-left transition-all duration-300 outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/40 ${
+        className={`group/header w-full flex items-center gap-2.5 px-2.5 h-8.5 text-left transition-colors outline-none cursor-pointer border-l-3 select-none ${
           active
-            ? 'bg-[var(--sidebar-active-bg)] shadow-sm'
-            : 'hover:bg-[var(--sidebar-item-hover)]'
+            ? 'text-indigo-900 dark:text-indigo-100 font-semibold bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-600 dark:border-indigo-400 shadow-2xs'
+            : 'text-slate-800 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-950 dark:hover:text-white font-medium border-transparent'
         }`}
       >
-        <SectionIcon className="w-5 h-5 shrink-0 transition-transform duration-300 group-hover/header:scale-105" style={{ color: active ? 'var(--sidebar-active-text)' : 'var(--sidebar-icon-color)' }} />
-        <span className={`flex-1 text-left text-xs font-medium tracking-wide truncate capitalize transition-transform duration-300 group-hover/header:translate-x-0.5 ${active ? 'text-[var(--sidebar-active-text)]' : 'text-[var(--sidebar-text-item)] group-hover/header:text-[var(--sidebar-active-text)]'}`} style={{ fontSize: FS_XS }}>
+        <div className={`w-6 h-6 flex items-center justify-center shrink-0 border transition-colors ${
+          active
+            ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 group-hover/header:bg-indigo-50 dark:group-hover/header:bg-indigo-950/60 group-hover/header:text-indigo-600 dark:group-hover/header:text-indigo-400 group-hover/header:border-indigo-200 dark:group-hover/header:border-indigo-800'
+        }`}>
+          <SectionIcon className="w-3.5 h-3.5 stroke-[2]" />
+        </div>
+        <span className="flex-1 text-[11px] font-semibold tracking-wider truncate uppercase">
           {section.title}
         </span>
-        <ChevronDown className={`w-4 h-4 shrink-0 transition-transform duration-300 ${expanded ? 'rotate-180' : ''} ${active ? 'text-[var(--sidebar-active-text)]' : 'text-[var(--sidebar-icon-color)]'}`} />
+
+        <div className="w-5 h-5 flex items-center justify-center shrink-0">
+          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ease-out ${expanded ? 'rotate-180 text-indigo-600 dark:text-indigo-400' : 'text-slate-400 group-hover/header:text-slate-600 dark:group-hover/header:text-slate-300'}`} />
+        </div>
       </button>
 
       <Accordion open={expanded}>
-        <div className="pl-3 py-1 space-y-1">
-          {section.items.map((sub, idx) => {
+        <div className="py-0.5 space-y-0.5 border-l border-slate-200 dark:border-slate-800 ml-4 pl-2 my-0.5">
+          {section.items.map((sub) => {
             const SubIcon = sub.icon;
             const isActive = activeTab === sub.id;
             return (
-              <div
+              <button
                 key={sub.id}
-                className={`transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${expanded ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1'}`}
-                style={{ transitionDelay: expanded ? `${idx * 25}ms` : '0ms' }}
+                onClick={() => onSelect(sub.id)}
+                className={`group w-full flex items-center gap-2 px-2.5 h-8 text-xs transition-colors outline-none cursor-pointer text-left border-l-2 ${
+                  isActive
+                    ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-semibold border-indigo-600 dark:border-indigo-400 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white font-medium border-transparent'
+                }`}
               >
-                <button
-                  onClick={() => onSelect(sub.id)}
-                  className={`group w-full flex items-center gap-3 px-3 h-9 rounded-xl text-xs font-medium transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/40 ${
-                    isActive
-                      ? 'bg-[var(--sidebar-active-bg)]'
-                      : 'hover:bg-[var(--sidebar-item-hover)]'
-                  }`}
-                  style={{ fontSize: FS_XS }}
-                >
-                  <SubIcon className="w-4 h-4 shrink-0 transition-transform duration-300 group-hover:scale-105" style={{ color: isActive ? 'var(--sidebar-active-text)' : 'var(--sidebar-icon-color)' }} />
-                  <span className={`flex-1 text-left truncate capitalize ${isActive ? 'text-[var(--sidebar-active-text)]' : 'text-[var(--sidebar-text-item)] group-hover:text-[var(--sidebar-active-text)]'}`}>
-                    {sub.label}
+                <SubIcon className={`w-3.5 h-3.5 shrink-0 transition-colors ${isActive ? 'text-indigo-600 dark:text-indigo-400 stroke-[2.2]' : 'text-slate-400 dark:text-slate-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 stroke-[1.8]'}`} />
+                <span className="flex-1 truncate tracking-tight text-[11.5px]">
+                  {sub.label}
+                </span>
+                {sub.badge !== undefined && (
+                  <span className={`px-1.5 py-0.2 leading-none font-semibold shrink-0 text-[10px] tabular-nums border ${
+                    sub.badgeColor || 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60'
+                  }`}>
+                    {sub.badge}
                   </span>
-                  {sub.badge !== undefined && (
-                    <span className="px-1.5 py-0.5 rounded-md leading-none font-black shrink-0 bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-text)]" style={{ fontSize: FS_XXXS }}>
-                      {sub.badge}
-                    </span>
-                  )}
-                  {isActive && <span className="w-1.5 h-1.5 rounded-full bg-[var(--sidebar-active-text)]" />}
-                </button>
-              </div>
+                )}
+                {isActive && <span className="w-1 h-1 rounded-none bg-indigo-600 dark:bg-indigo-400 shrink-0" />}
+              </button>
             );
           })}
         </div>
@@ -329,8 +345,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   userRole,
   isOnline,
   isCollapsed = false,
+  toggleSidebar,
+  isDarkMode,
+  toggleTheme,
+  onOpenAccountSwitcher,
 }) => {
   const { config } = useSchoolConfig();
+  const { resolvedTheme, toggleTheme: hookToggleTheme } = useThemeConfig();
+  const currentTheme = isDarkMode !== undefined ? (isDarkMode ? 'dark' : 'light') : resolvedTheme;
+  const handleToggleTheme = toggleTheme || hookToggleTheme;
   const [activePopover, setActivePopover] = useState<PopoverState | null>(null);
   const popoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -377,7 +400,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (['invoices', 'cash', 'payroll', 'fees', 'accounting', 'reports', 'expenses', 'analytics'].includes(tab)) return 'finances';
     if (['deliberation'].includes(tab)) return isTeacherRole ? 'outils_prof' : 'administration';
     if (['teachers', 'hr', 'leaves', 'pointage', 'documents', 'years'].includes(tab)) return isTeacherRole ? 'outils_prof' : 'administration';
-    if (['discipline', 'infirmerie', 'cantine', 'transport', 'library'].includes(tab)) return 'services';
+    if (['discipline', 'infirmerie', 'cantine', 'transport', 'library', 'ressources'].includes(tab)) return 'services';
     if (['users', 'audit', 'license', 'settings'].includes(tab)) return 'system';
     return null;
   };
@@ -456,13 +479,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   const financesItems: SubMenuItem[] = [
-    { id: 'invoices',   label: 'Factures & Recouvrement', icon: CreditCard, badge: counts.unpaidInvoices > 0 ? counts.unpaidInvoices : undefined, badgeColor: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30' },
+    { id: 'invoices',   label: 'Factures & Recouvrement', icon: Receipt, badge: counts.unpaidInvoices > 0 ? counts.unpaidInvoices : undefined, badgeColor: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30' },
     { id: 'cash',       label: 'Caisse & Dépenses',       icon: Wallet },
     { id: 'payroll',    label: 'Paie & Primes',           icon: Banknote },
     { id: 'fees',       label: 'Frais Scolaires',         icon: PieChart },
     { id: 'analytics',  label: 'Analytique Financière',  icon: TrendingUp },
-    { id: 'accounting', label: 'Comptabilité',            icon: FileText },
-    { id: 'reports',    label: 'Rapports Financiers',     icon: TrendingUp },
+    { id: 'accounting', label: 'Comptabilité',            icon: Calculator },
+    { id: 'reports',    label: 'Rapports Financiers',     icon: BarChart3 },
   ];
 
   const adminItems: SubMenuItem[] = [
@@ -477,6 +500,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const servicesItems: SubMenuItem[] = [
     { id: 'discipline',  label: 'Discipline & Conduite', icon: ShieldCheck },
+    { id: 'ressources',  label: 'Équipements & Atelier', icon: Smartphone },
     { id: 'infirmerie',  label: 'Infirmerie & Santé', icon: HeartPulse },
     { id: 'cantine',     label: 'Cantine & Garderie', icon: Utensils },
     { id: 'transport',   label: 'Transport Scolaire', icon: Bus },
@@ -531,17 +555,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       key: 'pedagogie',
       title: 'Pédagogie & Élèves',
       icon: GraduationCap,
-
       items: pedagogieItems,
-      addAction: { tab: 'students', tooltip: 'Inscrire un élève' },
     },
     {
       key: 'finances',
       title: 'Finances & Caisse',
       icon: Wallet,
-
       items: financesItems,
-      addAction: { tab: 'invoices', tooltip: 'Nouvelle Facture' },
     },
     {
       key: 'administration',
@@ -582,32 +602,38 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       <aside
-        className={`h-full flex flex-col select-none shrink-0 z-30 transition-all duration-300 relative ${
-          isCollapsed ? 'w-[74px]' : 'w-[280px]'
+        className={`h-full flex flex-col select-none shrink-0 z-30 transition-all duration-200 relative border-r ${
+          isCollapsed ? 'w-[58px]' : 'w-[245px]'
         }`}
         style={{
           background: 'var(--sidebar-bg)',
+          borderColor: 'var(--sidebar-border)',
           color: 'var(--sidebar-text-title)',
-          boxShadow: 'var(--elevation-1)',
         }}
       >
-        {/* HEADER BRAND & LIVE CLOCK CAPSULE */}
-        <div className="shrink-0 relative p-3">
+        {/* HEADER BRAND & LOGO DESKTOP PRO (HAUTE DENSITÉ ERP) */}
+        <div
+          className="shrink-0 p-2.5 border-b"
+          style={{ borderColor: 'var(--sidebar-border)', background: 'var(--sidebar-header-bg)' }}
+        >
           {isCollapsed ? (
-            <div className="flex flex-col items-center gap-2 py-1">
-              <div className="w-14 h-14 flex items-center justify-center overflow-hidden transition-transform hover:scale-105">
-                {config?.logoUrl ? (
-                  <img src={config.logoUrl} alt="Logo" className="h-full w-full object-contain" />
-                ) : (
-                  <School className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
-                )}
-              </div>
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-400/30" />
-            </div>
-          ) : (
-            <div className="flex flex-col items-center text-center space-y-3 py-1">
-              {/* Full-Width Clean Logo Presentation (No border, No background, No shadow) */}
-              <div className="relative w-full h-48 flex items-center justify-center overflow-hidden transition-transform duration-300 hover:scale-[1.02]">
+            <div className="flex flex-col items-center gap-1.5 py-0.5">
+              {toggleSidebar && (
+                <button
+                  type="button"
+                  onClick={toggleSidebar}
+                  title="Déplier le menu latéral (Ctrl+B)"
+                  className="w-8.5 h-8.5 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/70 border border-slate-200 dark:border-slate-800 transition-colors cursor-pointer"
+                >
+                  <PanelLeftOpen className="w-4 h-4 stroke-[2]" />
+                </button>
+              )}
+
+              <div
+                className="w-9 h-9 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center overflow-hidden cursor-pointer group shadow-2xs"
+                onClick={() => setActiveTab('dashboard')}
+                title={schoolName}
+              >
                 {config?.logoUrl ? (
                   <img
                     src={config.logoUrl}
@@ -615,34 +641,67 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     className="w-full h-full object-contain"
                   />
                 ) : (
-                  <School className="w-24 h-24 text-indigo-600 dark:text-indigo-400" />
+                  <School className="w-4.5 h-4.5 text-indigo-600 dark:text-indigo-400" />
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <div
+                  className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer group"
+                  onClick={() => setActiveTab('dashboard')}
+                  title="Aller au Tableau de Bord"
+                >
+                  <div className="w-8.5 h-8.5 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center overflow-hidden shrink-0 shadow-2xs group-hover:border-indigo-500 transition-colors">
+                    {config?.logoUrl ? (
+                      <img
+                        src={config.logoUrl}
+                        alt={schoolName}
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <School className="w-4.5 h-4.5 text-indigo-600 dark:text-indigo-400" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h1
+                      className="font-semibold text-xs tracking-tight text-slate-900 dark:text-slate-100 uppercase truncate leading-tight group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors"
+                      title={schoolName}
+                    >
+                      {schoolName}
+                    </h1>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 tracking-wide uppercase">
+                        {counts.yearName}
+                      </span>
+                      <span className="text-slate-300 dark:text-slate-700">·</span>
+                      <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                        RDC
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {toggleSidebar && (
+                  <button
+                    type="button"
+                    onClick={toggleSidebar}
+                    title="Réduire le menu latéral (Ctrl+B)"
+                    className="w-6.5 h-6.5 flex items-center justify-center text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/70 border border-transparent hover:border-indigo-200 dark:hover:border-indigo-800 transition-colors cursor-pointer shrink-0 ml-1"
+                  >
+                    <PanelLeftClose className="w-3.5 h-3.5 stroke-[2]" />
+                  </button>
                 )}
               </div>
 
-              {/* Establishment Identity & Academic Year */}
-              <div className="space-y-1 w-full px-1">
-                <h1
-                  className="font-black text-sm tracking-tight leading-tight line-clamp-2 px-1"
-                  style={{ color: 'var(--text-primary)', fontSize: FS_SM }}
-                  title={schoolName}
-                >
-                  {schoolName}
-                </h1>
-                <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                  <span className="px-2.5 py-0.5 rounded-full leading-none font-black uppercase tracking-wider bg-indigo-500/12 text-indigo-700 dark:text-indigo-300" style={{ fontSize: FS_XXS }}>
-                    {counts.yearName}
-                  </span>
-                  <span className="leading-none font-bold text-slate-400" style={{ fontSize: FS_XXS }}>· RDC</span>
+              {/* Barre sous-titre date / heure compacte */}
+              <div className="flex items-center justify-between px-2 py-1 bg-slate-100/70 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800/80 text-[10.5px]">
+                <div className="flex items-center gap-1 text-slate-500 dark:text-slate-400 font-medium">
+                  <Clock className="w-3 h-3 text-indigo-500 shrink-0" />
+                  <span className="capitalize">{formattedDate}</span>
                 </div>
-              </div>
-
-              {/* Real-time Material Capsule */}
-              <div className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-500/5 shadow-xs">
-                <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                  <Clock className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                  <span className="leading-none font-bold uppercase tracking-wider" style={{ fontSize: FS_XXS }}>{formattedDate}</span>
-                </div>
-                <span className="leading-none font-black text-indigo-600 dark:text-indigo-400 tabular-nums tracking-tight text-xs" style={{ fontSize: FS_XS }}>
+                <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
                   {currentTime}
                 </span>
               </div>
@@ -650,8 +709,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-1 sidebar-scroll">
+        {/* Navigation principale */}
+        <nav className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-1.5 sidebar-scroll">
           <NavItem
             icon={Home}
             label="Tableau de Bord"
@@ -676,6 +735,85 @@ export const Sidebar: React.FC<SidebarProps> = ({
             />
           ))}
         </nav>
+
+        {/* FOOTER UTILISATEUR & CONTRÔLE RAPIDE (DESKTOP ERP) */}
+        <div
+          className="shrink-0 p-2 border-t"
+          style={{ borderColor: 'var(--sidebar-border)', background: 'var(--sidebar-footer-bg)' }}
+        >
+          {isCollapsed ? (
+            <div className="flex flex-col items-center gap-1.5 py-0.5">
+              <button
+                type="button"
+                onClick={handleToggleTheme}
+                title={currentTheme === 'dark' ? 'Passer en Mode Clair' : 'Passer en Mode Sombre'}
+                className="w-8.5 h-8.5 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+              >
+                {currentTheme === 'dark' ? (
+                  <Sun className="w-3.5 h-3.5 text-amber-400" />
+                ) : (
+                  <Moon className="w-3.5 h-3.5 text-indigo-600" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('settings')}
+                title="Paramètres Établissement"
+                className="w-8.5 h-8.5 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-1.5">
+              {/* Profil Utilisateur / Rôle */}
+              <div
+                onClick={() => onOpenAccountSwitcher ? onOpenAccountSwitcher() : setActiveTab('users')}
+                className="flex items-center gap-2 min-w-0 flex-1 p-1 bg-white/70 dark:bg-slate-900/70 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40 border border-slate-200/90 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-800 transition-colors cursor-pointer shadow-2xs group"
+                title="Cliquer pour changer de compte en toute sécurité"
+              >
+                <div className="w-7 h-7 bg-indigo-100 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center shrink-0 text-indigo-700 dark:text-indigo-300">
+                  <UserCheck className="w-3.5 h-3.5 stroke-[2]" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11.5px] font-semibold text-slate-900 dark:text-slate-100 truncate leading-tight group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                    {roleLabelMap[userRole] || userRole}
+                  </p>
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <span className="text-[9.5px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                      {isOnline ? 'En ligne' : 'SQLite Local'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Boutons rapides Thème & Paramètres */}
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleToggleTheme}
+                  title={currentTheme === 'dark' ? 'Passer en Mode Clair' : 'Passer en Mode Sombre'}
+                  className="w-7 h-7 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 shadow-2xs transition-colors cursor-pointer"
+                >
+                  {currentTheme === 'dark' ? (
+                    <Sun className="w-3.5 h-3.5 text-amber-400" />
+                  ) : (
+                    <Moon className="w-3.5 h-3.5 text-indigo-600" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('settings')}
+                  title="Paramètres Établissement"
+                  className="w-7 h-7 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 shadow-2xs transition-colors cursor-pointer"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
       </aside>
 

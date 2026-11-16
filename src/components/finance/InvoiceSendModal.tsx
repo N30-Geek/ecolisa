@@ -226,10 +226,10 @@ export const InvoiceSendModal: React.FC<InvoiceSendModalProps> = ({ invoice, stu
 
   return createPortal(
     <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm" onClick={onClose}>
-      <div className="w-full max-w-3xl rounded-3xl border shadow-2xl p-6 max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
+      <div className="w-full max-w-4xl rounded-none border shadow-2xl p-6 max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-500">
+            <div className="p-2 rounded-none bg-indigo-500/15 text-indigo-500">
               <Send className="w-5 h-5" />
             </div>
             <div>
@@ -237,11 +237,11 @@ export const InvoiceSendModal: React.FC<InvoiceSendModalProps> = ({ invoice, stu
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{invoice.numeroFacture} · {invoice.nomEleve}</p>
             </div>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'var(--bg-sunken)' }}><X className="w-4 h-4" /></button>
+          <button onClick={onClose} className="w-8 h-8 rounded-none flex items-center justify-center cursor-pointer" style={{ background: 'var(--bg-sunken)' }}><X className="w-4 h-4" /></button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
-          <div className="p-4 rounded-2xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+          <div className="p-4 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
             <h4 className="text-xs font-black uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>Destinataire</h4>
             <div className="space-y-2 text-sm">
               <p><span className="font-bold" style={{ color: 'var(--text-muted)' }}>Parent/Tuteur :</span> {student?.nomParent || '—'}</p>

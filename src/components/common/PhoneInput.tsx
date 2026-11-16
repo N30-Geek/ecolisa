@@ -56,7 +56,7 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
 
   return (
     <div
-      className={`flex items-stretch rounded-lg border transition-all focus-within:ring-2 focus-within:${focusRingClass} ${className}`}
+      className={`h-8 min-h-[32px] flex items-stretch rounded-none border transition-colors focus-within:ring-1 focus-within:${focusRingClass} ${className}`}
       style={{
         background: 'var(--bg-surface)',
         borderColor: 'var(--border)',
@@ -65,7 +65,7 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
       }}
     >
       <span
-        className="flex items-center px-3 text-xs font-black border-r select-none shrink-0"
+        className="flex items-center px-2.5 text-xs font-semibold border-r select-none shrink-0"
         style={{
           borderColor: 'var(--border)',
           color: 'var(--text-secondary)',
@@ -83,7 +83,7 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
         placeholder={placeholder}
         required={required}
         disabled={disabled}
-        className="flex-1 min-w-0 px-3.5 py-2 bg-transparent text-xs font-bold outline-none"
+        className="flex-1 min-w-0 px-2.5 py-1 bg-transparent text-xs font-normal outline-none"
         style={{ color: 'var(--text-primary)' }}
       />
     </div>

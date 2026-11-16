@@ -25,6 +25,10 @@ import {
   Sparkles,
   ChevronRight,
   SlidersHorizontal,
+  Maximize2,
+  Minimize2,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { LocalDatabaseService } from '../../services/localDatabase';
@@ -69,9 +73,9 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
   const CashTooltip = ({ active, payload, label }: any) => {
     if (!active || !payload?.length) return null;
     return (
-      <div className="glass-card p-3 rounded-xl text-xs shadow-xl font-sans" style={{ minWidth: 160, border: '1px solid var(--border)', background: 'var(--bg-surface)' }}>
+      <div className="glass-card p-3 rounded-none text-xs shadow-xl font-sans" style={{ minWidth: 160, border: '1px solid var(--border)', background: 'var(--bg-surface)' }}>
         <p className="font-extrabold mb-1 text-slate-500 uppercase text-[10px] tracking-wider">{label}</p>
-        <p className="font-mono font-black text-sm" style={{ color: payload[0].value >= 0 ? '#10b981' : '#ef4444' }}>{fmt(payload[0].value)}</p>
+        <p className="font-mono font-semibold text-sm" style={{ color: payload[0].value >= 0 ? '#10b981' : '#ef4444' }}>{fmt(payload[0].value)}</p>
       </div>
     );
   };
@@ -122,6 +126,27 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
   const [showExportModal, setShowExportModal] = useState(false);
   const [showDocGenerator, setShowDocGenerator] = useState(false);
   const [detailOp, setDetailOp] = useState<OperationCaisse | null>(null);
+
+  // Espaces et Plein Écran
+  const [isFilterCollapsed, setIsFilterCollapsed] = useState(false);
+  const [isTableFullscreen, setIsTableFullscreen] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isTableFullscreen) {
+        setIsTableFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isTableFullscreen]);
+
+  useEffect(() => {
+    if (!isTableFullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [isTableFullscreen]);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -217,6 +242,22 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
     return { totalEntrees: entrees, totalSorties: sorties, solde: entrees - sorties };
   }, [filteredOps, currency, exchangeRate]);
 
+  // Répartition des caisses réelles par devise (SYSCOHADA Classe 5 : 5711 USD / 5712 CDF)
+  const cashByCurrency = useMemo(() => {
+    const map: Record<string, { entrees: number; sorties: number; solde: number }> = {
+      CDF: { entrees: 0, sorties: 0, solde: 0 },
+      USD: { entrees: 0, sorties: 0, solde: 0 },
+    };
+    for (const o of filteredOps) {
+      const dev = (o.devise || currency).toUpperCase().trim();
+      if (!map[dev]) map[dev] = { entrees: 0, sorties: 0, solde: 0 };
+      if (o.type === 'ENTREE') map[dev].entrees += (o.montant || 0);
+      else if (o.type === 'SORTIE') map[dev].sorties += (o.montant || 0);
+      map[dev].solde = map[dev].entrees - map[dev].sorties;
+    }
+    return map;
+  }, [filteredOps, currency]);
+
   // Graphique d'évolution
   const dailyData = useMemo(() => {
     const map = new Map<string, number>();
@@ -257,18 +298,113 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
     showToast('Fichier CSV exporté !', `${filteredOps.length} opérations exportées.`, 'success');
   };
 
+  const renderCashTable = (opsList: OperationCaisse[], isFullscreen: boolean = false) => (
+    <div className={`overflow-x-auto ${isFullscreen ? 'flex-1 h-full' : ''}`}>
+      <table className="w-full text-left border-collapse text-xs font-sans">
+        <thead className={isFullscreen ? 'sticky top-0 z-20 shadow-xs' : ''}>
+          <tr className="border-b text-[10.5px] font-semibold uppercase tracking-wider text-slate-400" style={{ borderColor: 'var(--border)', background: isFullscreen ? 'var(--bg-sunken)' : undefined }}>
+            <SortableTh label="Opération & Catégorie" field="libelle" currentSortField={sortField} currentSortOrder={sortOrder} onSort={handleSort} />
+            <SortableTh label="Bénéficiaire / Caissier" field="beneficiaire" currentSortField={sortField} currentSortOrder={sortOrder} onSort={handleSort} />
+            <SortableTh label="Mode & Pièce" field="modePaiement" currentSortField={sortField} currentSortOrder={sortOrder} onSort={handleSort} />
+            <SortableTh label="Montant Net" field="montant" currentSortField={sortField} currentSortOrder={sortOrder} onSort={handleSort} align="right" />
+            <th className="p-3 text-center w-16">Action</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+          {opsList.map(o => {
+            const isEntree = o.type === 'ENTREE';
+            const isSortie = o.type === 'SORTIE';
+
+            return (
+              <tr key={o.id} className="hover:bg-slate-500/[0.03] transition-colors group">
+                <td className="px-3 py-1.5">
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-6 rounded-none flex items-center justify-center shrink-0" style={{
+                      background: isEntree ? 'rgba(16,185,129,0.12)' : isSortie ? 'rgba(239,68,68,0.12)' : 'rgba(99,102,241,0.12)',
+                    }}>
+                      {isEntree ? <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-600" /> : isSortie ? <ArrowUpRight className="w-3.5 h-3.5 text-rose-600" /> : <RotateCcw className="w-3.5 h-3.5 text-indigo-600" />}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-xs truncate max-w-[220px]" style={{ color: 'var(--text-primary)' }}>{o.libelle}</p>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <span className="text-[10px] text-slate-400 font-mono">{o.date?.split('T')[0]}</span>
+                        <span className="px-1.5 py-0.2 rounded-none text-[9px] font-semibold border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                          {o.categorie?.replace(/_/g, ' ')}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </td>
+
+                <td className="px-3 py-1.5">
+                  <p className="font-semibold text-xs truncate max-w-[150px]" style={{ color: 'var(--text-primary)' }}>
+                    {isSortie && o.beneficiaire ? o.beneficiaire : o.caissier || '—'}
+                  </p>
+                  <p className="text-[10px] text-slate-400 font-normal">{isSortie ? 'Bénéficiaire' : 'Caissier: ' + (o.caissier || '—')}</p>
+                </td>
+
+                <td className="px-3 py-1.5">
+                  <div className="space-y-0.5">
+                    <span className="inline-block px-1.5 py-0.5 rounded-none text-[9.5px] font-medium border" style={{
+                      background: isEntree ? 'rgba(16,185,129,0.10)' : isSortie ? 'rgba(239,68,68,0.10)' : 'rgba(99,102,241,0.10)',
+                      borderColor: isEntree ? 'rgba(16,185,129,0.30)' : isSortie ? 'rgba(239,68,68,0.30)' : 'rgba(99,102,241,0.30)',
+                      color: isEntree ? '#059669' : isSortie ? '#dc2626' : '#4f46e5',
+                    }}>
+                      {o.type === 'TRANSFERT' ? 'TRANSFERT' : o.modePaiement}
+                    </span>
+                    {o.pieceJustificative && (
+                      <p className="text-[9.5px] text-indigo-500 truncate max-w-[120px]">N° {o.pieceJustificative}</p>
+                    )}
+                  </div>
+                </td>
+
+                <td className="px-3 py-1.5 text-right">
+                  <p className="font-mono font-semibold text-xs tabular-nums" style={{ color: isEntree ? '#059669' : isSortie ? '#dc2626' : '#4f46e5' }}>
+                    {isEntree ? '+' : isSortie ? '-' : '⇄ '}{fmt(o.montant, o.devise)}
+                  </p>
+                  {o.reference && <p className="text-[9px] font-mono text-slate-400">{o.reference}</p>}
+                </td>
+
+                <td className="px-3 py-1.5 text-center">
+                  <ActionMenu
+                    items={[
+                      { label: 'Voir détails', icon: Eye, onClick: () => setDetailOp(o) },
+                      { label: 'Imprimer reçu / pièce', icon: Printer, onClick: () => setDetailOp(o) },
+                      { label: 'Supprimer', icon: Trash2, onClick: () => handleDelete(o.id), danger: true, separatorBefore: true },
+                    ]}
+                  />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      {opsList.length === 0 && !loading && (
+        <div className="p-12 text-center text-xs font-bold text-slate-400">
+          Aucune opération de caisse trouvée pour ces filtres.
+        </div>
+      )}
+      {loading && (
+        <div className="p-12 text-center">
+          <Loader2 className="w-7 h-7 animate-spin mx-auto text-indigo-500" />
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6 font-sans animate-fade-in">
       {/* HEADER SECTION DE HAUT DE PAGE */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-6 rounded-3xl border shadow-sm relative overflow-hidden" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
         <div className="space-y-1 z-10">
           <div className="flex items-center gap-2">
-            <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/10 text-indigo-600 border border-indigo-500/20 flex items-center gap-1.5">
+            <span className="px-3 py-1 rounded-none text-[10px] font-semibold uppercase tracking-wider bg-indigo-500/10 text-indigo-600 border border-indigo-500/20 flex items-center gap-1.5">
               <Sparkles className="w-3 h-3 text-indigo-500" /> TRÉSORERIE & COMPTABILITÉ
             </span>
             <span className="text-xs text-slate-400 font-semibold">• Journal Centralisé</span>
           </div>
-          <h1 className="text-2xl font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>Journal de Caisse & Dépenses</h1>
+          <h1 className="text-2xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>Journal de Caisse & Dépenses</h1>
           <p className="text-xs max-w-2xl font-medium" style={{ color: 'var(--text-muted)' }}>
             Consultez les recettes, les sorties de caisse et effectuez le suivi financier en temps réel avec filtres avancés et pièces justificatives.
           </p>
@@ -281,17 +417,17 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
             onChange={setYearFilter}
             className="w-44"
           />
-          <button onClick={() => setShowExportModal(true)} className="btn-secondary flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-xl cursor-pointer">
+          <button onClick={() => setShowExportModal(true)} className="btn-secondary flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-none cursor-pointer">
             <FileDown className="w-4 h-4 text-indigo-500" /> Rapport PDF
           </button>
-          <button onClick={() => setShowDocGenerator(true)} className="btn-secondary flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-xl cursor-pointer">
+          <button onClick={() => setShowDocGenerator(true)} className="btn-secondary flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-none cursor-pointer">
             <FileText className="w-4 h-4 text-emerald-500" /> Documents comptables
           </button>
-          <button onClick={exportCSV} className="btn-secondary flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-xl cursor-pointer">
+          <button onClick={exportCSV} className="btn-secondary flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-none cursor-pointer">
             <Download className="w-4 h-4 text-emerald-500" /> Exporter CSV
           </button>
           {canCreateExpense && (
-            <button onClick={() => setShowForm(true)} className="btn-primary flex items-center gap-2 text-xs font-black px-4 py-2.5 rounded-xl shadow-lg cursor-pointer">
+            <button onClick={() => setShowForm(true)} className="btn-primary flex items-center gap-2 text-xs font-semibold px-4 py-2.5 rounded-none shadow-lg cursor-pointer">
               <Plus className="w-4.5 h-4.5" /> Saisir une Dépense
             </button>
           )}
@@ -306,100 +442,159 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
           { label: 'Solde Net Trésorerie', val: fmt(solde), color: solde >= 0 ? '#6366f1' : '#ef4444', bgGlow: solde >= 0 ? 'from-indigo-500/10 to-transparent' : 'from-rose-500/10 to-transparent', icon: DollarSign, count: 'Bilan filtré' },
           { label: 'Total Opérations', val: String(filteredOps.length), color: '#8b5cf6', bgGlow: 'from-purple-500/10 to-transparent', icon: Layers, count: 'Transactions trouvées' },
         ].map(s => (
-          <div key={s.label} className={`p-5 rounded-2xl border shadow-xs relative overflow-hidden bg-gradient-to-br ${s.bgGlow}`} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+          <div key={s.label} className={`p-5 rounded-none border shadow-xs relative overflow-hidden bg-gradient-to-br ${s.bgGlow}`} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
             <div className="flex items-center justify-between mb-3">
-              <span className="text-[11px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>{s.label}</span>
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center shadow-xs" style={{ background: `${s.color}15` }}>
+              <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>{s.label}</span>
+              <div className="w-10 h-10 rounded-none flex items-center justify-center shadow-xs" style={{ background: `${s.color}15` }}>
                 <s.icon className="w-5 h-5" style={{ color: s.color }} />
               </div>
             </div>
-            <p className="text-2xl font-black tracking-tight" style={{ color: s.color }}>{s.val}</p>
+            <p className="text-2xl font-semibold tracking-tight" style={{ color: s.color }}>{s.val}</p>
             <div className="flex items-center gap-1.5 mt-2">
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/10" style={{ color: 'var(--text-muted)' }}>{s.count}</span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-none bg-slate-500/10" style={{ color: 'var(--text-muted)' }}>{s.count}</span>
             </div>
           </div>
         ))}
+      </div>
+
+      {/* RECONCILIATION COMPTABLE DES CAISSES CDF & USD (SYSCOHADA RDC) */}
+      <div className="p-4 rounded-none border flex flex-wrap items-center justify-between gap-4" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-none bg-indigo-500/10 text-indigo-600 flex items-center justify-center font-semibold text-xs border border-indigo-500/20">
+            57
+          </div>
+          <div>
+            <h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+              Comptes de Caisse & Devises Réelles (SYSCOHADA RDC)
+            </h4>
+            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              Disponibilités physiques exactes sans conversion fictive · Taux de référence : 1 $ = {exchangeRate} Fc
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="px-3.5 py-1.5 rounded-none border bg-emerald-500/5 border-emerald-500/25">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">5712 Caisse CDF (Francs)</span>
+            <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+              {formatCurrency(cashByCurrency['CDF']?.solde || 0, 'CDF', 'CDF')}
+            </span>
+          </div>
+
+          <div className="px-3.5 py-1.5 rounded-none border bg-blue-500/5 border-blue-500/25">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">5711 Caisse USD (Dollars)</span>
+            <span className="text-sm font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+              {formatCurrency(cashByCurrency['USD']?.solde || 0, 'USD', 'USD')}
+            </span>
+          </div>
+
+          <div className="px-3.5 py-1.5 rounded-none border bg-indigo-500/5 border-indigo-500/25">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Consolidation Globale ({currency})</span>
+            <span className="text-sm font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
+              {fmt(solde)}
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* BARRE DE RECHERCHE, TABS ET FILTRES MULTICRITÈRES */}
       <div className="p-5 rounded-3xl border shadow-xs space-y-4" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
         {/* Onglets Filtre Rapide Type */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex items-center gap-1.5 p-1 rounded-2xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+          <div className="flex items-center gap-1.5 p-1 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
             {[
               { id: '', label: 'Toutes les opérations', count: counts.all },
-              { id: 'ENTREE', label: '🟢 Recettes (Entrées)', count: counts.entrees },
-              { id: 'SORTIE', label: '🔴 Dépenses (Sorties)', count: counts.sorties },
-              { id: 'TRANSFERT', label: '🔵 Transferts', count: counts.transferts },
+              { id: 'ENTREE', label: 'Recettes (Entrées)', count: counts.entrees },
+              { id: 'SORTIE', label: 'Dépenses (Sorties)', count: counts.sorties },
+              { id: 'TRANSFERT', label: 'Virements & Transferts', count: counts.transferts },
             ].map(tab => (
               <button
                 key={tab.id}
                 onClick={() => { setTypeFilter(tab.id as any); setCurrentPage(1); }}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
+                className={`px-3.5 py-1.5 rounded-none text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${
                   typeFilter === tab.id
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <span>{tab.label}</span>
-                <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${typeFilter === tab.id ? 'bg-white/20 text-white' : 'bg-slate-500/15 text-slate-500'}`}>
+                <span className={`px-1.5 py-0.2 rounded-none text-[10px] ${typeFilter === tab.id ? 'bg-white/20 text-white' : 'bg-slate-500/15 text-slate-500'}`}>
                   {tab.count}
                 </span>
               </button>
             ))}
           </div>
 
-          <button
-            onClick={() => { setSearch(''); setTypeFilter(''); setCategoryFilter(''); setModeFilter(''); setDateFrom(''); setDateTo(''); setSortField('date'); setSortOrder('desc'); setCurrentPage(1); }}
-            className="px-3 py-1.5 rounded-xl border text-xs font-black hover:bg-slate-500/10 flex items-center gap-1.5 transition-all cursor-pointer"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-rose-500" /> Réinitialiser
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsFilterCollapsed(!isFilterCollapsed)}
+              className="px-3 py-1.5 rounded-none border text-xs font-semibold hover:bg-slate-500/10 flex items-center gap-1.5 transition-all cursor-pointer"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              title={isFilterCollapsed ? "Déployer les filtres avancés" : "Réduire les filtres pour maximiser l'espace écran du tableau"}
+            >
+              {isFilterCollapsed ? <ChevronDown className="w-3.5 h-3.5 text-indigo-500" /> : <ChevronUp className="w-3.5 h-3.5 text-indigo-500" />}
+              <span>{isFilterCollapsed ? 'Afficher Filtres' : 'Réduire Filtres'}</span>
+            </button>
+            <button
+              onClick={() => { setSearch(''); setTypeFilter(''); setCategoryFilter(''); setModeFilter(''); setDateFrom(''); setDateTo(''); setSortField('date'); setSortOrder('desc'); setCurrentPage(1); }}
+              className="px-3 py-1.5 rounded-none border text-xs font-semibold hover:bg-slate-500/10 flex items-center gap-1.5 transition-all cursor-pointer"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-rose-500" /> Réinitialiser
+            </button>
+          </div>
         </div>
 
         {/* Grille des Filtres Avancés */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="relative lg:col-span-2">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              value={search}
-              onChange={e => { setSearch(e.target.value); setCurrentPage(1); }}
-              placeholder="Rechercher libellé, caissier, réf..."
-              className="input w-full pl-10 pr-3 py-2.5 text-xs font-bold"
-            />
+        {!isFilterCollapsed && (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                value={search}
+                onChange={e => { setSearch(e.target.value); setCurrentPage(1); }}
+                placeholder="Rechercher libellé, caissier, réf..."
+                className="input w-full pl-10 pr-3 py-2 text-xs font-semibold rounded-none"
+              />
+            </div>
+
+            <div className="w-48">
+              <CustomSelect
+                options={[{ value: '', label: 'Toutes catégories' }, ...uniqueCategories.map(c => ({ value: c, label: c.replace(/_/g, ' ') }))]}
+                value={categoryFilter}
+                onChange={val => { setCategoryFilter(val); setCurrentPage(1); }}
+                searchable
+              />
+            </div>
+
+            <div className="w-44">
+              <CustomSelect
+                options={[{ value: '', label: 'Tous modes de paiement' }, ...uniqueModes.map(m => ({ value: m, label: m }))]}
+                value={modeFilter}
+                onChange={val => { setModeFilter(val); setCurrentPage(1); }}
+              />
+            </div>
+
+            <div className="w-44">
+              <CustomSelect
+                options={[
+                  { value: 'date', label: 'Trier par date' },
+                  { value: 'montant', label: 'Trier par montant' },
+                  { value: 'libelle', label: 'Trier par libellé' },
+                  { value: 'beneficiaire', label: 'Trier par bénéficiaire' },
+                ]}
+                value={sortField}
+                onChange={val => setSortField(val)}
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <DatePicker value={dateFrom} onChange={val => { setDateFrom(val); setCurrentPage(1); }} className="w-full text-xs" placeholder="Du" />
+              <span className="text-xs text-slate-400 font-bold">-</span>
+              <DatePicker value={dateTo} onChange={val => { setDateTo(val); setCurrentPage(1); }} className="w-full text-xs" placeholder="Au" />
+            </div>
           </div>
-
-          <CustomSelect
-            options={[{ value: '', label: 'Toutes catégories' }, ...uniqueCategories.map(c => ({ value: c, label: c.replace(/_/g, ' ') }))]}
-            value={categoryFilter}
-            onChange={val => { setCategoryFilter(val); setCurrentPage(1); }}
-            searchable
-          />
-
-          <CustomSelect
-            options={[{ value: '', label: 'Tous modes de paiement' }, ...uniqueModes.map(m => ({ value: m, label: m }))]}
-            value={modeFilter}
-            onChange={val => { setModeFilter(val); setCurrentPage(1); }}
-          />
-
-          <CustomSelect
-            options={[
-              { value: 'date', label: '📅 Par date' },
-              { value: 'montant', label: '💵 Par montant' },
-              { value: 'libelle', label: '🏷️ Par libellé' },
-              { value: 'beneficiaire', label: '👤 Par bénéficiaire' },
-            ]}
-            value={sortField}
-            onChange={val => setSortField(val)}
-          />
-
-          <div className="flex items-center gap-1.5">
-            <DatePicker value={dateFrom} onChange={val => { setDateFrom(val); setCurrentPage(1); }} className="w-full text-xs" placeholder="Du" />
-            <span className="text-xs text-slate-400 font-bold">-</span>
-            <DatePicker value={dateTo} onChange={val => { setDateTo(val); setCurrentPage(1); }} className="w-full text-xs" placeholder="Au" />
-          </div>
-        </div>
+        )}
       </div>
 
       {/* TABLEAU PRINCIPAL ULTRA-MODERNE DES OPÉRATIONS */}
@@ -408,112 +603,32 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
           <div className="rounded-3xl border shadow-xs overflow-hidden" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
             <div className="p-5 border-b flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600">
+                <div className="p-2 rounded-none bg-indigo-500/10 text-indigo-600">
                   <FileText className="w-4.5 h-4.5" />
                 </div>
                 <div>
-                  <h3 className="font-black text-sm tracking-tight" style={{ color: 'var(--text-primary)' }}>Journal des Transactions de Caisse</h3>
+                  <h3 className="font-semibold text-sm tracking-tight" style={{ color: 'var(--text-primary)' }}>Journal des Transactions de Caisse</h3>
                   <p className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>Affichage séquentiel des mouvements financiers</p>
                 </div>
               </div>
-              <span className="text-xs font-black px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">
-                {filteredOps.length} opération{filteredOps.length > 1 ? 's' : ''}
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsTableFullscreen(true)}
+                  className="px-2.5 py-1 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                  title="Afficher le journal de caisse en plein écran (Focus Table)"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>Plein Écran Table</span>
+                </button>
+                <span className="text-xs font-semibold px-3 py-1 rounded-none bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">
+                  {filteredOps.length} opération{filteredOps.length > 1 ? 's' : ''}
+                </span>
+              </div>
             </div>
 
             {/* TABLEAU STRUCTURE ET HARMONISE */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs font-sans">
-                <thead>
-                  <tr className="border-b text-[10.5px] font-black uppercase tracking-wider text-slate-400" style={{ borderColor: 'var(--border)' }}>
-                    <SortableTh label="Opération & Catégorie" field="libelle" currentSortField={sortField} currentSortOrder={sortOrder} onSort={handleSort} />
-                    <SortableTh label="Bénéficiaire / Caissier" field="beneficiaire" currentSortField={sortField} currentSortOrder={sortOrder} onSort={handleSort} />
-                    <SortableTh label="Mode & Pièce" field="modePaiement" currentSortField={sortField} currentSortOrder={sortOrder} onSort={handleSort} />
-                    <SortableTh label="Montant Net" field="montant" currentSortField={sortField} currentSortOrder={sortOrder} onSort={handleSort} align="right" />
-                    <th className="p-4 text-center w-16">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
-                  {paginatedOps.map(o => {
-                    const isEntree = o.type === 'ENTREE';
-                    const isSortie = o.type === 'SORTIE';
-
-                    return (
-                      <tr key={o.id} className="hover:bg-slate-500/[0.03] transition-colors group">
-                        <td className="p-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs" style={{
-                              background: isEntree ? 'rgba(16,185,129,0.12)' : isSortie ? 'rgba(239,68,68,0.12)' : 'rgba(99,102,241,0.12)',
-                            }}>
-                              {isEntree ? <ArrowDownLeft className="w-4.5 h-4.5 text-emerald-600" /> : isSortie ? <ArrowUpRight className="w-4.5 h-4.5 text-rose-600" /> : <RotateCcw className="w-4.5 h-4.5 text-indigo-600" />}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="font-black text-xs truncate max-w-[220px]" style={{ color: 'var(--text-primary)' }}>{o.libelle}</p>
-                              <div className="flex items-center gap-2 mt-0.5">
-                                <span className="text-[10px] font-semibold text-slate-400">{o.date?.split('T')[0]}</span>
-                                <span className="px-1.5 py-0.2 rounded text-[9px] font-black border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
-                                  {o.categorie?.replace(/_/g, ' ')}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="p-4">
-                          <p className="font-bold text-xs" style={{ color: 'var(--text-primary)' }}>
-                            {isSortie && o.beneficiaire ? o.beneficiaire : o.caissier || '—'}
-                          </p>
-                          <p className="text-[10px] text-slate-400 font-semibold">{isSortie ? 'Payé à' : 'Reçu par: ' + (o.caissier || 'Caissier')}</p>
-                        </td>
-
-                        <td className="p-4">
-                          <div className="space-y-0.5">
-                            <span className="inline-block px-2 py-0.5 rounded text-[9.5px] font-black border" style={{
-                              background: isEntree ? 'rgba(16,185,129,0.10)' : isSortie ? 'rgba(239,68,68,0.10)' : 'rgba(99,102,241,0.10)',
-                              borderColor: isEntree ? 'rgba(16,185,129,0.30)' : isSortie ? 'rgba(239,68,68,0.30)' : 'rgba(99,102,241,0.30)',
-                              color: isEntree ? '#059669' : isSortie ? '#dc2626' : '#4f46e5',
-                            }}>
-                              {o.type === 'TRANSFERT' ? 'TRANSFERT' : o.modePaiement}
-                            </span>
-                            {o.pieceJustificative && (
-                              <p className="text-[10px] font-bold text-indigo-500 truncate max-w-[130px]">N° {o.pieceJustificative}</p>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className="p-4 text-right">
-                          <p className="font-mono font-black text-sm" style={{ color: isEntree ? '#059669' : isSortie ? '#dc2626' : '#4f46e5' }}>
-                            {isEntree ? '+' : isSortie ? '-' : '⇄ '}{fmt(o.montant, o.devise)}
-                          </p>
-                          {o.reference && <p className="text-[9.5px] font-mono font-bold text-slate-400">{o.reference}</p>}
-                        </td>
-
-                        <td className="p-4 text-center">
-                          <ActionMenu
-                            items={[
-                              { label: 'Voir détails', icon: Eye, onClick: () => setDetailOp(o) },
-                              { label: 'Imprimer reçu / pièce', icon: Printer, onClick: () => setDetailOp(o) },
-                              { label: 'Supprimer', icon: Trash2, onClick: () => handleDelete(o.id), danger: true, separatorBefore: true },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-
-              {filteredOps.length === 0 && !loading && (
-                <div className="p-12 text-center text-xs font-bold text-slate-400">
-                  Aucune opération de caisse trouvée pour ces filtres.
-                </div>
-              )}
-              {loading && (
-                <div className="p-12 text-center">
-                  <Loader2 className="w-7 h-7 animate-spin mx-auto text-indigo-500" />
-                </div>
-              )}
-            </div>
+            {renderCashTable(paginatedOps, false)}
 
             {/* Pagination Propre Intégrée */}
             <PaginationBar
@@ -531,10 +646,10 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
           <div className="p-6 rounded-3xl border shadow-xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="font-black text-xs uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>Évolution du Solde</h3>
+                <h3 className="font-semibold text-xs uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>Évolution du Solde</h3>
                 <p className="text-[11px] font-medium text-slate-400">Cumul quotidien de la trésorerie</p>
               </div>
-              <span className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600"><TrendingUp className="w-4 h-4" /></span>
+              <span className="p-2 rounded-none bg-indigo-500/10 text-indigo-600"><TrendingUp className="w-4 h-4" /></span>
             </div>
 
             <div className="h-64">
@@ -590,6 +705,122 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
           activeSchoolYear={yearFilter || activeSchoolYear}
           onClose={() => setShowDocGenerator(false)}
         />
+      )}
+
+      {/* ================= MODALE SOUS-FENÊTRE PLEIN ÉCRAN CAISSE ================= */}
+      {isTableFullscreen && createPortal(
+        <div
+          className={`fixed inset-0 z-[99999] flex flex-col font-sans animate-fade-in ${typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'dark' : 'light'}`}
+          style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+        >
+          {/* LIGNE 1 : EN-TÊTE DE NAVIGATION PLEIN ÉCRAN */}
+          <div
+            className="h-12 px-4 border-b flex items-center justify-between gap-3 shrink-0 shadow-xs"
+            style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+          >
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="w-7 h-7 rounded-none bg-indigo-600 text-white flex items-center justify-center font-semibold shrink-0">
+                <DollarSign className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-xs sm:text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+                  Journal de Caisse & Trésorerie · Plein Écran
+                </h2>
+                <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  {filteredOps.length} opérations · Entrées: <span className="text-emerald-500 font-mono font-bold">+{fmt(totalEntrees)}</span> · Sorties: <span className="text-rose-500 font-mono font-bold">-{fmt(totalSorties)}</span> · Solde: <span className="font-mono font-bold" style={{ color: 'var(--text-primary)' }}>{fmt(solde)}</span>
+                </p>
+              </div>
+            </div>
+
+            {/* Quick search (fluide plein conteneur) & Filters */}
+            <div className="flex items-center gap-2 flex-1 mx-4 min-w-[200px]">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Rechercher libellé, réf, caissier..."
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
+                  className="w-full pl-8 pr-7 py-1 rounded-none border text-xs focus:outline-none focus:border-indigo-500 font-medium transition-colors"
+                  style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                />
+                {search && (
+                  <button
+                    onClick={() => setSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              {/* Type filter */}
+              <div className="flex items-center border px-2 py-0.5 rounded-none shrink-0" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                <select
+                  value={typeFilter}
+                  onChange={(e) => { setTypeFilter(e.target.value as any); setCurrentPage(1); }}
+                  className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <option value="" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Tous types ({counts.all})</option>
+                  <option value="ENTREE" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Entrées (+{counts.entrees})</option>
+                  <option value="SORTIE" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Sorties (-{counts.sorties})</option>
+                  <option value="TRANSFERT" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Virements ({counts.transferts})</option>
+                </select>
+              </div>
+
+              {canCreateExpense && (
+                <button
+                  onClick={() => setShowForm(true)}
+                  className="px-2.5 py-1 rounded-none bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Nouvelle Dépense
+                </button>
+              )}
+
+              <button
+                onClick={() => setShowExportModal(true)}
+                className="px-2.5 py-1 rounded-none border text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 hover:bg-slate-500/10 transition-colors"
+                style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              >
+                <Download className="w-3.5 h-3.5" /> Exporter
+              </button>
+
+              <button
+                onClick={() => setIsTableFullscreen(false)}
+                className="px-3 py-1 rounded-none border font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 hover:bg-rose-500/10 hover:text-rose-600 hover:border-rose-500/30"
+                style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                title="Fermer la sous-fenêtre plein écran (Échap)"
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Quitter (Échap)</span>
+              </button>
+            </div>
+          </div>
+
+          {/* TABLE PLEIN ÉCRAN */}
+          <div className="flex-1 overflow-auto p-2" style={{ background: 'var(--bg-surface)' }}>
+            {renderCashTable(paginatedOps, true)}
+          </div>
+
+          {/* PAGINATION EN PLEIN ÉCRAN */}
+          <div
+            className="px-4 py-2 border-t flex items-center justify-between shrink-0"
+            style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+          >
+            <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
+              Page {currentPage} sur {Math.max(1, Math.ceil(filteredOps.length / pageSize))} · {filteredOps.length} opérations
+            </span>
+            <PaginationBar
+              currentPage={currentPage}
+              pageSize={pageSize}
+              totalItems={filteredOps.length}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+            />
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -686,15 +917,15 @@ const CashOperationModal: React.FC<{
       <div className="w-full max-w-2xl rounded-3xl border shadow-md p-6 max-h-[92vh] overflow-y-auto animate-scale-in" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
         <div className="flex items-center justify-between mb-5 border-b pb-4" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-rose-500/15 text-rose-600">
+            <div className="p-2.5 rounded-none bg-rose-500/15 text-rose-600">
               <ArrowUpRight className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>Saisie d'une Nouvelle Dépense</h3>
+              <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Saisie d'une Nouvelle Dépense</h3>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Saisissez les détails de la sortie de caisse.</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all cursor-pointer">
+          <button onClick={onClose} className="p-2 rounded-none hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -702,56 +933,56 @@ const CashOperationModal: React.FC<{
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
-              <label className="block text-xs font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Libellé / Motif de la dépense *</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Libellé / Motif de la dépense *</label>
               <input value={libelle} onChange={e => setLibelle(e.target.value)} placeholder="Ex: Achat fournitures bureau, Carburant générateur..." className="input w-full text-sm py-2.5" />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Catégorie</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Catégorie</label>
               <CustomSelect options={categoryOptions} value={categorie} onChange={handleCategoryChange} searchable creatable />
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Montant *</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Montant *</label>
               <NumberInput value={montant} onChange={setMontant} min={0} placeholder="0" className="input w-full text-sm py-2.5" />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Devise</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Devise</label>
               <CustomSelect options={currencyOptions} value={devise} onChange={val => setDevise(val as string)} />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Mode de paiement</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Mode de paiement</label>
               <CustomSelect options={modeOptions} value={modePaiement} onChange={setModePaiement} />
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Bénéficiaire / Payé à</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Bénéficiaire / Payé à</label>
               <input value={beneficiaire} onChange={e => setBeneficiaire(e.target.value)} className="input w-full text-sm py-2.5" placeholder="Nom du bénéficiaire" />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Pièce justificative</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Pièce justificative</label>
               <input value={pieceJustificative} onChange={e => setPieceJustificative(e.target.value)} className="input w-full text-sm py-2.5" placeholder="N° facture, Bon N°..." />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Date</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Date</label>
               <DatePicker value={date} onChange={setDate} className="input w-full text-sm py-2.5" />
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Référence N°</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Référence N°</label>
               <input value={reference} onChange={e => setReference(e.target.value)} className="input w-full text-sm py-2.5" placeholder="N° transaction" />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Année scolaire</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Année scolaire</label>
               <CustomSelect options={yearOptions} value={yearId} onChange={setYearId} />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Caissier responsable</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-muted)' }}>Caissier responsable</label>
               <input value={caissier} onChange={e => setCaissier(e.target.value)} className="input w-full text-sm py-2.5" />
             </div>
           </div>
@@ -759,7 +990,7 @@ const CashOperationModal: React.FC<{
           <button
             onClick={handleSubmit}
             disabled={loading || !libelle || montant <= 0}
-            className="w-full rounded-xl py-3.5 text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg bg-rose-600 hover:bg-rose-700 text-white"
+            className="w-full rounded-none py-3.5 text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg bg-rose-600 hover:bg-rose-700 text-white"
             style={{ opacity: loading || !libelle || montant <= 0 ? 0.5 : 1 }}
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
@@ -821,29 +1052,29 @@ const CashOperationDetailModal: React.FC<{
       <div className="w-full max-w-lg rounded-3xl border shadow-md overflow-hidden animate-scale-in" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
         <div className="flex items-center justify-between p-5 border-b" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-3">
-            <div className={`p-2.5 rounded-xl ${isEntree ? 'bg-emerald-500/15 text-emerald-600' : isSortie ? 'bg-rose-500/15 text-rose-600' : 'bg-indigo-500/15 text-indigo-600'}`}>
+            <div className={`p-2.5 rounded-none ${isEntree ? 'bg-emerald-500/15 text-emerald-600' : isSortie ? 'bg-rose-500/15 text-rose-600' : 'bg-indigo-500/15 text-indigo-600'}`}>
               {isEntree ? <ArrowDownLeft className="w-5 h-5" /> : isSortie ? <ArrowUpRight className="w-5 h-5" /> : <RotateCcw className="w-5 h-5" />}
             </div>
             <div>
-              <h3 className="text-base font-black">Détails de l'Opération</h3>
+              <h3 className="text-base font-semibold">Détails de l'Opération</h3>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{op.type === 'ENTREE' ? 'Recette de caisse' : op.type === 'SORTIE' ? 'Dépense / Sortie de caisse' : 'Transfert trésorerie'}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all cursor-pointer">
+          <button onClick={onClose} className="p-2 rounded-none hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="p-5 space-y-4">
-          <div className="p-4 rounded-2xl border text-center" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-            <p className="text-[10px] font-black uppercase text-slate-400">Montant de l'opération</p>
-            <p className="text-2xl font-black mt-1" style={{ color: isEntree ? '#059669' : isSortie ? '#dc2626' : '#4f46e5' }}>
+          <div className="p-4 rounded-none border text-center" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+            <p className="text-[10px] font-semibold uppercase text-slate-400">Montant de l'opération</p>
+            <p className="text-2xl font-semibold mt-1" style={{ color: isEntree ? '#059669' : isSortie ? '#dc2626' : '#4f46e5' }}>
               {isEntree ? '+' : isSortie ? '-' : '⇄ '}{format(op.montant, op.devise)}
             </p>
             <p className="text-[11px] font-bold text-slate-500 mt-0.5">{op.libelle}</p>
           </div>
 
-          <div className="rounded-2xl border overflow-hidden text-xs" style={{ borderColor: 'var(--border)' }}>
+          <div className="rounded-none border overflow-hidden text-xs" style={{ borderColor: 'var(--border)' }}>
             {[
               ['Référence', op.reference || op.id],
               ['Date', op.date?.split('T')[0] || '—'],
@@ -856,19 +1087,19 @@ const CashOperationDetailModal: React.FC<{
             ].map(([k, v], idx) => (
               <div key={idx} className="flex justify-between p-2.5 border-b last:border-0" style={{ borderColor: 'var(--border)', background: idx % 2 ? 'var(--bg-sunken)' : 'transparent' }}>
                 <span className="font-bold text-slate-500">{k} :</span>
-                <span className="font-black" style={{ color: 'var(--text-primary)' }}>{v}</span>
+                <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{v}</span>
               </div>
             ))}
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
-            <button onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-black cursor-pointer" style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
+            <button onClick={onClose} className="px-4 py-2 rounded-none border text-xs font-semibold cursor-pointer" style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
               Fermer
             </button>
             <button
               onClick={handlePrintVoucher}
               disabled={isPrinting}
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-md"
+              className="px-4 py-2 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-md"
             >
               {isPrinting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
               <span>Imprimer Justificatif</span>
@@ -889,12 +1120,12 @@ const CashOperationDetailModal: React.FC<{
                 <div className="flex items-center gap-3">
                   {config?.logoUrl ? <img src={config.logoUrl} alt="Logo" className="h-10 object-contain" /> : null}
                   <div>
-                    <h1 className="text-sm font-black uppercase text-slate-900">{config?.schoolName || 'ÉCOLISA'}</h1>
+                    <h1 className="text-sm font-semibold uppercase text-slate-900">{config?.schoolName || 'ÉCOLISA'}</h1>
                     <p className="text-[9px] text-slate-500">{config?.address || ''}</p>
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className="px-2.5 py-1 bg-slate-900 text-white text-[9px] font-black uppercase tracking-widest rounded">
+                  <span className="px-2.5 py-1 bg-slate-900 text-white text-[9px] font-semibold uppercase tracking-widest rounded">
                     JUSTIFICATIF DE CAISSE ({op.type})
                   </span>
                   <p className="text-[10px] font-mono font-bold text-slate-700 mt-1">Réf: {op.reference || op.id}</p>
@@ -902,13 +1133,13 @@ const CashOperationDetailModal: React.FC<{
               </div>
 
               <div className="p-3 bg-slate-100 rounded border border-slate-300">
-                <p className="text-sm font-black text-slate-900">MOTIF : {op.libelle}</p>
-                <p className="text-[11px] font-mono font-black text-indigo-700 mt-1">MONTANT : {format(op.montant, op.devise)}</p>
+                <p className="text-sm font-semibold text-slate-900">MOTIF : {op.libelle}</p>
+                <p className="text-[11px] font-mono font-semibold text-indigo-700 mt-1">MONTANT : {format(op.montant, op.devise)}</p>
               </div>
 
               <table className="w-full text-[10px] border border-slate-300">
                 <tbody>
-                  <tr className="border-b"><td className="p-2 font-bold bg-slate-50">Type :</td><td className="p-2 font-black">{op.type}</td></tr>
+                  <tr className="border-b"><td className="p-2 font-bold bg-slate-50">Type :</td><td className="p-2 font-semibold">{op.type}</td></tr>
                   <tr className="border-b"><td className="p-2 font-bold bg-slate-50">Catégorie :</td><td className="p-2">{op.categorie}</td></tr>
                   <tr className="border-b"><td className="p-2 font-bold bg-slate-50">Mode de Paiement :</td><td className="p-2">{op.modePaiement}</td></tr>
                   <tr className="border-b"><td className="p-2 font-bold bg-slate-50">Bénéficiaire / Payé à :</td><td className="p-2 font-bold">{op.beneficiaire || '—'}</td></tr>
@@ -989,35 +1220,35 @@ const CashExportModal: React.FC<{
       <div className="w-full max-w-xl rounded-3xl border shadow-md p-6 animate-scale-in" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
         <div className="flex items-center justify-between mb-4 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-indigo-500/15 text-indigo-600">
+            <div className="p-2.5 rounded-none bg-indigo-500/15 text-indigo-600">
               <FileDown className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-black">Exportation du Rapport de Caisse PDF</h3>
+              <h3 className="text-base font-semibold">Exportation du Rapport de Caisse PDF</h3>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Générez un rapport financier propre contenant les {ops.length} opérations filtrées.</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all cursor-pointer">
+          <button onClick={onClose} className="p-2 rounded-none hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="space-y-4">
-          <div className="p-4 rounded-2xl border space-y-1.5 text-xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-            <div className="flex justify-between"><span className="font-bold text-slate-500">Opérations incluses :</span><span className="font-black text-indigo-600">{ops.length}</span></div>
+          <div className="p-4 rounded-none border space-y-1.5 text-xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+            <div className="flex justify-between"><span className="font-bold text-slate-500">Opérations incluses :</span><span className="font-semibold text-indigo-600">{ops.length}</span></div>
             <div className="flex justify-between"><span className="font-bold text-slate-500">Total Entrées :</span><span className="font-mono font-bold text-emerald-600">{format(totalEntrees, currency)}</span></div>
             <div className="flex justify-between"><span className="font-bold text-slate-500">Total Sorties :</span><span className="font-mono font-bold text-rose-600">{format(totalSorties, currency)}</span></div>
-            <div className="flex justify-between border-t pt-1.5 font-black"><span className="text-slate-700">Solde Trésorerie Net :</span><span className="font-mono text-indigo-600">{format(solde, currency)}</span></div>
+            <div className="flex justify-between border-t pt-1.5 font-semibold"><span className="text-slate-700">Solde Trésorerie Net :</span><span className="font-mono text-indigo-600">{format(solde, currency)}</span></div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <button onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-black cursor-pointer" style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
+            <button onClick={onClose} className="px-4 py-2 rounded-none border text-xs font-semibold cursor-pointer" style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
               Fermer
             </button>
             <button
               onClick={handleGeneratePDF}
               disabled={isExporting || ops.length === 0}
-              className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center gap-2 shadow-md transition-all cursor-pointer"
+              className="px-5 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-2 shadow-md transition-all cursor-pointer"
             >
               {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
               <span>Télécharger le Rapport PDF</span>
@@ -1038,25 +1269,25 @@ const CashExportModal: React.FC<{
                 <div className="flex items-center gap-4">
                   {config?.logoUrl ? <img src={config.logoUrl} alt="Logo" className="h-12 object-contain" /> : null}
                   <div>
-                    <h1 className="text-base font-black uppercase text-slate-900">{config?.schoolName || 'ÉCOLISA'}</h1>
+                    <h1 className="text-base font-semibold uppercase text-slate-900">{config?.schoolName || 'ÉCOLISA'}</h1>
                     <p className="text-[10px] text-slate-500 font-semibold">{[config?.address, config?.subDivision].filter(Boolean).join(', ')}</p>
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className="px-3 py-1 bg-slate-900 text-white text-[10px] font-black uppercase tracking-wider rounded">RAPPORT DE CAISSE</span>
+                  <span className="px-3 py-1 bg-slate-900 text-white text-[10px] font-semibold uppercase tracking-wider rounded">RAPPORT DE CAISSE</span>
                   <p className="text-[10px] text-slate-500 font-bold mt-1">Généré le: {new Date().toLocaleDateString('fr-FR')}</p>
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3 p-3 bg-slate-100 rounded border border-slate-300 text-[10.5px]">
-                <div><p className="font-bold text-slate-500">TOTAL ENTRÉES :</p><p className="font-mono font-black text-emerald-700">{format(totalEntrees, currency)}</p></div>
-                <div><p className="font-bold text-slate-500">TOTAL SORTIES :</p><p className="font-mono font-black text-rose-700">{format(totalSorties, currency)}</p></div>
-                <div><p className="font-bold text-slate-500">SOLDE NET TRÉSORERIE :</p><p className="font-mono font-black text-slate-900">{format(solde, currency)}</p></div>
+                <div><p className="font-bold text-slate-500">TOTAL ENTRÉES :</p><p className="font-mono font-semibold text-emerald-700">{format(totalEntrees, currency)}</p></div>
+                <div><p className="font-bold text-slate-500">TOTAL SORTIES :</p><p className="font-mono font-semibold text-rose-700">{format(totalSorties, currency)}</p></div>
+                <div><p className="font-bold text-slate-500">SOLDE NET TRÉSORERIE :</p><p className="font-mono font-semibold text-slate-900">{format(solde, currency)}</p></div>
               </div>
 
               <table className="w-full border-collapse text-[10px]">
                 <thead>
-                  <tr className="bg-slate-900 text-white font-black uppercase">
+                  <tr className="bg-slate-900 text-white font-semibold uppercase">
                     <th className="p-2 text-left">Date</th>
                     <th className="p-2 text-left">Type</th>
                     <th className="p-2 text-left">Catégorie</th>
@@ -1073,7 +1304,7 @@ const CashExportModal: React.FC<{
                       <td className="p-2">{o.categorie}</td>
                       <td className="p-2 font-semibold">{o.libelle}</td>
                       <td className="p-2">{o.modePaiement}</td>
-                      <td className="p-2 text-right font-mono font-black">{format(o.montant, o.devise)}</td>
+                      <td className="p-2 text-right font-mono font-semibold">{format(o.montant, o.devise)}</td>
                     </tr>
                   ))}
                 </tbody>

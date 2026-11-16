@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 
-interface NumberInputProps {
+interface NumberInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
   id?: string;
   value: number;
   onChange: (value: number) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  onFocus?: (e: React.FocusEvent<HTMLInputElement>) => void;
   onClick?: (e: React.MouseEvent<HTMLInputElement>) => void;
   min?: number;
   max?: number;
@@ -28,6 +29,7 @@ export const NumberInput: React.FC<NumberInputProps> = ({
   value,
   onChange,
   onKeyDown,
+  onFocus,
   onClick,
   min,
   max,
@@ -39,6 +41,7 @@ export const NumberInput: React.FC<NumberInputProps> = ({
   disabled,
   required,
   title,
+  ...rest
 }) => {
   const [raw, setRaw] = useState<string>(value === 0 ? '' : String(value));
 
@@ -82,6 +85,16 @@ export const NumberInput: React.FC<NumberInputProps> = ({
     setRaw(clamped === 0 ? '' : String(clamped));
   };
 
+  const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+    e.currentTarget.select();
+    onFocus?.(e);
+  };
+
+  const handleClick = (e: React.MouseEvent<HTMLInputElement>) => {
+    e.currentTarget.select();
+    onClick?.(e);
+  };
+
   return (
     <input
       id={id}
@@ -90,14 +103,16 @@ export const NumberInput: React.FC<NumberInputProps> = ({
       value={raw}
       onChange={handleChange}
       onKeyDown={onKeyDown}
-      onClick={onClick}
+      onFocus={handleFocus}
+      onClick={handleClick}
       onBlur={handleBlur}
       placeholder={placeholder}
       disabled={disabled}
       required={required}
       title={title}
-      className={`${className} focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all`.trim()}
+      className={`${className} focus:outline-none focus:ring-1 focus:ring-indigo-500/50 focus:border-indigo-500 transition-colors`.trim()}
       style={style}
+      {...rest}
     />
   );
 };

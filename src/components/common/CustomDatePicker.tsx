@@ -192,12 +192,12 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
   return (
     <div className={`relative inline-block ${className}`} ref={containerRef}>
       {label && (
-        <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+        <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
           {label}
         </label>
       )}
 
-      {/* ── Déclencheur Input Material 3 ── */}
+      {/* ── Déclencheur Input Desktop ERP ── */}
       <div
         id={id}
         onClick={() => {
@@ -206,25 +206,24 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
             setView('calendar');
           }
         }}
-        className={`w-full h-9 flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border select-none cursor-pointer ${
+        className={`w-full h-8 min-h-[32px] flex items-center justify-between gap-2 px-2.5 py-1 rounded-none text-xs font-normal transition-colors border select-none cursor-pointer ${
           disabled
             ? 'opacity-50 cursor-not-allowed'
             : isOpen
-            ? 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-500/5'
+            ? 'border-indigo-500 ring-1 ring-indigo-500/50 bg-indigo-500/5'
             : 'hover:border-indigo-500/40 hover:bg-indigo-500/5'
         }`}
         style={{
           background: 'var(--bg-sunken)',
           borderColor: isOpen ? '#6366f1' : 'var(--border)',
           color: selectedDate ? 'var(--text-primary)' : 'var(--text-disabled)',
-          boxShadow: 'var(--elevation-1)',
         }}
       >
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="w-6 h-6 rounded-lg flex items-center justify-center bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="w-5 h-5 rounded-none flex items-center justify-center bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
             <Calendar className="w-3.5 h-3.5" />
           </div>
-          <span className="truncate text-xs font-semibold" style={{ color: selectedDate ? 'var(--text-primary)' : 'var(--text-disabled)' }}>
+          <span className="truncate text-xs font-medium" style={{ color: selectedDate ? 'var(--text-primary)' : 'var(--text-disabled)' }}>
             {formatDateDisplay(selectedDate)}
           </span>
         </div>
@@ -234,7 +233,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
             <button
               type="button"
               onClick={handleClear}
-              className="p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+              className="p-0.5 rounded-none text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
               title="Effacer la date"
             >
               <X className="w-3 h-3" />
@@ -246,15 +245,15 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
         </div>
       </div>
 
-      {/* ── Popover Calendrier Material 3 (portail fixed pour éviter le masquage) ── */}
+      {/* ── Popover Calendrier Desktop ERP (portail fixed pour éviter le masquage) ── */}
       {isOpen && createPortal(
         <div
           ref={popperRef}
-          className="fixed rounded-2xl border z-[99999] p-4 space-y-3 animate-scale-in popover-menu"
-          style={{ width: 320, ...popperStyle, maxHeight: 'calc(100vh - 40px)', overflowY: 'auto' }}
+          className="fixed rounded-none border z-[99999] p-3 space-y-2.5 shadow-xl animate-fade-in popover-menu"
+          style={{ width: 300, ...popperStyle, maxHeight: 'calc(100vh - 40px)', overflowY: 'auto' }}
         >
-          {/* ── Raccourcis Rapides (Pill Buttons) ── */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sidebar-scroll">
+          {/* ── Raccourcis Rapides ── */}
+          <div className="flex items-center gap-1 overflow-x-auto pb-1 sidebar-scroll">
             {[
               { key: 'today', label: "Aujourd'hui" },
               { key: 'yesterday', label: 'Hier' },
@@ -265,7 +264,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                 key={p.key}
                 type="button"
                 onClick={() => applyPreset(p.key as any)}
-                className="px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap cursor-pointer transition-all border border-indigo-500/20 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white"
+                className="px-2 py-0.5 rounded-none text-[10.5px] font-semibold whitespace-nowrap cursor-pointer transition-colors border border-indigo-500/20 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white"
               >
                 {p.label}
               </button>
@@ -278,23 +277,23 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
               VUE 1 : GRILLE DU CALENDRIER
               ════════════════════════════════════════════════ */}
           {view === 'calendar' && (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {/* Header Navigation Mois & Année */}
               <div className="flex items-center justify-between">
                 <button
                   type="button"
                   onClick={handlePrevMonth}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                  className="w-7 h-7 rounded-none flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-500/10 transition-colors cursor-pointer border border-transparent hover:border-slate-300 dark:hover:border-slate-700"
                   title="Mois précédent"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
 
                 {/* Dropdown Déclencheur Mois & Année */}
                 <button
                   type="button"
                   onClick={() => setView('month')}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all hover:bg-indigo-500/10 border border-transparent hover:border-indigo-500/20 cursor-pointer"
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-none text-xs font-semibold transition-colors hover:bg-indigo-500/10 border border-transparent hover:border-indigo-500/20 cursor-pointer"
                   style={{ color: 'var(--text-primary)' }}
                 >
                   <span>{MONTHS_FR[currentMonth]} {currentYear}</span>
@@ -304,23 +303,23 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                 <button
                   type="button"
                   onClick={handleNextMonth}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                  className="w-7 h-7 rounded-none flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-500/10 transition-colors cursor-pointer border border-transparent hover:border-slate-300 dark:hover:border-slate-700"
                   title="Mois suivant"
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
               {/* Jours de la semaine */}
               <div className="grid grid-cols-7 gap-1 text-center">
                 {DAYS_FR.map(d => (
-                  <span key={d} className="text-[10px] font-black uppercase text-slate-400 dark:text-slate-500 py-1">
+                  <span key={d} className="text-[10px] font-semibold uppercase text-slate-400 dark:text-slate-500 py-0.5">
                     {d}
                   </span>
                 ))}
               </div>
 
-              {/* Grille des Jours (Pastilles Circulaires Image 4) */}
+              {/* Grille des Jours Desktop ERP */}
               <div className="grid grid-cols-7 gap-1 text-center">
                 {/* Jours du mois précédent */}
                 {Array.from({ length: firstDayIndex }).map((_, i) => {
@@ -328,7 +327,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                   return (
                     <div
                       key={`prev-${i}`}
-                      className="w-8 h-8 mx-auto flex items-center justify-center text-[11px] font-medium text-slate-300 dark:text-slate-600 select-none"
+                      className="w-7 h-7 mx-auto flex items-center justify-center text-[11px] font-normal text-slate-300 dark:text-slate-600 select-none"
                     >
                       {dayNum}
                     </div>
@@ -354,12 +353,12 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                       key={day}
                       type="button"
                       onClick={() => handleSelectDay(day)}
-                      className={`w-8 h-8 mx-auto rounded-full text-xs font-bold flex items-center justify-center transition-all duration-150 cursor-pointer ${
+                      className={`w-7 h-7 mx-auto rounded-none text-xs flex items-center justify-center transition-colors cursor-pointer border ${
                         isSelected
-                          ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 scale-105 font-black'
+                          ? 'bg-indigo-600 text-white font-semibold border-indigo-700 shadow-2xs'
                           : isToday
-                          ? 'border-2 border-indigo-500 text-indigo-600 dark:text-indigo-400 font-black bg-indigo-500/10'
-                          : 'hover:bg-indigo-500/15 hover:text-indigo-600 text-slate-700 dark:text-slate-200'
+                          ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400 font-semibold bg-indigo-500/10'
+                          : 'border-transparent hover:bg-indigo-500/15 hover:text-indigo-600 text-slate-700 dark:text-slate-200 font-normal'
                       }`}
                     >
                       {day}
@@ -374,12 +373,12 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
               VUE 2 : SÉLECTEUR DE MOIS
               ════════════════════════════════════════════════ */}
           {view === 'month' && (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => setView('year')}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 transition-all cursor-pointer border border-indigo-500/20"
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-none text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 transition-colors cursor-pointer border border-indigo-500/20"
                 >
                   <span>Année {currentYear}</span>
                   <ChevronDown className="w-3 h-3" />
@@ -387,13 +386,13 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                 <button
                   type="button"
                   onClick={() => setView('calendar')}
-                  className="text-[11px] font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="text-[11px] font-semibold text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   Retour
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1.5">
                 {MONTHS_FR_SHORT.map((m, idx) => {
                   const isActive = idx === currentMonth;
                   const isCurrent = idx === new Date().getMonth() && currentYear === new Date().getFullYear();
@@ -402,12 +401,12 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                       key={m}
                       type="button"
                       onClick={() => handleSelectMonth(idx)}
-                      className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`py-1.5 rounded-none text-xs transition-colors cursor-pointer border ${
                         isActive
-                          ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-black'
+                          ? 'bg-indigo-600 text-white font-semibold border-indigo-700 shadow-2xs'
                           : isCurrent
-                          ? 'border border-indigo-500/40 text-indigo-600 bg-indigo-500/10'
-                          : 'hover:bg-indigo-500/10 text-slate-700 dark:text-slate-300'
+                          ? 'border-indigo-500/40 text-indigo-600 bg-indigo-500/10 font-semibold'
+                          : 'border-transparent hover:bg-indigo-500/10 text-slate-700 dark:text-slate-300 font-normal'
                       }`}
                     >
                       {m}
@@ -422,15 +421,15 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
               VUE 3 : SÉLECTEUR D'ANNÉE
               ════════════════════════════════════════════════ */}
           {view === 'year' && (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-black" style={{ color: 'var(--text-primary)' }}>
+                <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
                   Sélectionner l'année
                 </span>
                 <button
                   type="button"
                   onClick={() => setView('calendar')}
-                  className="text-[11px] font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="text-[11px] font-semibold text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   Retour
                 </button>
@@ -438,8 +437,8 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
 
               <div
                 ref={yearGridRef}
-                className="grid grid-cols-3 gap-2 overflow-y-auto sidebar-scroll p-1"
-                style={{ maxHeight: 210 }}
+                className="grid grid-cols-3 gap-1.5 overflow-y-auto sidebar-scroll p-1"
+                style={{ maxHeight: 200 }}
               >
                 {YEARS.map(year => {
                   const isActive = year === currentYear;
@@ -450,12 +449,12 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                       type="button"
                       data-active={isActive ? 'true' : 'false'}
                       onClick={() => handleSelectYear(year)}
-                      className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`py-1.5 rounded-none text-xs transition-colors cursor-pointer border ${
                         isActive
-                          ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-black'
+                          ? 'bg-indigo-600 text-white font-semibold border-indigo-700 shadow-2xs'
                           : isCurrent
-                          ? 'border border-indigo-500/40 text-indigo-600 bg-indigo-500/10'
-                          : 'hover:bg-indigo-500/10 text-slate-700 dark:text-slate-300'
+                          ? 'border-indigo-500/40 text-indigo-600 bg-indigo-500/10 font-semibold'
+                          : 'border-transparent hover:bg-indigo-500/10 text-slate-700 dark:text-slate-300 font-normal'
                       }`}
                     >
                       {year}

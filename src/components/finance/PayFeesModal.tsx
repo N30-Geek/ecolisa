@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { LocalDatabaseService } from '../../services/localDatabase';
-import { convertCurrency, formatCurrency } from '../../utils/currency';
+import { convertCurrency, formatCurrency, roundMoney, convertAndRound, getCurrencyUnit } from '../../utils/currency';
 import { getInvoicePaid, getInvoiceTotal, getInvoiceStatus, getStudentTotalDue, getPaymentAmount } from '../../utils/financeCalculations';
 import { isFeeTypeApplicable } from '../../utils/feeFilters';
 import { getTranchesForFee } from '../../utils/feeTranches';
@@ -50,12 +50,12 @@ interface PayFeesModalProps {
 }
 
 const PAYMENT_METHOD_OPTIONS = [
-  { value: 'CASH', label: '💵 Espèces (Caisse locale)' },
-  { value: 'BANK', label: '🏦 Virement bancaire / Dépôt guichet' },
-  { value: 'FLEXPAY_MPESA', label: '📱 Vodacom M-Pesa (Mobile Money)' },
-  { value: 'FLEXPAY_ORANGE', label: '📱 Orange Money (Mobile Money)' },
-  { value: 'FLEXPAY_AIRTEL', label: '📱 Airtel Money (Mobile Money)' },
-  { value: 'FLUTTERWAVE_CARTE', label: '💳 Carte Bancaire (Visa / Mastercard)' },
+  { value: 'CASH', label: 'Espèces (Caisse locale)' },
+  { value: 'BANK', label: 'Virement bancaire / Dépôt guichet' },
+  { value: 'FLEXPAY_MPESA', label: 'Vodacom M-Pesa (Mobile Money)' },
+  { value: 'FLEXPAY_ORANGE', label: 'Orange Money (Mobile Money)' },
+  { value: 'FLEXPAY_AIRTEL', label: 'Airtel Money (Mobile Money)' },
+  { value: 'FLUTTERWAVE_CARTE', label: 'Carte Bancaire (Visa / Mastercard)' },
 ];
 
 const CYCLES = [
@@ -293,20 +293,19 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
     return null;
   };
 
-  // Détermine le solde réel d'une ligne de facture dans la devise d'affichage.
-  // Privilégie les allocations de paiement, sinon répartit le montant payé stocké
-  // sur la facture (montantPaye) proportionnellement aux lignes.
-  const lineBalance = (inv: FactureEleve, l: LigneFacture) => {
+  // Détermine le solde réel d'une ligne de facture dans la devise demandée
+  // (par défaut la devise d'affichage). Appelée avec la devise NATIVE de la
+  // ligne, elle ne fait aucune conversion : c'est le solde comptable exact.
+  const lineBalance = (inv: FactureEleve, l: LigneFacture, target: string = currency) => {
     const invPayments = payments.filter(p => p.invoiceId === inv.id);
-    const lineTotal = round2(convertCurrency(l.montant, l.devise || inv.devise, currency, exchangeRate));
-    const invTotal = round2(
-      (inv.lignes?.length ? inv.lignes : [])
-        .reduce((sum, line) => sum + round2(convertCurrency(line.montant, line.devise || inv.devise, currency, exchangeRate)), 0)
-    ) || round2(convertCurrency(inv.montantTotal, inv.devise, currency, exchangeRate));
+    const lineTotal = convertCurrency(l.montant, l.devise || inv.devise, target, exchangeRate);
+    const invTotal = (inv.lignes?.length ? inv.lignes : [])
+      .reduce((sum, line) => sum + convertCurrency(line.montant, line.devise || inv.devise, target, exchangeRate), 0)
+      || convertCurrency(inv.montantTotal, inv.devise, target, exchangeRate);
 
     let paid = 0;
     for (const p of invPayments) {
-      const pAmount = convertCurrency(p.montantPaye, p.devise, currency, exchangeRate);
+      const pAmount = convertCurrency(p.montantPaye, p.devise, target, exchangeRate);
       if (!p.allocations || p.allocations.length === 0) {
         // Paiement global : prorata
         if (invTotal > 0.001) paid += (pAmount * lineTotal) / invTotal;
@@ -317,22 +316,24 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
         (l.trancheId ? a.trancheId === l.trancheId : !a.trancheId)
       );
       if (alloc) {
-        paid += convertCurrency(alloc.montant, p.devise, currency, exchangeRate);
+        paid += convertCurrency(alloc.montant, p.devise, target, exchangeRate);
       } else {
         // Partie non allouée de ce paiement, répartie au prorata
         const allocatedToOtherLines = p.allocations.reduce((sum, a) =>
-          sum + convertCurrency(a.montant, p.devise, currency, exchangeRate), 0);
+          sum + convertCurrency(a.montant, p.devise, target, exchangeRate), 0);
         const unallocated = Math.max(0, pAmount - allocatedToOtherLines);
         if (invTotal > 0.001) paid += (unallocated * lineTotal) / invTotal;
       }
     }
 
-    const remaining = round2(Math.max(0, lineTotal - paid));
-    return { expected: lineTotal, paid: round2(paid), remaining };
+    const remainingRaw = Math.max(0, lineTotal - paid);
+    // Tolérance = moitié de la plus petite unité de la devise (0,005 $ / 0,5 Fc)
+    const remaining = remainingRaw < getCurrencyUnit(target) / 2 ? 0 : roundMoney(remainingRaw, target);
+    return { expected: roundMoney(lineTotal, target), paid: roundMoney(paid, target), remaining };
   };
 
-  const trancheBalance = (ft: TypeFraisScolaire, tranche: FraisTranche) => {
-    const expected = round2(convertCurrency(tranche.montant, tranche.devise, currency, exchangeRate));
+  const trancheBalance = (ft: TypeFraisScolaire, tranche: FraisTranche, target: string = currency) => {
+    const expected = convertCurrency(tranche.montant, tranche.devise || ft.devise, target, exchangeRate);
     let paid = 0;
     const studentInvoices = invoices.filter(inv =>
       (inv.eleveId === studentId || inv.studentId === studentId || inv.studentId === selectedStudent?.registrationNumber) &&
@@ -342,14 +343,13 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
       for (const l of inv.lignes || []) {
         if (l.feeTypeId !== ft.id) continue;
         if (tranche.id !== ft.id && l.trancheId && l.trancheId !== tranche.id) continue;
-        const bal = lineBalance(inv, l);
+        const bal = lineBalance(inv, l, target);
         paid += bal.paid;
       }
     }
-    paid = round2(paid);
-    const remainingRaw = round2(Math.max(0, expected - paid));
-    const remaining = remainingRaw <= 0.10 ? 0 : remainingRaw;
-    return { expected, paid, remaining };
+    const remainingRaw = Math.max(0, expected - paid);
+    const remaining = remainingRaw < getCurrencyUnit(target) / 2 ? 0 : roundMoney(remainingRaw, target);
+    return { expected: roundMoney(expected, target), paid: roundMoney(paid, target), remaining };
   };
 
   // Liste de tous les frais impayés pour l'élève, calculée d'abord sur les
@@ -366,6 +366,10 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
       invoiceId?: string;
       ligneId?: string;
       balance: { expected: number; paid: number; remaining: number };
+      /** Devise native du frais / de la ligne (celle dans laquelle il est facturé). */
+      nativeDevise: string;
+      /** Solde exact dans la devise native — référence comptable sans perte. */
+      nativeBalance: { expected: number; paid: number; remaining: number };
     }[] = [];
     const existingKeys = new Set<string>();
 
@@ -385,12 +389,16 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
 
         if (existingKeys.has(key)) {
           const existing = list.find(i => i.key === key)!;
-          existing.balance.remaining = round2(existing.balance.remaining + bal.remaining);
+          existing.balance.remaining = roundMoney(existing.balance.remaining + bal.remaining, currency);
+          existing.nativeBalance.remaining = roundMoney(
+            existing.nativeBalance.remaining + lineBalance(inv, l, existing.nativeDevise).remaining,
+            existing.nativeDevise
+          );
           // Ne pas additionner le montant du tranche : on garde le montant de référence (le plus grand).
           const newMontant = Math.max(existing.tranche.montant, l.montant);
           existing.tranche = { ...existing.tranche, montant: newMontant };
-          existing.balance.expected = round2(convertCurrency(existing.tranche.montant, existing.tranche.devise, currency, exchangeRate));
-          existing.balance.paid = round2(Math.max(0, existing.balance.expected - existing.balance.remaining));
+          existing.balance.expected = roundMoney(convertCurrency(existing.tranche.montant, existing.tranche.devise, currency, exchangeRate), currency);
+          existing.balance.paid = roundMoney(Math.max(0, existing.balance.expected - existing.balance.remaining), currency);
           continue;
         }
 
@@ -421,7 +429,12 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
         };
         const label = tranche.nom === 'Paiement unique' ? feeSynthetic.nom : `${feeSynthetic.nom} — ${tranche.nom}`;
         existingKeys.add(key);
-        list.push({ fee: feeSynthetic, tranche, key, label, invoiceId: inv.id, ligneId: l.id, balance: bal });
+        const lineDevise = l.devise || inv.devise;
+        list.push({
+          fee: feeSynthetic, tranche, key, label, invoiceId: inv.id, ligneId: l.id, balance: bal,
+          nativeDevise: lineDevise,
+          nativeBalance: lineBalance(inv, l, lineDevise),
+        });
       }
     }
 
@@ -447,7 +460,8 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
         if (balance.remaining > 0.001) {
           const label = t.nom === 'Paiement unique' ? ft.nom : `${ft.nom} — ${t.nom}`;
           existingKeys.add(key);
-          list.push({ fee: ft, tranche: t, key, label, balance });
+          const nativeDevise = t.devise || ft.devise || currency;
+          list.push({ fee: ft, tranche: t, key, label, balance, nativeDevise, nativeBalance: trancheBalance(ft, t, nativeDevise) });
         }
       }
     }
@@ -468,18 +482,26 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
       const dedupKey = trancheName === 'paiement unique' ? feeName : `${feeName}|||${trancheName}`;
       const existing = dedup.get(dedupKey);
       if (existing) {
-        existing.balance.remaining = round2(existing.balance.remaining + item.balance.remaining);
+        existing.balance.remaining = roundMoney(existing.balance.remaining + item.balance.remaining, currency);
+        existing.nativeBalance = {
+          ...existing.nativeBalance,
+          remaining: roundMoney(
+            existing.nativeBalance.remaining +
+              convertCurrency(item.nativeBalance.remaining, item.nativeDevise, existing.nativeDevise, exchangeRate),
+            existing.nativeDevise
+          ),
+        };
         // On garde le montant de référence le plus grand, on ne les additionne pas
         const newMontant = Math.max(existing.tranche.montant, item.tranche.montant);
         existing.tranche = { ...existing.tranche, montant: newMontant };
-        existing.balance.expected = round2(convertCurrency(existing.tranche.montant, existing.tranche.devise, currency, exchangeRate));
-        existing.balance.paid = round2(Math.max(0, existing.balance.expected - existing.balance.remaining));
+        existing.balance.expected = roundMoney(convertCurrency(existing.tranche.montant, existing.tranche.devise, currency, exchangeRate), currency);
+        existing.balance.paid = roundMoney(Math.max(0, existing.balance.expected - existing.balance.remaining), currency);
         if (item.invoiceId && !existing.invoiceId) {
           existing.invoiceId = item.invoiceId;
           existing.ligneId = item.ligneId;
         }
       } else {
-        dedup.set(dedupKey, { ...item });
+        dedup.set(dedupKey, { ...item, balance: { ...item.balance }, nativeBalance: { ...item.nativeBalance } });
       }
     }
 
@@ -497,15 +519,17 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
     if (globalPaid < paidFromInvoices - 0.01) {
       globalPaid = paidFromInvoices;
     }
-    const actualUnpaid = Math.max(0, round2(globalDue - globalPaid));
-    if (actualUnpaid > totalFromItems + 0.10) {
+    const actualUnpaid = Math.max(0, roundMoney(globalDue - globalPaid, currency));
+    // Seuil = 1 unité monétaire (1 Fc / 0,01 $) : aucun écart réel n'est masqué.
+    if (actualUnpaid - totalFromItems >= getCurrencyUnit(currency)) {
+      const residual = roundMoney(actualUnpaid - totalFromItems, currency);
       result.push({
         fee: {
           id: 'solde-residuel',
           code: 'RESIDUEL',
           nom: 'Solde résiduel',
           categorie: 'FRAIS_CONNEXES',
-          montant: actualUnpaid - totalFromItems,
+          montant: residual,
           devise: currency,
           obligatoire: false,
           actif: true,
@@ -513,14 +537,16 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
         tranche: {
           id: 'solde-residuel',
           nom: 'Paiement unique',
-          montant: actualUnpaid - totalFromItems,
+          montant: residual,
           devise: currency,
           ordre: 999,
         },
         key: 'solde-residuel',
         label: 'Solde résiduel',
         ligneId: 'synthetic',
-        balance: { expected: actualUnpaid - totalFromItems, paid: 0, remaining: actualUnpaid - totalFromItems },
+        balance: { expected: residual, paid: 0, remaining: residual },
+        nativeDevise: currency,
+        nativeBalance: { expected: residual, paid: 0, remaining: residual },
       });
     }
 
@@ -735,24 +761,45 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
     setSubmitting(true);
 
     try {
-      // Groupement : si un item est déjà lié à une facture existante, on paie
-      // directement sur cette facture. Sinon on crée une nouvelle facture.
-      const groups: Record<string, { items: typeof validItems; invoiceId?: string }> = {};
+      // ── PRINCIPE COMPTABLE (IAS 21 / SYSCOHADA) ─────────────────────────────
+      // Une transaction est enregistrée dans sa DEVISE D'ORIGINE (celle du frais)
+      // et n'est jamais convertie puis ré-arrondie avant stockage : sinon 2 000 Fc
+      // → 0,70 $ → 1 995 Fc (perte de 5 Fc). La conversion ne sert qu'à l'affichage.
+      //
+      // Groupement : un item déjà lié à une facture est payé sur cette facture.
+      // Les nouveaux frais sont regroupés par devise native → 1 facture par devise.
+      const groups: Record<string, { items: typeof validItems; invoiceId?: string; devise: string }> = {};
       for (const item of validItems) {
         const u = unpaidTranches.find(u => u.key === item.key)!;
-        const groupKey = u.invoiceId || '__new__';
-        if (!groups[groupKey]) groups[groupKey] = { items: [], invoiceId: u.invoiceId };
+        const existingInv = u.invoiceId ? invoices.find(i => i.id === u.invoiceId) : undefined;
+        const devise = existingInv?.devise || u.nativeDevise || referenceCurrency;
+        const groupKey = u.invoiceId || `__new__:${devise}`;
+        if (!groups[groupKey]) groups[groupKey] = { items: [], invoiceId: u.invoiceId, devise };
         groups[groupKey].items.push(item);
       }
+
+      /**
+       * Montant à imputer, exprimé dans la devise de la facture, sans perte :
+       *  - paiement intégral (montant saisi = solde affiché) → solde natif EXACT ;
+       *  - paiement partiel → conversion unique + arrondi à l'unité de la devise,
+       *    plafonné au solde natif.
+       */
+      const toInvoiceAmount = (u: typeof unpaidTranches[number], amountInDisplay: number, invoiceDevise: string) => {
+        const nativeRemainingInInvoice = u.nativeDevise === invoiceDevise
+          ? u.nativeBalance.remaining
+          : convertAndRound(u.nativeBalance.remaining, u.nativeDevise, invoiceDevise, exchangeRate);
+        const isFullPayment = Math.abs(amountInDisplay - u.balance.remaining) < getCurrencyUnit(currency) / 2
+          || amountInDisplay >= u.balance.remaining;
+        if (isFullPayment) return nativeRemainingInInvoice;
+        const converted = convertAndRound(amountInDisplay, currency, invoiceDevise, exchangeRate);
+        return Math.min(converted, nativeRemainingInInvoice);
+      };
 
       const createdPayments: TransactionPaiement[] = [];
       const createdInvoices: FactureEleve[] = [];
 
       for (const group of Object.values(groups)) {
-        // La facture est toujours dans la devise de référence pour éviter les conversions multi-devises parasites.
-        const invoiceDevise = group.invoiceId
-          ? (invoices.find(i => i.id === group.invoiceId)?.devise || referenceCurrency)
-          : referenceCurrency;
+        const invoiceDevise = group.devise;
 
         const allocations: { feeTypeId: string; trancheId?: string; montant: number }[] = [];
 
@@ -761,7 +808,7 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
           allocations.push({
             feeTypeId: u.ligneId === 'synthetic' ? '' : u.fee.id,
             trancheId: u.ligneId === 'synthetic' ? undefined : (u.tranche.id !== u.fee.id ? u.tranche.id : undefined),
-            montant: round2(convertCurrency(item.amount, currency, invoiceDevise, exchangeRate)),
+            montant: toInvoiceAmount(u, item.amount, invoiceDevise),
           });
         }
 
@@ -773,23 +820,26 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
           invId = group.invoiceId;
           targetInvoice = invoices.find(i => i.id === group.invoiceId)!;
         } else {
-          // Nouveau frais : création de la facture correspondante.
+          // Nouveau frais : création de la facture dans la devise native du frais.
           const newLines: LigneFacture[] = [];
           for (const item of group.items) {
             const u = unpaidTranches.find(u => u.key === item.key)!;
             if (u.ligneId === 'synthetic') {
-              const lineMontant = round2(convertCurrency(item.amount, currency, invoiceDevise, exchangeRate));
               newLines.push({
                 id: uuid(),
                 invoiceId: '',
                 feeTypeId: '',
                 nom: u.fee.nom || 'Règlement solde',
                 categorie: 'FRAIS_CONNEXES',
-                montant: lineMontant,
+                montant: toInvoiceAmount(u, item.amount, invoiceDevise),
                 devise: invoiceDevise,
               });
             } else {
-              const lineMontant = round2(convertCurrency(u.tranche.montant, u.tranche.devise || u.fee.devise, invoiceDevise, exchangeRate));
+              const trancheDevise = u.tranche.devise || u.fee.devise || invoiceDevise;
+              // Montant facturé = montant officiel du frais, conservé tel quel.
+              const lineMontant = trancheDevise === invoiceDevise
+                ? roundMoney(u.tranche.montant, invoiceDevise)
+                : convertAndRound(u.tranche.montant, trancheDevise, invoiceDevise, exchangeRate);
               newLines.push({
                 id: uuid(),
                 invoiceId: '',
@@ -803,7 +853,7 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
             }
           }
 
-          const totalLignes = round2(newLines.reduce((a, l) => a + l.montant, 0));
+          const totalLignes = roundMoney(newLines.reduce((a, l) => a + l.montant, 0), invoiceDevise);
           const invoice: FactureEleve = {
             id: uuid(),
             anneeScolaireId: yearId,
@@ -830,7 +880,8 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
           targetInvoice = savedInvoice;
         }
 
-        const paymentMontantPaye = round2(allocations.reduce((a, alloc) => a + alloc.montant, 0));
+        const paymentMontantPaye = roundMoney(allocations.reduce((a, alloc) => a + alloc.montant, 0), invoiceDevise);
+        const montantSaisi = roundMoney(group.items.reduce((a, it) => a + (it.amount || 0), 0), currency);
         const payment: TransactionPaiement = {
           id: uuid(),
           anneeScolaireId: yearId,
@@ -848,6 +899,9 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
           nomCaissier: caissier,
           jetonQrCode: `qr-${selectedStudent.registrationNumber}-${Date.now()}`,
           allocations,
+          deviseSaisie: currency,
+          montantSaisi,
+          tauxChange: exchangeRate,
         };
 
         const storedPayment = await LocalDatabaseService.addPayment(payment);
@@ -896,7 +950,7 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/70 backdrop-blur-md animate-fade-in select-none overflow-y-auto">
       <div
-        className="w-full max-w-6xl rounded-3xl border shadow-2xl flex flex-col max-h-[94vh] overflow-hidden animate-scale-in relative my-auto"
+        className="w-full max-w-6xl rounded-none border shadow-2xl flex flex-col max-h-[94vh] overflow-hidden animate-scale-in relative my-auto"
         style={{
           background: 'var(--bg-surface)',
           borderColor: 'var(--border)',
@@ -912,7 +966,7 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
           }}
         >
           <div className="flex items-center gap-4">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 flex items-center justify-center shadow-xs shrink-0">
+            <div className="w-10 h-10 rounded-none bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 flex items-center justify-center shrink-0">
               <ReceiptText className="w-5 h-5" />
             </div>
             <div>

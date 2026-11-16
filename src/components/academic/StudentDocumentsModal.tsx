@@ -533,7 +533,7 @@ export const StudentDocumentsModal: React.FC<StudentDocumentsModalProps> = ({
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
-        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden"
+        className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-none border shadow-2xl overflow-hidden"
         style={{
           background: 'var(--bg-surface)',
           borderColor: 'var(--border)',

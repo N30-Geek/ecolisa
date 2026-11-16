@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { LocalDatabaseService, UserSession } from '../../services/localDatabase';
 import type { Cote, ClasseScolaire, Discipline, Eleve, TypeEvaluation, MembrePersonnel, EpreuveScolaire } from '../../types';
-import { getAllowedOptionsForClass, getAvailableSubjectsForContext } from '../../utils/academicContext';
+import { getAllowedOptionsForClass, getAvailableSubjectsForContext, formatClassSelectOptions, formatSubjectSelectOptions } from '../../utils/academicContext';
 import { EPST_SECTIONS_OPTIONS } from '../../data/referentielEpstData';
 import { getOptionLabel } from '../../utils/options';
 import { CustomSelect } from '../common/CustomSelect';
@@ -832,8 +832,8 @@ export const EvaluationsExamsManager: React.FC = () => {
     const contextualClassIds = new Set(contextualClasses.map(c => c.id));
     const availableRooms = Array.from(new Set(contextualClasses.flatMap(c => [c.salle, ...(c.salles || [])]).filter(Boolean)));
     return {
-      classes: [{ value: '', label: `Toutes les classes (${contextualClasses.length})` }, ...contextualClasses.map(c => ({ value: c.id, label: c.nom }))],
-      subjects: [{ value: '', label: `Tous les cours (${availableSubjectIds.size})` }, ...subjects.filter(s => availableSubjectIds.size === 0 || availableSubjectIds.has(s.id)).map(s => ({ value: s.id, label: s.nom }))],
+      classes: [{ value: '', label: `Toutes les classes (${contextualClasses.length})` }, ...formatClassSelectOptions(contextualClasses)],
+      subjects: [{ value: '', label: `Tous les cours (${availableSubjectIds.size})` }, ...formatSubjectSelectOptions(subjects.filter(s => availableSubjectIds.size === 0 || availableSubjectIds.has(s.id)))],
       periods: [{ value: '', label: 'Toutes les périodes' }, ...PERIODS.filter(p => availablePeriods.size === 0 || availablePeriods.has(p.value)).map(p => ({ value: p.value, label: p.label }))],
       teachers: [{ value: '', label: `Tous les professeurs (${availableTeacherIds.size})` }, ...teachers.filter(t => availableTeacherIds.size === 0 || availableTeacherIds.has(t.id)).map(t => ({ value: t.id, label: `${t.prenom} ${t.nom}` }))],
       options: [{ value: '', label: 'Toutes les options' }, ...Array.from(availableOptions).map(value => ({ value, label: getOptionLabel(value) }))],
@@ -1206,7 +1206,7 @@ export const EvaluationsExamsManager: React.FC = () => {
             <div className="flex items-center gap-3">
               <div className="flex-1 max-w-xs">
                 <CustomSelect
-                  options={[{ value: '', label: 'Sélectionner une classe...' }, ...classes.map(c => ({ value: c.id, label: c.nom }))]}
+                  options={[{ value: '', label: 'Sélectionner une classe...' }, ...formatClassSelectOptions(classes)]}
                   value={byClassId} onChange={setByClassId} placeholder="Choisir une classe" />
               </div>
               {byClassId && (

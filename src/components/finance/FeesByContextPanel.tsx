@@ -5,6 +5,7 @@ import {
   Tag, Loader2, School, GraduationCap, X, Save, AlertTriangle,
 } from 'lucide-react';
 import { CustomSelect } from '../common/CustomSelect';
+import { formatClassSelectOptions } from '../../utils/academicContext';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { FeeTypeFormModal } from './FeeTypeFormModal';
 import { formatCurrency, convertCurrency } from '../../utils/currency';
@@ -378,7 +379,7 @@ const DuplicateModal: React.FC<{
   onClose: () => void; onDuplicate: (srcId: string, targetClassId: string) => void;
 }> = ({ sourceId, classes, onClose, onDuplicate }) => {
   const [targetClassId, setTargetClassId] = useState('');
-  const classOptions = classes.map(c => ({ value: c.id, label: c.nom }));
+  const classOptions = formatClassSelectOptions(classes);
   return createPortal(
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm" onClick={onClose}>
       <div className="w-full max-w-sm rounded-2xl border p-5 animate-scale-in" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>

@@ -25,40 +25,42 @@ import { LocalDatabaseService, UserSession } from './services/localDatabase';
 import { hasTabAccess, getDefaultTabForRole } from './utils/permissions';
 import { useThemeConfig } from './hooks/useThemeConfig';
 import { useSchoolConfig } from './hooks/useSchoolConfig';
+import { useAdaptiveResolution } from './hooks/useAdaptiveResolution';
+import { EquipmentManager } from './components/equipment/EquipmentManager';
+import { ShieldAlert, Clock } from 'lucide-react';
 
 // ─── Placeholder pour les modules en développement ───────────────────────────
-const ComingSoonModule: React.FC<{ title: string; icon: string; description: string }> = ({
-  title, icon, description,
+const ComingSoonModule: React.FC<{ title: string; description: string }> = ({
+  title, description,
 }) => (
-  <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-8 animate-fade-in">
+  <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-8 animate-fade-in select-none">
     <div
-      className="w-20 h-20 rounded-3xl flex items-center justify-center text-4xl mb-6 shadow-xl border"
-      style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+      className="w-14 h-14 rounded-none flex items-center justify-center text-indigo-500 mb-4 shadow-2xs border border-indigo-500/25 bg-indigo-500/10"
     >
-      {icon}
+      <Clock className="w-7 h-7 stroke-[1.8]" />
     </div>
-    <h2 className="text-2xl font-black mb-2" style={{ color: 'var(--text-primary)' }}>{title}</h2>
-    <p className="text-sm max-w-sm leading-relaxed mb-8" style={{ color: 'var(--text-muted)' }}>{description}</p>
-    <div className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-      <span className="w-2 h-2 rounded-full bg-indigo-400 animate-pulse" />
-      Module en cours de déploiement
+    <h2 className="text-lg font-semibold mb-1.5" style={{ color: 'var(--text-primary)' }}>{title}</h2>
+    <p className="text-xs max-w-sm leading-relaxed mb-5" style={{ color: 'var(--text-muted)' }}>{description}</p>
+    <div className="flex items-center gap-2 px-2.5 py-1 rounded-none text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+      <span className="w-1.5 h-1.5 rounded-none bg-indigo-500" />
+      <span>Module en cours de déploiement</span>
     </div>
   </div>
 );
 
 // ─── Banner pour Accès Restreint ──────────────────────────────────────────────
 const AccessDeniedBanner: React.FC<{ role: RôleSystème; onFallback: () => void }> = ({ role, onFallback }) => (
-  <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-8 animate-fade-in">
-    <div className="w-20 h-20 rounded-3xl bg-rose-500/10 text-rose-500 border border-rose-500/20 flex items-center justify-center text-3xl mb-6 shadow-md">
-      🛡️
+  <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-8 animate-fade-in select-none">
+    <div className="w-14 h-14 rounded-none bg-rose-500/10 text-rose-500 border border-rose-500/25 flex items-center justify-center mb-4 shadow-2xs">
+      <ShieldAlert className="w-7 h-7 stroke-[2]" />
     </div>
-    <h2 className="text-2xl font-black mb-2 text-rose-500">Accès Restreint pour ce Rôle</h2>
-    <p className="text-sm max-w-md leading-relaxed mb-6" style={{ color: 'var(--text-muted)' }}>
-      Votre compte est configuré sous le rôle <span className="font-black text-indigo-500">{role}</span>. Ce module est réservé aux administrateurs autorisés.
+    <h2 className="text-lg font-semibold mb-1.5 text-rose-600 dark:text-rose-400">Accès Restreint pour ce Rôle</h2>
+    <p className="text-xs max-w-md leading-relaxed mb-5" style={{ color: 'var(--text-muted)' }}>
+      Votre session active est restreinte au profil <span className="font-semibold text-indigo-600 dark:text-indigo-400">{role}</span>. Ce module requiert une élévation de privilèges.
     </p>
     <button
       onClick={onFallback}
-      className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs transition-all shadow-md cursor-pointer"
+      className="h-8 px-4 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors shadow-2xs cursor-pointer"
     >
       Retourner à mon Tableau de Bord
     </button>
@@ -93,38 +95,58 @@ export function App() {
   // via matchMedia('(prefers-color-scheme: dark)') + l'événement 'ecolisa:config:change'.
   const { resolvedTheme: theme, toggleTheme } = useThemeConfig();
   const { appSettings } = useSchoolConfig();
+  const { isCompact, category: resCategory } = useAdaptiveResolution();
 
   // Chargement initial depuis SQLite via IPC
   useEffect(() => {
+    // Garde-fou absolu : si après 2.5s l'app est encore en loading, débloquer sans faute
+    const forceUnlockTimer = setTimeout(() => {
+      setAppLoading(false);
+    }, 2500);
+
     const initApp = async () => {
-      await LocalDatabaseService.init();
-
-      // Lire l'onboarding depuis SQLite
-      const onboardingDone = await LocalDatabaseService.getConfig('onboarding_completed');
-      setIsOnboardingCompleted(!!onboardingDone);
-
-      // Restaurer l'année scolaire active depuis la config établissement
-      const savedConfig = await LocalDatabaseService.getConfig('school_config');
-      if (savedConfig) {
-        setSplashConfig(savedConfig);
-        if (savedConfig.activeSchoolYear) {
-          setActiveSchoolYear(savedConfig.activeSchoolYear);
-        }
-      }
-
-      // ⚠️ RE-AUTHENTIFICATION OBLIGATOIRE à chaque lancement.
-      // La session précédente est effacée : l'utilisateur doit toujours
-      // saisir son code PIN ou mot de passe au démarrage et après verrouillage.
-      await LocalDatabaseService.logout();
-
-      // Sauvegarde automatique si configurée et intervalle dépassé
       try {
-        await LocalDatabaseService.maybeAutoBackup();
-      } catch (e) {
-        console.warn('[App] Auto-backup échoué :', e);
+        await LocalDatabaseService.init();
+
+        // Lire l'onboarding depuis SQLite
+        const onboardingDone = await LocalDatabaseService.getConfig('onboarding_completed');
+        setIsOnboardingCompleted(!!onboardingDone);
+
+        // Restaurer l'année scolaire active depuis la config établissement
+        const savedConfig = await LocalDatabaseService.getConfig('school_config');
+        if (savedConfig) {
+          setSplashConfig(savedConfig);
+          if (savedConfig.activeSchoolYear) {
+            setActiveSchoolYear(savedConfig.activeSchoolYear);
+          }
+        }
+
+        // ⚠️ RE-AUTHENTIFICATION OBLIGATOIRE à chaque lancement.
+        await LocalDatabaseService.logout();
+
+        // Sauvegarde automatique si configurée et intervalle dépassé
+        try {
+          await LocalDatabaseService.maybeAutoBackup();
+        } catch (e) {
+          console.warn('[App] Auto-backup échoué :', e);
+        }
+      } catch (err) {
+        console.error('[App] Erreur lors de l\'initialisation :', err);
+      } finally {
+        // Sécurité maximale : débloquer l'écran de chargement quoi qu'il arrive
+        setTimeout(() => {
+          setAppLoading(false);
+        }, 800);
       }
     };
+
     initApp();
+
+    return () => clearTimeout(forceUnlockTimer);
+  }, []);
+
+  const handleSplashLoaded = React.useCallback(() => {
+    setAppLoading(false);
   }, []);
 
   const [pendingQueueCount] = useState<number>(
@@ -139,6 +161,13 @@ export function App() {
   const toggleSidebar = () => {
     setIsSidebarCollapsed(prev => !prev);
   };
+
+  // Auto-collapse sidebar sur fenêtres compactes / écrans restreints pour préserver l'espace de travail
+  useEffect(() => {
+    if (isCompact) {
+      setIsSidebarCollapsed(true);
+    }
+  }, [isCompact]);
 
   // Applique les préférences utilisateur connecté (onglet par défaut, sidebar, listes compactes)
   useEffect(() => {
@@ -254,12 +283,12 @@ export function App() {
   // Écran de chargement ultra-moderne au lancement de l'application
   if (appLoading) {
     return (
-      <div className={`h-screen w-screen overflow-hidden flex flex-col antialiased font-sans select-none ${theme}`}>
+      <div className={`h-screen w-screen overflow-hidden flex flex-col font-sans select-none ${theme}`}>
         <TitleBar isOnline={isOnline} />
         <SplashScreen
           isDarkMode={theme === 'dark'}
           schoolConfig={splashConfig}
-          onLoaded={() => setAppLoading(false)}
+          onLoaded={handleSplashLoaded}
         />
       </div>
     );
@@ -303,15 +332,21 @@ export function App() {
       case 'accounting':
       case 'reports':
       case 'analytics':
-        return <FinanceManager activeSchoolYear={activeSchoolYear} activeSubTab={activeTab} />;
+        return hasTabAccess(userRole, activeTab)
+          ? <FinanceManager activeSchoolYear={activeSchoolYear} activeSubTab={activeTab} />
+          : <AccessDeniedBanner role={userRole} onFallback={() => setActiveTab(getDefaultTabForRole(userRole))} />;
 
       // ── Administration ──
       case 'discipline':
-        return <ComingSoonModule title="Discipline & Conduites" icon="⚖️" description="Registre de retenues, avertissements et cahier de liaison numérique." />;
+        return <ComingSoonModule title="Discipline & Conduite" description="Registre des retenues, avertissements et cahier de liaison numérique." />;
       case 'teachers':
-        return <TeacherManager activeSchoolYear={activeSchoolYear} targetCategory="ENSEIGNANT" />;
+        return hasTabAccess(userRole, 'teachers')
+          ? <TeacherManager activeSchoolYear={activeSchoolYear} targetCategory="ENSEIGNANT" />
+          : <AccessDeniedBanner role={userRole} onFallback={() => setActiveTab(getDefaultTabForRole(userRole))} />;
       case 'hr':
-        return <TeacherManager activeSchoolYear={activeSchoolYear} targetCategory="STAFF" />;
+        return hasTabAccess(userRole, 'hr')
+          ? <TeacherManager activeSchoolYear={activeSchoolYear} targetCategory="STAFF" />
+          : <AccessDeniedBanner role={userRole} onFallback={() => setActiveTab(getDefaultTabForRole(userRole))} />;
       case 'users':
         return hasTabAccess(userRole, 'users')
           ? <div className="p-6 animate-fade-in"><UsersManager /></div>
@@ -321,28 +356,36 @@ export function App() {
           ? <div className="p-6 animate-fade-in"><AuditLogViewer /></div>
           : <AccessDeniedBanner role={userRole} onFallback={() => setActiveTab(getDefaultTabForRole(userRole))} />;
       case 'leaves':
-        return <CongesAbsencesManager activeSchoolYear={activeSchoolYear} />;
+        return hasTabAccess(userRole, 'leaves')
+          ? <CongesAbsencesManager activeSchoolYear={activeSchoolYear} />
+          : <AccessDeniedBanner role={userRole} onFallback={() => setActiveTab(getDefaultTabForRole(userRole))} />;
       case 'pointage':
-        return <PointagePresencesManager activeSchoolYear={activeSchoolYear} currentUser={currentUser} />;
+        return hasTabAccess(userRole, 'pointage')
+          ? <PointagePresencesManager activeSchoolYear={activeSchoolYear} currentUser={currentUser} />
+          : <AccessDeniedBanner role={userRole} onFallback={() => setActiveTab(getDefaultTabForRole(userRole))} />;
       // ── Vie Scolaire ──
       case 'infirmerie':
-        return <ComingSoonModule title="Santés & Infirmerie Scolaire" icon="🏥" description="Registre de passage à l'infirmerie, fiches médicales et urgences." />;
+        return <ComingSoonModule title="Santé & Infirmerie Scolaire" description="Registre de passage à l'infirmerie, fiches médicales et urgences." />;
       case 'cantine':
-        return <ComingSoonModule title="Cantine & Garderie" icon="🍽️" description="Inscriptions, menus et contrôle de passage." />;
+        return <ComingSoonModule title="Cantine & Garderie" description="Inscriptions, menus et contrôle de passage." />;
       case 'ressources':
-        return <ComingSoonModule title="Ressources Scolaires" icon="📦" description="Inventaire des équipements, matériels didactiques et mobiliers scolaires." />;
+        return <EquipmentManager />;
       case 'transport':
-        return <ComingSoonModule title="Transport Scolaire & Lines" icon="🚌" description="Gestion des circuits, lignes de bus, chauffeurs et arrêts." />;
+        return <ComingSoonModule title="Transport Scolaire & Lignes" description="Gestion des circuits, lignes de bus, chauffeurs et arrêts." />;
       case 'library':
-        return <ComingSoonModule title="Bibliothèques & CDI" icon="📚" description="Catalogue de livres, gestion des prêts et retours." />;
+        return <ComingSoonModule title="Bibliothèque & CDI" description="Catalogue d'ouvrages, gestion des prêts et retours." />;
 
       // ── System & Administration ──
       case 'documents':
-        return <DocumentEngine />;
+        return hasTabAccess(userRole, 'documents')
+          ? <DocumentEngine />
+          : <AccessDeniedBanner role={userRole} onFallback={() => setActiveTab(getDefaultTabForRole(userRole))} />;
       case 'messages':
-        return <ComingSoonModule title="Messageries & Communications" icon="💬" description="Communication sécurisée entre équipes pédagogiques, administratives et parents." />;
+        return <ComingSoonModule title="Messagerie & Communications" description="Communication sécurisée entre équipes pédagogiques, administratives et parents." />;
       case 'license':
-        return <LicenseSyncManager />;
+        return hasTabAccess(userRole, 'license')
+          ? <LicenseSyncManager />
+          : <AccessDeniedBanner role={userRole} onFallback={() => setActiveTab(getDefaultTabForRole(userRole))} />;
       case 'settings':
         return hasTabAccess(userRole, 'settings')
           ? <SettingsManager onOpenOnboarding={() => setShowOnboardingModal(true)} />
@@ -369,7 +412,7 @@ export function App() {
   // 1. Si Onboarding pas encore effectué ou réinitialisé -> Afficher l'Onboarding Principal
   if (!isOnboardingCompleted || showOnboardingModal) {
     return (
-      <div className={`h-screen w-screen overflow-hidden flex flex-col antialiased font-sans select-none ${theme}`}>
+      <div className={`h-screen w-screen overflow-hidden flex flex-col font-sans select-none ${theme}`}>
         <TitleBar isOnline={isOnline} />
         <div className="flex-1 w-full min-h-0 flex flex-col">
           <OnboardingWizard
@@ -386,7 +429,7 @@ export function App() {
   // 2. Si non authentifié -> Afficher l'Écran de Connexion ou de Verrouillage
   if (!currentUser) {
     return (
-      <div className={`h-screen w-screen overflow-hidden flex flex-col antialiased font-sans select-none ${theme}`}>
+      <div className={`h-screen w-screen overflow-hidden flex flex-col font-sans select-none ${theme}`}>
         <TitleBar isOnline={isOnline} />
         <LoginScreen
           onLoginSuccess={handleLoginSuccess}
@@ -401,7 +444,7 @@ export function App() {
 
   // 3. Authentification Réussie -> Accès à l'Application Complète
   return (
-    <div className={`h-screen w-screen overflow-hidden flex flex-col antialiased font-sans select-none ${theme}`}>
+    <div className={`h-screen w-screen overflow-hidden flex flex-col font-sans select-none ${theme}`}>
 
       {/* Barre de titre frameless Electron */}
       <TitleBar isOnline={isOnline} />
@@ -416,6 +459,10 @@ export function App() {
           userRole={userRole}
           isOnline={isOnline}
           isCollapsed={isSidebarCollapsed}
+          toggleSidebar={toggleSidebar}
+          isDarkMode={theme === 'dark'}
+          toggleTheme={toggleTheme}
+          onOpenAccountSwitcher={() => setIsAccountSwitcherOpen(true)}
         />
 
         {/* Colonne de droite : Header FIXE + Zone de contenu défilante */}
@@ -442,8 +489,8 @@ export function App() {
           />
 
           {/* Zone de contenu principale */}
-          <main className="flex-1 overflow-y-auto p-3 sm:p-4" style={{ background: 'var(--bg-base)' }}>
-            <div key={activeTab} className="animate-fade-in w-full">
+          <main className="flex-1 overflow-y-auto overflow-x-auto min-w-0 p-3 sm:p-4" style={{ background: 'var(--bg-base)' }}>
+            <div key={activeTab} className="animate-fade-in w-full min-w-0">
               {renderContent()}
             </div>
           </main>

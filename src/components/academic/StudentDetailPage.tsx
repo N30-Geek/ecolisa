@@ -166,14 +166,14 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
     <div className="space-y-6 animate-fade-in select-none pb-12">
       {/* ── BARRE SUPÉRIEURE DE BANNIÈRE HÉROS ── */}
       <div
-        className="p-5 rounded-2xl border-0 shadow-md transition-all duration-300 space-y-5"
+        className="p-5 rounded-none border-0 shadow-md transition-all duration-300 space-y-5"
         style={{ background: 'var(--bg-surface)' }}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <button
               onClick={onBack}
-              className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white text-xs font-bold shadow-md shadow-indigo-500/25 flex items-center gap-2 transition-all duration-200 cursor-pointer shrink-0"
+              className="p-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white text-xs font-bold shadow-md shadow-indigo-500/25 flex items-center gap-2 transition-all duration-200 cursor-pointer shrink-0"
               title="Retour à la liste des élèves"
             >
               <ArrowLeft className="w-4 h-4 text-white" />
@@ -184,7 +184,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
 
             <div className="flex items-center gap-4">
               <div
-                className="relative group shrink-0 cursor-pointer overflow-hidden rounded-2xl border-2 border-indigo-500/30 hover:border-indigo-600 shadow-md transition-all active:scale-95"
+                className="relative group shrink-0 cursor-pointer overflow-hidden rounded-none border-2 border-indigo-500/30 hover:border-indigo-600 shadow-md transition-all active:scale-95"
                 onClick={() => setShowPhotoModal(true)}
                 title="Cliquer pour voir la photo en grand format HD"
               >
@@ -192,11 +192,11 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                   <img
                     src={student.photoUrl}
                     alt={student.prenom}
-                    className="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-2xl group-hover:scale-105 transition-transform duration-300"
+                    className="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-none group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (
                   <div
-                    className="w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center text-white font-black text-xl group-hover:scale-105 transition-transform duration-300"
+                    className="w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center text-white font-semibold text-xl group-hover:scale-105 transition-transform duration-300"
                     style={{ background: 'linear-gradient(135deg, #4f46e5, #6366f1)' }}
                   >
                     {initials}
@@ -204,17 +204,17 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                 )}
 
                 <div className="absolute inset-0 bg-slate-950/65 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white transition-all duration-200">
-                  <ZoomIn className="w-5 h-5 text-indigo-300 animate-pulse" />
-                  <span className="text-[9px] font-black tracking-widest uppercase mt-0.5 text-indigo-100">Agrandir</span>
+                  <ZoomIn className="w-5 h-5 text-indigo-300" />
+                  <span className="text-[9px] font-semibold tracking-widest uppercase mt-0.5 text-indigo-100">Agrandir</span>
                 </div>
               </div>
 
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-xl sm:text-2xl font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                  <h1 className="text-xl sm:text-2xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                     {student.prenom} {student.nom} {student.postnom || ''}
                   </h1>
-                  <span className="px-3 py-0.5 rounded-full text-[10.5px] font-black uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                  <span className="px-3 py-0.5 rounded-none text-[10.5px] font-semibold uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                     {student.statut || 'ACTIF'}
                   </span>
                 </div>
@@ -230,7 +230,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
             {onEdit && (
               <button
                 onClick={() => onEdit(student)}
-                className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-extrabold text-xs shadow-md shadow-indigo-500/25 flex items-center gap-2 transition-all duration-200 cursor-pointer"
+                className="px-4 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-extrabold text-xs shadow-md shadow-indigo-500/25 flex items-center gap-2 transition-all duration-200 cursor-pointer"
               >
                 <Edit3 className="w-4 h-4 text-white" />
                 <span>Éditer la Fiche</span>
@@ -239,7 +239,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
 
             <button
               onClick={() => setShowFullFileModal(true)}
-              className="px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs hover:shadow-md active:scale-[0.97] transition-all duration-200 cursor-pointer border"
+              className="px-3.5 py-2.5 rounded-none text-xs font-bold flex items-center gap-2 shadow-xs hover:shadow-md active:scale-[0.97] transition-all duration-200 cursor-pointer border"
               style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
             >
               <FileText className="w-4 h-4 text-indigo-500" />
@@ -248,7 +248,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
 
             <button
               onClick={() => setShowDocsModal(true)}
-              className="px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs hover:shadow-md active:scale-[0.97] transition-all duration-200 cursor-pointer bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30"
+              className="px-3.5 py-2.5 rounded-none text-xs font-bold flex items-center gap-2 shadow-xs hover:shadow-md active:scale-[0.97] transition-all duration-200 cursor-pointer bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30"
             >
               <FileCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>Pièces & Scans</span>
@@ -256,7 +256,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
 
             <button
               onClick={() => setShowCardModal(true)}
-              className="px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs hover:shadow-md active:scale-[0.97] transition-all duration-200 cursor-pointer border"
+              className="px-3.5 py-2.5 rounded-none text-xs font-bold flex items-center gap-2 shadow-xs hover:shadow-md active:scale-[0.97] transition-all duration-200 cursor-pointer border"
               style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
             >
               <QrCode className="w-4 h-4 text-indigo-500" />
@@ -267,23 +267,23 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
 
         {/* CARDS DE KPI SYNTHÈSE RAPIDE ÉLÈVE */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-slate-100 dark:border-slate-800/40">
-          <div className="p-3.5 rounded-xl border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+          <div className="p-3.5 rounded-none border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase text-slate-400">Moyenne Générale</span>
+              <span className="text-[10px] font-semibold uppercase text-slate-400">Moyenne Générale</span>
               <Award className="w-4 h-4 text-indigo-500" />
             </div>
-            <p className="text-xl font-black text-indigo-600 dark:text-indigo-400">
+            <p className="text-xl font-semibold text-indigo-600 dark:text-indigo-400">
               {cotes.length > 0 ? `${percentage} %` : '—'}
             </p>
             <p className="text-[10px] text-slate-400 font-semibold">{cotes.length} cote(s) enregistrée(s)</p>
           </div>
 
-          <div className="p-3.5 rounded-xl border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+          <div className="p-3.5 rounded-none border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase text-slate-400">Statut Financier</span>
+              <span className="text-[10px] font-semibold uppercase text-slate-400">Statut Financier</span>
               <DollarSign className="w-4 h-4 text-emerald-500" />
             </div>
-            <p className={`text-xl font-black ${
+            <p className={`text-xl font-semibold ${
               financialSummary.isCredit ? 'text-sky-600 dark:text-sky-400' :
               financialSummary.isSolvable ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500'
             }`}>
@@ -293,21 +293,21 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
             <p className="text-[10px] text-slate-400 font-semibold">{financialSummary.isCredit ? 'Crédit / Trop-perçu' : financialSummary.isSolvable ? 'Règlements à jour' : 'Solde restant dû'}</p>
           </div>
 
-          <div className="p-3.5 rounded-xl border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+          <div className="p-3.5 rounded-none border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase text-slate-400">Taux de Présence</span>
+              <span className="text-[10px] font-semibold uppercase text-slate-400">Taux de Présence</span>
               <ShieldCheck className="w-4 h-4 text-emerald-500" />
             </div>
-            <p className="text-xl font-black text-emerald-600 dark:text-emerald-400">{presenceSummary.taux.toFixed(1)} %</p>
+            <p className="text-xl font-semibold text-emerald-600 dark:text-emerald-400">{presenceSummary.taux.toFixed(1)} %</p>
             <p className="text-[10px] text-slate-400 font-semibold">{presenceSummary.total > 0 ? `${presenceSummary.present} présent(s) sur ${presenceSummary.total}` : 'Aucun pointage'}</p>
           </div>
 
-          <div className="p-3.5 rounded-xl border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+          <div className="p-3.5 rounded-none border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase text-slate-400">Coffre-fort Pièces</span>
+              <span className="text-[10px] font-semibold uppercase text-slate-400">Coffre-fort Pièces</span>
               <FolderOpen className="w-4 h-4 text-sky-500" />
             </div>
-            <p className="text-xl font-black text-sky-600 dark:text-sky-400">{documents.length}</p>
+            <p className="text-xl font-semibold text-sky-600 dark:text-sky-400">{documents.length}</p>
             <p className="text-[10px] text-slate-400 font-semibold">Fichiers numérisés</p>
           </div>
         </div>
@@ -321,7 +321,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
 
           {/* BARRE DES SOUS-ONGLETS GAUCHE */}
           <div
-            className="p-1.5 rounded-2xl border flex items-center gap-1.5 overflow-x-auto sidebar-scroll shadow-xs"
+            className="p-1.5 rounded-none border flex items-center gap-1.5 overflow-x-auto sidebar-scroll shadow-xs"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
           >
             {[
@@ -333,7 +333,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
               <button
                 key={t.id}
                 onClick={() => setActiveLeftTab(t.id as any)}
-                className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all duration-200 shrink-0 cursor-pointer ${
+                className={`px-4 py-2.5 rounded-none text-xs font-bold flex items-center gap-2 transition-all duration-200 shrink-0 cursor-pointer ${
                   activeLeftTab === t.id
                     ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25'
                     : 'text-slate-500 dark:text-slate-400 hover:bg-slate-500/10'
@@ -348,17 +348,17 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
           {/* ── SOUS-ONGLET 1 : IDENTITÉ, DOSSIER & SANTÉ ── */}
           {activeLeftTab === 'identity' && (
             <div
-              className="p-6 rounded-2xl border-0 shadow-md space-y-6 animate-fade-in"
+              className="p-6 rounded-none border-0 shadow-md space-y-6 animate-fade-in"
               style={{ background: 'var(--bg-surface)' }}
             >
               {/* En-tête du Cadre Master */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 dark:border-slate-800/60 pb-4 gap-2">
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
+                  <div className="p-2.5 rounded-none bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
                     <User className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="text-sm sm:text-base font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                    <h3 className="text-sm sm:text-base font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                       Fiche d'Identité, Origine & Profil Médical
                     </h3>
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -367,7 +367,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                   </div>
                 </div>
 
-                <span className="text-[10.5px] font-bold px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 self-start sm:self-auto shrink-0 border border-indigo-500/30">
+                <span className="text-[10.5px] font-bold px-3 py-1 rounded-none bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 self-start sm:self-auto shrink-0 border border-indigo-500/30">
                   Dossier Certifié EPST
                 </span>
               </div>
@@ -375,28 +375,28 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
               {/* SECTION 1 : ÉTAT CIVIL & IDENTITÉ OFFICIELLE */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
                     <User className="w-4 h-4" /> 1. État Civil & Identité Officielle
                   </h4>
                   <span className="text-[10px] font-mono font-bold text-slate-400">Section 01</span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 text-xs p-4 rounded-xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 text-xs p-4 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                   <div className="flex justify-between items-center py-1 border-b border-slate-200/40 dark:border-slate-800/40">
                     <span className="font-bold text-slate-500 dark:text-slate-400">Nom (Patronyme) :</span>
-                    <span className="font-black text-sm" style={{ color: 'var(--text-primary)' }}>{student.nom}</span>
+                    <span className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>{student.nom}</span>
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-slate-200/40 dark:border-slate-800/40">
                     <span className="font-bold text-slate-500 dark:text-slate-400">Postnom :</span>
-                    <span className="font-black text-sm" style={{ color: 'var(--text-primary)' }}>{student.postnom || '—'}</span>
+                    <span className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>{student.postnom || '—'}</span>
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-slate-200/40 dark:border-slate-800/40">
                     <span className="font-bold text-slate-500 dark:text-slate-400">Prénom :</span>
-                    <span className="font-black text-sm text-indigo-600 dark:text-indigo-400">{student.prenom}</span>
+                    <span className="font-semibold text-sm text-indigo-600 dark:text-indigo-400">{student.prenom}</span>
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-slate-200/40 dark:border-slate-800/40">
                     <span className="font-bold text-slate-500 dark:text-slate-400">Sexe & Genre :</span>
-                    <span className="font-black text-xs" style={{ color: 'var(--text-primary)' }}>{student.sexe === 'M' ? 'Masculin (M)' : 'Féminin (F)'}</span>
+                    <span className="font-semibold text-xs" style={{ color: 'var(--text-primary)' }}>{student.sexe === 'M' ? 'Masculin (M)' : 'Féminin (F)'}</span>
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-slate-200/40 dark:border-slate-800/40">
                     <span className="font-bold text-slate-500 dark:text-slate-400">Date de Naissance :</span>
@@ -408,11 +408,11 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-slate-200/40 dark:border-slate-800/40">
                     <span className="font-bold text-slate-500 dark:text-slate-400">Nationalité :</span>
-                    <span className="font-black text-xs text-emerald-600 dark:text-emerald-400">{student.nationalite || 'Congolaise (RDC)'}</span>
+                    <span className="font-semibold text-xs text-emerald-600 dark:text-emerald-400">{student.nationalite || 'Congolaise (RDC)'}</span>
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-slate-200/40 dark:border-slate-800/40">
                     <span className="font-bold text-slate-500 dark:text-slate-400">Statut Scolaire :</span>
-                    <span className="font-black text-xs text-emerald-500">{student.statut}</span>
+                    <span className="font-semibold text-xs text-emerald-500">{student.statut}</span>
                   </div>
                 </div>
               </div>
@@ -423,20 +423,20 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
               {/* SECTION 2 : ORIGINE GÉOGRAPHIQUE & DÉCOUPAGE EPST RDC */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
                     <MapPin className="w-4 h-4" /> 2. Origine Géographique & Résidence
                   </h4>
                   <span className="text-[10px] font-mono font-bold text-slate-400">Section 02</span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 text-xs p-4 rounded-xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 text-xs p-4 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                   <div className="flex justify-between items-center py-1 border-b border-slate-200/40 dark:border-slate-800/40">
                     <span className="font-bold text-slate-500 dark:text-slate-400">Province de Résidence :</span>
-                    <span className="font-black text-indigo-600 dark:text-indigo-400">{student.province || 'Kinshasa'}</span>
+                    <span className="font-semibold text-indigo-600 dark:text-indigo-400">{student.province || 'Kinshasa'}</span>
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-slate-200/40 dark:border-slate-800/40">
                     <span className="font-bold text-slate-500 dark:text-slate-400">Province d'Origine :</span>
-                    <span className="font-black text-indigo-600 dark:text-indigo-400">{student.provinceOrigine || 'Kinshasa'}</span>
+                    <span className="font-semibold text-indigo-600 dark:text-indigo-400">{student.provinceOrigine || 'Kinshasa'}</span>
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-slate-200/40 dark:border-slate-800/40">
                     <span className="font-bold text-slate-500 dark:text-slate-400">Territoire / Commune :</span>
@@ -448,7 +448,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                   </div>
                   <div className="col-span-1 sm:col-span-2 pt-1">
                     <span className="font-bold text-slate-400 block text-[11px] mb-1">Adresse Physique Précise :</span>
-                    <p className="font-bold text-xs text-indigo-600 dark:text-indigo-400 p-2.5 rounded-lg bg-indigo-500/5 border border-indigo-500/10">
+                    <p className="font-bold text-xs text-indigo-600 dark:text-indigo-400 p-2.5 rounded-none bg-indigo-500/5 border border-indigo-500/10">
                       {student.adressePhysique || 'Non renseignée'}
                     </p>
                   </div>
@@ -461,26 +461,26 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
               {/* SECTION 3 : PROFIL MÉDICAL & DOSSIER INFIRMERIE */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-rose-500 flex items-center gap-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-rose-500 flex items-center gap-2">
                     <Heart className="w-4 h-4" /> 3. Profil Médical & Fiche Santé
                   </h4>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                  <span className="px-2.5 py-0.5 rounded-none text-[10px] font-semibold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
                     Infirmerie
                   </span>
                 </div>
 
-                <div className="p-4 rounded-xl space-y-3 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <div className="p-4 rounded-none space-y-3 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 space-y-1">
+                    <div className="p-3 rounded-none bg-rose-500/10 border border-rose-500/20 space-y-1">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
                           <Heart className="w-3.5 h-3.5" /> Groupe Sanguin
                         </span>
-                        <span className="font-black text-sm text-rose-600 dark:text-rose-400">{student.groupeSanguin || 'O+'}</span>
+                        <span className="font-semibold text-sm text-rose-600 dark:text-rose-400">{student.groupeSanguin || 'O+'}</span>
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 space-y-1">
+                    <div className="p-3 rounded-none bg-amber-500/10 border border-amber-500/20 space-y-1">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
                           <BadgeAlert className="w-3.5 h-3.5" /> Allergies Connues
@@ -493,7 +493,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                   </div>
 
                   {student.informationsMedicales && (
-                    <div className="p-3 rounded-lg border border-slate-200/50 dark:border-slate-800 text-xs space-y-1">
+                    <div className="p-3 rounded-none border border-slate-200/50 dark:border-slate-800 text-xs space-y-1">
                       <span className="font-bold text-slate-500 dark:text-slate-400 block text-[11px]">Antécédents Médicaux & Précautions :</span>
                       <p className="font-semibold text-slate-800 dark:text-slate-200">{student.informationsMedicales}</p>
                     </div>
@@ -504,44 +504,44 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
               {/* SECTION 4 : CONTACTS & TUTEURS */}
               <div className="border-t border-slate-100 dark:border-slate-800/60" />
               <div className="space-y-3">
-                <h4 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
                   <Phone className="w-4 h-4" /> 4. Contacts, Parents & Tuteurs
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-1.5">
-                    <p className="font-black text-indigo-900 text-[11px]">Père</p>
+                  <div className="p-3 rounded-none border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-1.5">
+                    <p className="font-semibold text-indigo-900 text-[11px]">Père</p>
                     <p className="font-bold text-slate-900 dark:text-slate-100">{student.nomPere || 'Non renseigné'}</p>
                     {student.professionPere && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Profession: <strong>{student.professionPere}</strong></p>}
                     {student.telephonePere && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Tél: <strong className="font-mono text-indigo-700 dark:text-indigo-400">{student.telephonePere}</strong></p>}
                     {student.emailPere && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Email: <strong className="font-mono">{student.emailPere}</strong></p>}
                   </div>
 
-                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-1.5">
-                    <p className="font-black text-pink-900 text-[11px]">Mère</p>
+                  <div className="p-3 rounded-none border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-1.5">
+                    <p className="font-semibold text-pink-900 text-[11px]">Mère</p>
                     <p className="font-bold text-slate-900 dark:text-slate-100">{student.nomMere || 'Non renseignée'}</p>
                     {student.professionMere && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Profession: <strong>{student.professionMere}</strong></p>}
                     {student.telephoneMere && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Tél: <strong className="font-mono text-pink-700 dark:text-pink-400">{student.telephoneMere}</strong></p>}
                     {student.emailMere && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Email: <strong className="font-mono">{student.emailMere}</strong></p>}
                   </div>
 
-                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-1.5">
-                    <p className="font-black text-amber-900 text-[11px]">Tuteur / Autre Contact</p>
+                  <div className="p-3 rounded-none border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-1.5">
+                    <p className="font-semibold text-amber-900 text-[11px]">Tuteur / Autre Contact</p>
                     <p className="font-bold text-slate-900 dark:text-slate-100">{student.nomTuteur || 'Non renseigné'}</p>
                     {student.professionTuteur && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Profession: <strong>{student.professionTuteur}</strong></p>}
                     {student.telephoneTuteur && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Tél: <strong className="font-mono text-amber-700 dark:text-amber-400">{student.telephoneTuteur}</strong></p>}
                     {student.adresseTuteur && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Adresse: <strong>{student.adresseTuteur}</strong></p>}
                   </div>
 
-                  <div className="p-3 rounded-lg border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-900/20 space-y-1.5 col-span-1 sm:col-span-2">
-                    <p className="font-black text-rose-900 text-[11px]">Contact en Cas d'Urgence</p>
+                  <div className="p-3 rounded-none border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-900/20 space-y-1.5 col-span-1 sm:col-span-2">
+                    <p className="font-semibold text-rose-900 text-[11px]">Contact en Cas d'Urgence</p>
                     <p className="font-bold text-slate-900 dark:text-slate-100">{student.nomReferentUrgence || 'Non renseigné'}</p>
                     {student.relationReferentUrgence && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Lien: <strong>{student.relationReferentUrgence}</strong></p>}
                     {student.telephoneReferentUrgence && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Tél: <strong className="font-mono text-rose-700 dark:text-rose-400">{student.telephoneReferentUrgence}</strong></p>}
                   </div>
 
-                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-1.5 col-span-1 sm:col-span-2">
-                    <p className="font-black text-slate-900 text-[11px]">Contact de l'Élève</p>
+                  <div className="p-3 rounded-none border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-1.5 col-span-1 sm:col-span-2">
+                    <p className="font-semibold text-slate-900 text-[11px]">Contact de l'Élève</p>
                     {student.telephoneEleve && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Tél: <strong className="font-mono text-indigo-700 dark:text-indigo-400">{student.telephoneEleve}</strong></p>}
                     {student.emailEleve && <p className="text-slate-600 dark:text-slate-400 text-[11px]">Email: <strong className="font-mono">{student.emailEleve}</strong></p>}
                   </div>
@@ -551,14 +551,14 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
               {/* SECTION 5 : DOSSIER COMPLÉMENTAIRE */}
               <div className="border-t border-slate-100 dark:border-slate-800/60" />
               <div className="space-y-3">
-                <h4 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
                   <FolderOpen className="w-4 h-4" /> 5. Dossier Complémentaire & Options Scolaires
                 </h4>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 text-xs p-4 rounded-xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 text-xs p-4 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                   <div className="flex justify-between items-center py-1 border-b border-slate-200/40 dark:border-slate-800/40">
                     <span className="font-bold text-slate-500 dark:text-slate-400">N° Acte de Naissance :</span>
-                    <span className="font-black text-sm" style={{ color: 'var(--text-primary)' }}>{student.numeroActeNaissance || '—'}</span>
+                    <span className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>{student.numeroActeNaissance || '—'}</span>
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-slate-200/40 dark:border-slate-800/40">
                     <span className="font-bold text-slate-500 dark:text-slate-400">École d'Origine :</span>
@@ -632,10 +632,10 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                 <>
                   <div className="border-t border-slate-100 dark:border-slate-800/60" />
                   <div className="space-y-3">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
                       <FileText className="w-4 h-4" /> 4. Observations & Notes Psychopédagogiques
                     </h4>
-                    <div className="p-4 rounded-xl text-xs space-y-1 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                    <div className="p-4 rounded-none text-xs space-y-1 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                       <p className="font-medium text-slate-700 dark:text-slate-300 leading-relaxed">
                         {student.description}
                       </p>
@@ -651,10 +651,10 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
           {activeLeftTab === 'finance' && (
             <div className="space-y-6">
               {/* Carte Résumé Financier */}
-              <div className="p-6 rounded-2xl border-0 shadow-md space-y-5" style={{ background: 'var(--bg-surface)' }}>
+              <div className="p-6 rounded-none border-0 shadow-md space-y-5" style={{ background: 'var(--bg-surface)' }}>
                 <div className="flex items-center justify-between">
                   <div className="space-y-1">
-                    <h3 className="text-sm font-black uppercase tracking-wider text-indigo-500 flex items-center gap-2">
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-indigo-500 flex items-center gap-2">
                       <DollarSign className="w-4.5 h-4.5" /> Compte & Frais Scolaires Élève
                     </h3>
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -662,7 +662,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                     </p>
                   </div>
 
-                  <span className={`px-3 py-1 rounded-full text-xs font-black uppercase shadow-xs border ${
+                  <span className={`px-3 py-1 rounded-none text-xs font-semibold uppercase shadow-xs border ${
                     financialSummary.isSolvable
                       ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
                       : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
@@ -673,19 +673,19 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
 
                 {/* KPI Financiers */}
                 <div className="grid grid-cols-3 gap-4 pt-2">
-                  <div className="p-4 rounded-xl border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="p-4 rounded-none border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <span className="text-[10px] font-bold uppercase text-slate-400">Total Dû</span>
-                    <p className="text-lg font-black text-slate-800 dark:text-slate-100">{formatCurrency(financialSummary.totalDue, currency)}</p>
+                    <p className="text-lg font-semibold text-slate-800 dark:text-slate-100">{formatCurrency(financialSummary.totalDue, currency)}</p>
                   </div>
 
-                  <div className="p-4 rounded-xl border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="p-4 rounded-none border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <span className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400">Total Payé</span>
-                    <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">{formatCurrency(financialSummary.totalPaid, currency)}</p>
+                    <p className="text-lg font-semibold text-emerald-600 dark:text-emerald-400">{formatCurrency(financialSummary.totalPaid, currency)}</p>
                   </div>
 
-                  <div className="p-4 rounded-xl border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="p-4 rounded-none border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <span className="text-[10px] font-bold uppercase text-rose-500">{financialSummary.isCredit ? 'Crédit' : 'Reste à Payer'}</span>
-                    <p className={`text-lg font-black ${financialSummary.isCredit ? 'text-sky-600 dark:text-sky-400' : 'text-rose-600 dark:text-rose-400'}`}>{formatCurrency(financialSummary.balance, currency)}</p>
+                    <p className={`text-lg font-semibold ${financialSummary.isCredit ? 'text-sky-600 dark:text-sky-400' : 'text-rose-600 dark:text-rose-400'}`}>{formatCurrency(financialSummary.balance, currency)}</p>
                   </div>
                 </div>
 
@@ -693,7 +693,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                 <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800/40">
                   <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300">Historique des Reçus de Paiements</h4>
                   {payments.length === 0 ? (
-                    <p className="p-4 text-xs text-center text-slate-400 rounded-xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                    <p className="p-4 text-xs text-center text-slate-400 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                       Aucun reçu de paiement enregistré pour le moment.
                     </p>
                   ) : (
@@ -714,7 +714,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                             key={r.id || i}
                             type="button"
                             onClick={() => setSelectedPayment(r)}
-                            className="w-full p-3 rounded-xl border flex items-center justify-between text-xs hover:bg-slate-500/5 active:scale-[0.99] transition-all cursor-pointer text-left group"
+                            className="w-full p-3 rounded-none border flex items-center justify-between text-xs hover:bg-slate-500/5 active:scale-[0.99] transition-all cursor-pointer text-left group"
                             style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
                           >
                             <div className="space-y-0.5 min-w-0">
@@ -723,9 +723,9 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                               <p className="text-[10.5px] text-slate-400">Mode : {r.moyenPaiement || 'CASH'}</p>
                             </div>
                           <div className="flex items-center gap-3 shrink-0 ml-2">
-                            <span className="font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">{formatCurrency(getPaymentAmount(r, currency), currency)}</span>
+                            <span className="font-mono font-semibold text-sm text-emerald-600 dark:text-emerald-400">{formatCurrency(getPaymentAmount(r, currency), currency)}</span>
                             <span
-                              className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                              className="p-1.5 rounded-none bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
                               title="Voir le reçu"
                             >
                               <Receipt className="w-3.5 h-3.5" />
@@ -755,10 +755,10 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
           {/* ── SOUS-ONGLET 3 : RELEVÉ DES COTES & NOTES PAR MATIÈRE ── */}
           {activeLeftTab === 'grades' && (
             <div className="space-y-6">
-              <div className="p-6 rounded-2xl border-0 shadow-md space-y-5" style={{ background: 'var(--bg-surface)' }}>
+              <div className="p-6 rounded-none border-0 shadow-md space-y-5" style={{ background: 'var(--bg-surface)' }}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-black uppercase tracking-wider text-indigo-500 flex items-center gap-2">
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-indigo-500 flex items-center gap-2">
                       <Award className="w-4.5 h-4.5" /> Relevé des Cotes & Bulletin Pédagogique
                     </h3>
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -766,20 +766,20 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                     </p>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-right shrink-0">
+                  <div className="p-3 rounded-none bg-indigo-500/10 border border-indigo-500/20 text-right shrink-0">
                     <p className="text-[10px] font-bold text-indigo-500 uppercase">Moyenne Générale</p>
-                    <p className="text-xl font-black text-indigo-600 dark:text-indigo-400">{percentage} % <span className="text-xs font-bold">({totalPointsObtained}/{totalPointsMax})</span></p>
+                    <p className="text-xl font-semibold text-indigo-600 dark:text-indigo-400">{percentage} % <span className="text-xs font-bold">({totalPointsObtained}/{totalPointsMax})</span></p>
                   </div>
                 </div>
 
                 {/* Tableau des Cotes */}
                 {cotes.length === 0 ? (
-                  <div className="p-8 text-center rounded-xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="p-8 text-center rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <Award className="w-10 h-10 text-slate-400 mx-auto mb-2" />
                     <p className="text-xs font-bold text-slate-400">Aucune cote ou note saisie pour l'élève pour le moment.</p>
                   </div>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800/40">
+                  <div className="overflow-x-auto rounded-none border border-slate-100 dark:border-slate-800/40">
                     <table className="w-full text-left text-xs">
                       <thead>
                         <tr className="border-b uppercase text-[10px] font-bold text-slate-400" style={{ background: 'var(--bg-sunken)' }}>
@@ -827,30 +827,30 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
           {/* ── SOUS-ONGLET 4 : ASSIDUITÉ & DISCIPLINE ── */}
           {activeLeftTab === 'discipline' && (
             <div className="space-y-6">
-              <div className="p-6 rounded-2xl border-0 shadow-md space-y-4" style={{ background: 'var(--bg-surface)' }}>
-                <h3 className="text-sm font-black uppercase tracking-wider text-indigo-500 flex items-center gap-2">
+              <div className="p-6 rounded-none border-0 shadow-md space-y-4" style={{ background: 'var(--bg-surface)' }}>
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-indigo-500 flex items-center gap-2">
                   <ShieldCheck className="w-4.5 h-4.5" /> Assiduité & Registre de Présence
                 </h3>
 
                 <div className="grid grid-cols-4 gap-4 text-center">
-                  <div className="p-4 rounded-xl border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="p-4 rounded-none border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <span className="text-[10px] font-bold text-slate-400 uppercase">Taux de Présence</span>
-                    <p className="text-xl font-black text-emerald-600 dark:text-emerald-400">{presenceSummary.taux.toFixed(1)} %</p>
+                    <p className="text-xl font-semibold text-emerald-600 dark:text-emerald-400">{presenceSummary.taux.toFixed(1)} %</p>
                   </div>
 
-                  <div className="p-4 rounded-xl border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="p-4 rounded-none border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <span className="text-[10px] font-bold text-slate-400 uppercase">Absences Justifiées</span>
-                    <p className="text-xl font-black text-indigo-500">{presenceSummary.justifie} Jour{presenceSummary.justifie > 1 ? 's' : ''}</p>
+                    <p className="text-xl font-semibold text-indigo-500">{presenceSummary.justifie} Jour{presenceSummary.justifie > 1 ? 's' : ''}</p>
                   </div>
 
-                  <div className="p-4 rounded-xl border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="p-4 rounded-none border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <span className="text-[10px] font-bold text-slate-400 uppercase">Retards</span>
-                    <p className="text-xl font-black text-amber-500">{presenceSummary.retard} Retard{presenceSummary.retard > 1 ? 's' : ''}</p>
+                    <p className="text-xl font-semibold text-amber-500">{presenceSummary.retard} Retard{presenceSummary.retard > 1 ? 's' : ''}</p>
                   </div>
 
-                  <div className="p-4 rounded-xl border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="p-4 rounded-none border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <span className="text-[10px] font-bold text-slate-400 uppercase">Absences Non Justifiées</span>
-                    <p className="text-xl font-black text-rose-500">{presenceSummary.absent} Jour{presenceSummary.absent > 1 ? 's' : ''}</p>
+                    <p className="text-xl font-semibold text-rose-500">{presenceSummary.absent} Jour{presenceSummary.absent > 1 ? 's' : ''}</p>
                   </div>
                 </div>
               </div>
@@ -864,22 +864,22 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
 
           {/* 🎴 SECTION 1 HAUT DROITE : RENDU LIVE CARTE D'ÉLÈVE QR RECTO / VERSO */}
           <div
-            className="p-5 rounded-2xl border-0 shadow-md space-y-4"
+            className="p-5 rounded-none border-0 shadow-md space-y-4"
             style={{ background: 'var(--bg-surface)' }}
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <QrCode className="w-4.5 h-4.5 text-indigo-500" />
-                <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+                <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
                   Carte d'Élève Officielle EPST
                 </h3>
               </div>
 
               {/* Toggle Recto / Verso */}
-              <div className="flex items-center gap-1 p-1 rounded-xl shadow-xs border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <div className="flex items-center gap-1 p-1 rounded-none shadow-xs border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                 <button
                   onClick={() => setCardFace('front')}
-                  className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-none text-[10.5px] font-bold transition-all cursor-pointer ${
                     cardFace === 'front' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                 >
@@ -887,7 +887,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                 </button>
                 <button
                   onClick={() => setCardFace('back')}
-                  className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-none text-[10.5px] font-bold transition-all cursor-pointer ${
                     cardFace === 'back' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                 >
@@ -897,7 +897,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
             </div>
 
             {/* Rendu Live de la Carte HD Haute Lisibilité */}
-            <div className="flex items-center justify-center p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-inner overflow-x-auto" style={{ background: 'var(--bg-sunken)' }}>
+            <div className="flex items-center justify-center p-3 rounded-none border border-slate-200/80 dark:border-slate-800 shadow-inner overflow-x-auto" style={{ background: 'var(--bg-sunken)' }}>
               <div className="transform scale-100 sm:scale-[1.02] origin-center transition-transform py-1">
                 <RDCEleveCardTemplate
                   student={student}
@@ -909,7 +909,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
 
             <button
               onClick={() => setShowCardModal(true)}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-md shadow-indigo-500/20 flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer"
+              className="w-full py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-md shadow-indigo-500/20 flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer"
             >
               <Printer className="w-4 h-4 text-white" />
               <span>Aperçu HD & Impression Carte QR</span>
@@ -918,13 +918,13 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
 
           {/* 📂 SECTION 2 MILIEU DROITE : GESTION DES DOSSIERS & PIÈCES SCOLAIRES */}
           <div
-            className="p-5 rounded-2xl border-0 shadow-md space-y-4"
+            className="p-5 rounded-none border-0 shadow-md space-y-4"
             style={{ background: 'var(--bg-surface)' }}
           >
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/40 pb-3">
               <div className="flex items-center gap-2">
                 <FileCheck className="w-4.5 h-4.5 text-indigo-500" />
-                <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+                <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
                   Pièces & Documents Scolaires
                 </h3>
               </div>
@@ -934,14 +934,14 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
             </div>
 
             {documents.length === 0 ? (
-              <div className="p-6 text-center rounded-xl space-y-2 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <div className="p-6 text-center rounded-none space-y-2 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                 <FolderOpen className="w-8 h-8 text-slate-400 mx-auto" />
                 <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Aucun document scanné ou déposé pour cet élève.</p>
               </div>
             ) : (
               <div className="space-y-2.5">
                 {documentsPagination.paginated.map((doc) => (
-                  <div key={doc.id} className="p-3 rounded-xl border flex items-center justify-between text-xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div key={doc.id} className="p-3 rounded-none border flex items-center justify-between text-xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <div className="flex items-center gap-2.5 min-w-0">
                       <FileText className="w-4 h-4 text-indigo-500 shrink-0" />
                       <div className="min-w-0">
@@ -949,7 +949,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
                         <p className="text-[10px] text-slate-400 font-medium">{doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('fr-FR') : '—'}</p>
                       </div>
                     </div>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-black shrink-0 bg-emerald-500/15 text-emerald-600 border border-emerald-500/30">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold shrink-0 bg-emerald-500/15 text-emerald-600 border border-emerald-500/30">
                       Déposé
                     </span>
                   </div>
@@ -971,7 +971,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
 
             <button
               onClick={() => setShowDocsModal(true)}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-md shadow-indigo-500/20 flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer mt-3"
+              className="w-full py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-md shadow-indigo-500/20 flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer mt-3"
             >
               <FileCheck className="w-4 h-4 text-white" />
               <span>Gérer & Numériser les Pièces (Camera / PDF)</span>

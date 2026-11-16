@@ -1,5 +1,5 @@
 import type { FactureEleve, LigneFacture, TransactionPaiement, TypeFraisScolaire } from '../types';
-import { convertCurrency } from './currency';
+import { convertCurrency, roundMoney, getCurrencyUnit } from './currency';
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -13,14 +13,20 @@ export const getInvoiceTotal = (
   invoice: FactureEleve,
   targetCurrency: string
 ): number => {
+  const target = (targetCurrency || 'USD').toUpperCase().trim();
   const lignes = invoice.lignes?.filter((l): l is LigneFacture => !!l && typeof l.montant === 'number');
   if (lignes && lignes.length > 0) {
-    return lignes.reduce((sum, l) => {
-      const source = l.devise || invoice.devise;
-      return sum + convertCurrency(l.montant, source, targetCurrency);
+    const sum = lignes.reduce((acc, l) => {
+      const source = (l.devise || invoice.devise || 'USD').toUpperCase().trim();
+      const val = source === target ? l.montant : convertCurrency(l.montant, source, target);
+      return acc + val;
     }, 0);
+    return roundMoney(sum, target);
   }
-  return convertCurrency(invoice.montantTotal, invoice.devise, targetCurrency);
+  const invDev = (invoice.devise || 'USD').toUpperCase().trim();
+  return invDev === target
+    ? roundMoney(invoice.montantTotal, target)
+    : roundMoney(convertCurrency(invoice.montantTotal, invDev, target), target);
 };
 
 /**
@@ -33,13 +39,20 @@ export const getInvoicePaid = (
   payments: TransactionPaiement[],
   targetCurrency: string
 ): number => {
+  const target = (targetCurrency || 'USD').toUpperCase().trim();
   const invoicePayments = payments.filter(p => p.invoiceId === invoice.id);
-  return invoicePayments.reduce((sum, p) => {
+  const sum = invoicePayments.reduce((acc, p) => {
+    const pDev = (p.devise || invoice.devise || 'USD').toUpperCase().trim();
     if (p.allocations && p.allocations.length > 0) {
-      return sum + p.allocations.reduce((a, alloc) => a + convertCurrency(alloc.montant, p.devise, targetCurrency), 0);
+      return acc + p.allocations.reduce((a, alloc) => {
+        const val = pDev === target ? alloc.montant : convertCurrency(alloc.montant, pDev, target);
+        return a + val;
+      }, 0);
     }
-    return sum + convertCurrency(p.montantPaye, p.devise, targetCurrency);
+    const val = pDev === target ? p.montantPaye : convertCurrency(p.montantPaye, pDev, target);
+    return acc + val;
   }, 0);
+  return roundMoney(sum, target);
 };
 
 /**
@@ -50,54 +63,67 @@ export const getPaymentAmount = (
   payment: TransactionPaiement,
   targetCurrency: string
 ): number => {
-  const fromMontantPaye = round2(convertCurrency(payment.montantPaye, payment.devise, targetCurrency));
+  const target = (targetCurrency || 'USD').toUpperCase().trim();
+  const source = (payment.devise || 'USD').toUpperCase().trim();
+  if (target === source) {
+    return roundMoney(payment.montantPaye, target);
+  }
+  const fromMontantPaye = roundMoney(convertCurrency(payment.montantPaye, source, target), target);
   if (payment.allocations && payment.allocations.length > 0) {
-    const fromAllocations = round2(payment.allocations.reduce((a, alloc) => a + convertCurrency(alloc.montant, payment.devise, targetCurrency), 0));
-    if (fromAllocations > 0.001 && Math.abs(fromAllocations - fromMontantPaye) > 0.01) {
+    const fromAllocations = roundMoney(
+      payment.allocations.reduce((a, alloc) => a + convertCurrency(alloc.montant, source, target), 0),
+      target
+    );
+    if (fromAllocations > getCurrencyUnit(target) / 2 && Math.abs(fromAllocations - fromMontantPaye) > getCurrencyUnit(target)) {
       return fromAllocations;
     }
   }
   return fromMontantPaye;
 };
 
-const ROUNDING_TOLERANCE = 0.10;
-const RELATIVE_TOLERANCE = 0.001; // 0,1 % du total (pour les arrondis de conversion)
-
 /**
  * Détermine le statut réel d'une facture à partir de ses paiements.
  * Ne se fie pas au champ `statut` stocké, qui peut être périmé.
- * Une tolérance de 0,10 est appliquée pour éviter les blocages dus aux arrondis.
+ * Le calcul est fait dans la devise de la facture (aucune conversion parasite).
  */
 export const getInvoiceStatus = (
   invoice: FactureEleve,
   payments: TransactionPaiement[],
-  targetCurrency: string
+  _targetCurrency?: string
 ): 'PAYE' | 'PARTIEL' | 'NON_PAYE' => {
-  const total = getInvoiceTotal(invoice, targetCurrency);
-  const paid = getInvoicePaid(invoice, payments, targetCurrency);
-  if (total <= 0.001) return paid > 0.001 ? 'PAYE' : 'NON_PAYE';
-  if (getInvoiceRemaining(invoice, payments, targetCurrency) <= 0.001) return 'PAYE';
-  if (paid > 0.01) return 'PARTIEL';
+  const devise = invoice.devise;
+  const total = getInvoiceTotal(invoice, devise);
+  const paid = getInvoicePaid(invoice, payments, devise);
+  const unit = getCurrencyUnit(devise);
+  if (total < unit / 2) return paid >= unit / 2 ? 'PAYE' : 'NON_PAYE';
+  if (getInvoiceRemaining(invoice, payments, devise) <= 0) return 'PAYE';
+  if (paid >= unit / 2) return 'PARTIEL';
   return 'NON_PAYE';
 };
 
 /**
  * Calcule le solde restant d'une facture dans la devise cible.
- * Applique une tolérance de 0,10 pour les différences d'arrondi.
+ * Le solde est d'abord établi dans la DEVISE DE LA FACTURE, puis arrondi à
+ * son unité (1 Fc / 0,01 $). Une tolérance d'UNE unité absorbe uniquement les
+ * écarts d'arrondi des paiements faits dans une autre devise — plus aucune
+ * dette réelle (ex. 0,10 $ = 285 Fc) n'est effacée silencieusement.
  */
 export const getInvoiceRemaining = (
   invoice: FactureEleve,
   payments: TransactionPaiement[],
   targetCurrency: string
 ): number => {
-  const total = getInvoiceTotal(invoice, targetCurrency);
-  const paid = getInvoicePaid(invoice, payments, targetCurrency);
-  const remaining = Math.max(0, total - paid);
-  // Tolérance absolue (0,10) + tolérance relative (0,1 % du total) pour absorber
-  // les écarts dus aux arrondis de conversion entre devises (ex: 30 000 Fc vs 13,04 $).
-  const tolerance = Math.max(ROUNDING_TOLERANCE, total * RELATIVE_TOLERANCE);
-  return remaining <= tolerance ? 0 : remaining;
+  const devise = invoice.devise;
+  const total = getInvoiceTotal(invoice, devise);
+  const paid = getInvoicePaid(invoice, payments, devise);
+  const remainingNative = roundMoney(Math.max(0, total - paid), devise);
+  if (remainingNative <= getCurrencyUnit(devise)) return 0;
+  return normalizeCode(targetCurrency) === normalizeCode(devise)
+    ? remainingNative
+    : convertCurrency(remainingNative, devise, targetCurrency);
 };
+
+const normalizeCode = (c?: string) => (c || '').toUpperCase().trim();
 
 /**
  * Calcule le total dû pour un élève en évitant de compter les factures en double
@@ -177,8 +203,8 @@ export const getPaymentAllocationsSummary = (
 
     const totalReference = (matchedTranche as any)?.montant ?? feeType?.montant ?? line?.montant ?? 0;
     const totalDevise = (matchedTranche as any)?.devise ?? feeType?.devise ?? line?.devise ?? payment.devise;
-    const allocInTotalDevise = round2(convertCurrency(a.montant, payment.devise, totalDevise));
-    const isPartial = totalReference > 0.001 && allocInTotalDevise < totalReference - 0.01;
+    const allocInTotalDevise = roundMoney(convertCurrency(a.montant, payment.devise, totalDevise), totalDevise);
+    const isPartial = totalReference > 0.001 && allocInTotalDevise < totalReference - getCurrencyUnit(totalDevise);
 
     return {
       ...a,

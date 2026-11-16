@@ -39,7 +39,7 @@ let currentDbPath = null;
 const OFFICIAL_MATERNELLE_ACTIVITIES = [
   { code: 'MAT-ACT-01', nom: 'Activités sensorielles', categorie: 'EVEIL_ART', volumeHoraire: 3, ordre: 1, groupeMaternelle: 'GROUPE_I' },
   { code: 'MAT-ACT-02', nom: 'Activités musicales', categorie: 'EVEIL_ART', volumeHoraire: 2, ordre: 2, groupeMaternelle: 'GROUPE_I' },
-  { code: 'MAT-ACT-03', nom: 'Activités psychomotrices', categorie: 'EVEIL_ART', volumeHoraire: 3, ordre: 3, groupeMaternelle: 'GROUPE_II' },
+  { code: 'MAT-ACT-03', nom: 'Activités Psychomotrices', categorie: 'EVEIL_ART', volumeHoraire: 3, ordre: 3, groupeMaternelle: 'GROUPE_II' },
   { code: 'MAT-ACT-04', nom: 'Activités physiques', categorie: 'EVEIL_ART', volumeHoraire: 4, ordre: 4, groupeMaternelle: 'GROUPE_II' },
   { code: 'MAT-ACT-05', nom: "Activités d'arts plastiques", categorie: 'EVEIL_ART', volumeHoraire: 3, ordre: 5, groupeMaternelle: 'GROUPE_II' },
   { code: 'MAT-ACT-06', nom: 'Activités de comportement', categorie: 'SCIENCES_HUMAINES', volumeHoraire: 2, ordre: 6, groupeMaternelle: 'GROUPE_III' },
@@ -160,6 +160,126 @@ function migrateMaternelleSubjects(database) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+//  MATIÈRES OFFICIELLES PRIMAIRE EPST RDC (IGE/P.S/004 - 1ère à 4ème Année)
+// ─────────────────────────────────────────────────────────────────────────────
+const OFFICIAL_PRIMAIRE_SUBJECTS = [
+  // Domaine des Langues
+  { code: 'PR-LANG-01', nom: 'Expression Orale (Langues Congolaises)', categorie: 'LANGUES', volumeHoraire: 2, ordre: 1, maxScore: 20, maxExamen: 40, maxSemestre: 80, maxAnnuel: 240, coefficient: 2 },
+  { code: 'PR-LANG-02', nom: 'Expression Écrite (Langues Congolaises)', categorie: 'LANGUES', volumeHoraire: 2, ordre: 2, maxScore: 20, maxExamen: 40, maxSemestre: 80, maxAnnuel: 240, coefficient: 2 },
+  { code: 'PR-FR-01', nom: 'Vocabulaire (Français)', categorie: 'LANGUES', volumeHoraire: 1, ordre: 3, maxScore: 10, maxExamen: 20, maxSemestre: 40, maxAnnuel: 120, coefficient: 1 },
+  { code: 'PR-FR-02', nom: 'Expression Orale (Français)', categorie: 'LANGUES', volumeHoraire: 2, ordre: 4, maxScore: 20, maxExamen: 40, maxSemestre: 80, maxAnnuel: 240, coefficient: 2 },
+  { code: 'PR-LECT-01', nom: 'Lect. – Écriture en Langues Congolaises', categorie: 'LANGUES', volumeHoraire: 3, ordre: 5, maxScore: 30, maxExamen: 60, maxSemestre: 120, maxAnnuel: 360, coefficient: 3 },
+  // Domaine des Mathématiques, Sciences et Technologie
+  { code: 'PR-MATH-01', nom: 'Mesures des grandeurs', categorie: 'SCIENCES_EXACTES', volumeHoraire: 1, ordre: 6, maxScore: 10, maxExamen: 20, maxSemestre: 40, maxAnnuel: 120, coefficient: 1 },
+  { code: 'PR-MATH-02', nom: 'Formes géométriques', categorie: 'SCIENCES_EXACTES', volumeHoraire: 1, ordre: 7, maxScore: 10, maxExamen: 20, maxSemestre: 40, maxAnnuel: 120, coefficient: 1 },
+  { code: 'PR-MATH-03', nom: 'Numération', categorie: 'SCIENCES_EXACTES', volumeHoraire: 2, ordre: 8, maxScore: 20, maxExamen: 40, maxSemestre: 80, maxAnnuel: 240, coefficient: 2 },
+  { code: 'PR-MATH-04', nom: 'Opérations', categorie: 'SCIENCES_EXACTES', volumeHoraire: 2, ordre: 9, maxScore: 20, maxExamen: 40, maxSemestre: 80, maxAnnuel: 240, coefficient: 2 },
+  { code: 'PR-MATH-05', nom: 'Problèmes', categorie: 'SCIENCES_EXACTES', volumeHoraire: 2, ordre: 10, maxScore: 20, maxExamen: 40, maxSemestre: 80, maxAnnuel: 240, coefficient: 2 },
+  { code: 'PR-SC-01', nom: "Sciences d'éveil", categorie: 'SCIENCES_EXACTES', volumeHoraire: 2, ordre: 11, maxScore: 20, maxExamen: 40, maxSemestre: 80, maxAnnuel: 240, coefficient: 2 },
+  { code: 'PR-TECH-01', nom: 'Technologie', categorie: 'SCIENCES_EXACTES', volumeHoraire: 1, ordre: 12, maxScore: 10, maxExamen: 20, maxSemestre: 40, maxAnnuel: 120, coefficient: 1 },
+  // Domaine de l'Univers Social et Environnement
+  { code: 'PR-SOC-01', nom: 'Ed. Civ. & Morale', categorie: 'SCIENCES_HUMAINES', volumeHoraire: 1, ordre: 13, maxScore: 10, maxExamen: 20, maxSemestre: 40, maxAnnuel: 120, coefficient: 1 },
+  { code: 'PR-SOC-02', nom: 'Ed. Santé & Env.', categorie: 'SCIENCES_HUMAINES', volumeHoraire: 1, ordre: 14, maxScore: 10, maxExamen: 20, maxSemestre: 40, maxAnnuel: 120, coefficient: 1 },
+  // Domaine des Arts
+  { code: 'PR-ART-01', nom: 'Arts plastiques', categorie: 'EVEIL_ART', volumeHoraire: 1, ordre: 15, maxScore: 10, maxExamen: 20, maxSemestre: 40, maxAnnuel: 120, coefficient: 1 },
+  { code: 'PR-ART-02', nom: 'Arts dramatiques', categorie: 'EVEIL_ART', volumeHoraire: 1, ordre: 16, maxScore: 10, maxExamen: 20, maxSemestre: 40, maxAnnuel: 120, coefficient: 1 },
+  // Domaine du Développement Personnel
+  { code: 'PR-DEV-01', nom: 'Ed. phys. & sportive', categorie: 'PRATIQUE', volumeHoraire: 1, ordre: 17, maxScore: 10, maxExamen: 20, maxSemestre: 40, maxAnnuel: 120, coefficient: 1 },
+  { code: 'PR-DEV-02', nom: 'Init. Trav. Prod.', categorie: 'PRATIQUE', volumeHoraire: 1, ordre: 18, maxScore: 10, maxExamen: 20, maxSemestre: 40, maxAnnuel: 120, coefficient: 1 },
+  { code: 'PR-DEV-03', nom: 'Religion', categorie: 'RELIGIEUSE', volumeHoraire: 1, ordre: 19, maxScore: 10, maxExamen: 20, maxSemestre: 40, maxAnnuel: 120, coefficient: 1 },
+];
+
+function syncPrimaireSubjects(database) {
+  if (!database) return;
+
+  const legacyPrimarySubjectIds = [
+    'sub_prim_franc',
+    'sub_prim_math',
+    'sub_prim_eveil',
+    'sub_prim_hist',
+    'sub_prim_civ',
+    'sub_prim_eps',
+    'sub_prim_art',
+    'epst-prim-fran',
+    'epst-prim-math',
+    'epst-prim-eveil',
+    'epst-prim-hum',
+    'epst-prim-art',
+    'epst-prim-eps',
+    'epst-prim-manuel'
+  ];
+
+  const upsertStmt = database.prepare(`
+    INSERT INTO subjects
+    (id, code, nom, coefficient, max_score, categorie, max_examen, max_semestre, max_annuel, cycle_code, option_code, volume_horaire, data_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      code = excluded.code,
+      nom = excluded.nom,
+      coefficient = excluded.coefficient,
+      max_score = excluded.max_score,
+      categorie = excluded.categorie,
+      max_examen = excluded.max_examen,
+      max_semestre = excluded.max_semestre,
+      max_annuel = excluded.max_annuel,
+      cycle_code = excluded.cycle_code,
+      option_code = excluded.option_code,
+      volume_horaire = excluded.volume_horaire,
+      data_json = excluded.data_json
+  `);
+
+  const tx = database.transaction(() => {
+    // 1. Supprimer les matières primaires doublons ou obsolètes
+    const placeholders = legacyPrimarySubjectIds.map(() => '?').join(',');
+    database.prepare(`DELETE FROM subjects WHERE id IN (${placeholders})`).run(...legacyPrimarySubjectIds);
+
+    // 2. Nettoyer les éventuelles cotes orphelines liées aux anciennes matières supprimées
+    database.prepare(`
+      DELETE FROM cotes
+      WHERE matiere_id IS NOT NULL
+        AND matiere_id NOT IN (SELECT id FROM subjects)
+    `).run();
+
+    // 3. Synchroniser les 19 matières officielles IGE/P.S/004
+    for (const s of OFFICIAL_PRIMAIRE_SUBJECTS) {
+      const id = `epst-${s.code.toLowerCase()}`;
+      const dataJson = JSON.stringify({
+        id,
+        code: s.code,
+        nom: s.nom,
+        coefficient: s.coefficient,
+        maxScore: s.maxScore,
+        maxExamen: s.maxExamen,
+        maxSemestre: s.maxSemestre,
+        maxAnnuel: s.maxAnnuel,
+        categorie: s.categorie,
+        cycleCode: 'PRIMAIRE',
+        optionCode: 'TRONC_COMMUN',
+        volumeHoraire: s.volumeHoraire,
+        ordre: s.ordre,
+      });
+      upsertStmt.run(
+        id,
+        s.code,
+        s.nom,
+        s.coefficient,
+        s.maxScore,
+        s.categorie,
+        s.maxExamen,
+        s.maxSemestre,
+        s.maxAnnuel,
+        'PRIMAIRE',
+        'TRONC_COMMUN',
+        s.volumeHoraire,
+        dataJson
+      );
+    }
+  });
+  tx();
+  console.log('[ECOLISA Migration] Matières Primaires EPST (IGE/P.S/004) synchronisées : 19 matières officielles en place.');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 //  MIGRATION DES CYCLES / OPTIONS DES MATIÈRES (inférence persistante)
 // ─────────────────────────────────────────────────────────────────────────────
 function migrateSubjectContext(database) {
@@ -261,6 +381,62 @@ function migrateSubjectContext(database) {
   tx();
   const remaining = database.prepare("SELECT COUNT(*) as c FROM subjects WHERE cycle_code IS NULL OR TRIM(cycle_code) = ''").get().c;
   console.log(`[ECOLISA Migration] Cycles/options des matières inférés. Matières sans cycle restantes : ${remaining}`);
+}
+
+function syncStaffToUsers(database) {
+  if (!database) return;
+  try {
+    const staffRows = database.prepare("SELECT * FROM staff WHERE statut='ACTIF'").all();
+    if (!staffRows || staffRows.length === 0) return;
+
+    const findUser = database.prepare("SELECT id, pin_code FROM users WHERE id = ?");
+    const insertUser = database.prepare(`
+      INSERT INTO users (id, email, nom, prenom, role, pin_code, statut, telephone, cree_le)
+      VALUES (?, ?, ?, ?, ?, ?, 'ACTIF', ?, date('now'))
+    `);
+    const updatePin = database.prepare(`
+      UPDATE users SET pin_code = '1234' WHERE id = ? AND (pin_code IS NULL OR TRIM(pin_code) = '')
+    `);
+
+    const tx = database.transaction(() => {
+      let created = 0;
+      for (const s of staffRows) {
+        const existing = findUser.get(s.id);
+        if (!existing) {
+          const cleanNom = (s.nom || 'staff').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const cleanPrenom = (s.prenom || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const email = s.email || (cleanPrenom ? `${cleanPrenom}.${cleanNom}@ecolisa.cd` : `${cleanNom}@ecolisa.cd`);
+          try {
+            insertUser.run(
+              s.id,
+              email,
+              s.nom || 'Personnel',
+              s.prenom || '',
+              s.role || 'ENSEIGNANT',
+              '1234',
+              s.telephone || null
+            );
+            created++;
+          } catch (insertErr) {
+            const fallbackEmail = `${cleanNom}.${s.id.slice(0, 6)}@ecolisa.cd`;
+            try {
+              insertUser.run(s.id, fallbackEmail, s.nom || 'Personnel', s.prenom || '', s.role || 'ENSEIGNANT', '1234', s.telephone || null);
+              created++;
+            } catch {}
+          }
+        } else {
+          updatePin.run(s.id);
+        }
+      }
+      if (created > 0) {
+        console.log(`[ECOLISA Migration] ${created} compte(s) utilisateur synchronisé(s) depuis le personnel.`);
+      }
+    });
+
+    tx();
+  } catch (err) {
+    console.warn('[ECOLISA Migration] syncStaffToUsers error :', err.message);
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1153,6 +1329,20 @@ const initDatabase = () => {
       } catch (e) {
         console.warn('[ECOLISA Migration] Migration Maternelle EPST :', e.message);
       }
+
+      // Synchronisation des 19 matières officielles EPST Primaire (IGE/P.S/004)
+      try {
+        syncPrimaireSubjects(db);
+      } catch (e) {
+        console.warn('[ECOLISA Migration] Synchronisation Primaire EPST :', e.message);
+      }
+
+      // Synchronisation idempotente des comptes utilisateurs depuis le personnel (staff -> users)
+      try {
+        syncStaffToUsers(db);
+      } catch (e) {
+        console.warn('[ECOLISA Migration] Synchronisation staff -> users :', e.message);
+      }
     } catch (err) {
       console.warn('[ECOLISA Seeder] Remarque vérification DB :', err);
     }
@@ -1176,14 +1366,38 @@ function mapYear(r) { return { id:r.id, nom:r.nom, statut:r.statut, debut:r.debu
 function mapClass(r) { return { id:r.id, cycleId:r.cycle_id, schoolYearId:r.school_year_id, optionCode:r.option_code, salleCode:r.salle_code, nom:r.nom, salle:r.salle, nombreEleves:r.nombre_eleves||0, capacite:r.capacite||45, professeurTitulaire:r.professeur_titulaire }; }
 function mapEleve(r) { const b={id:r.id,registrationNumber:r.registration_number,prenom:r.prenom,nom:r.nom,postnom:r.postnom,sexe:r.sexe,dateNaissance:r.date_naissance,lieuNaissance:r.lieu_naissance,classId:r.class_id,schoolYearId:r.school_year_id,statut:r.statut,photoUrl:r.photo_url,nomParent:r.nom_parent,...(r.contact_parent?{telephoneParent:r.contact_parent}:{}),adresse:r.adresse}; try{return{...b,...JSON.parse(r.data_json||'{}')};}catch{return b;} }
 function mapInvoice(r) { const b={id:r.id,eleveId:r.eleve_id,schoolYearId:r.school_year_id,montantTotal:r.montant_total,montantPaye:r.montant_paye,statut:r.statut,dateEcheance:r.date_echeance}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
-function mapPayment(r) { const b={id:r.id,invoiceId:r.invoice_id,eleveId:r.eleve_id,montant:r.montant,methode:r.methode,datePaiement:r.date_paiement,recuNumero:r.recu_numero,encaissePar:r.encaisse_par}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
+function mapPayment(r) {
+  let extra = {};
+  try { extra = JSON.parse(r.data_json || '{}'); } catch {}
+  const devise = extra.devise || 'USD';
+  const montant = r.montant != null ? r.montant : (extra.montantPaye != null ? extra.montantPaye : (extra.montant || 0));
+  const b = {
+    id: r.id,
+    invoiceId: r.invoice_id || extra.invoiceId,
+    eleveId: r.eleve_id || extra.eleveId,
+    montant: montant,
+    montantPaye: montant,
+    devise: devise,
+    methode: r.methode || extra.moyenPaiement || 'CASH',
+    moyenPaiement: r.methode || extra.moyenPaiement || 'CASH',
+    datePaiement: r.date_paiement || extra.datePaiement || extra.dateCreation,
+    dateCreation: extra.dateCreation || r.date_paiement,
+    recuNumero: r.recu_numero || extra.recuNumero || extra.numeroRecu,
+    numeroRecu: r.recu_numero || extra.numeroRecu || extra.recuNumero,
+    encaissePar: r.encaisse_par || extra.encaissePar || extra.nomCaissier,
+    nomCaissier: extra.nomCaissier || r.encaisse_par || extra.encaissePar,
+    nomEleve: extra.nomEleve,
+    registrationNumber: extra.registrationNumber
+  };
+  return { ...extra, ...b };
+}
 function mapExpense(r) { const b={id:r.id,motif:r.motif,montant:r.montant,devise:r.devise||'USD',categorie:r.categorie,validePar:r.valide_par,date:r.date_depense,modePaiement:r.mode_paiement,pieceJustificative:r.piece_justificative,caissier:r.valide_par}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
 function mapBudget(r) { const b={id:r.id,schoolYearId:r.school_year_id,periode:r.periode,dateDebut:r.date_debut,dateFin:r.date_fin,categorie:r.categorie,type:r.type,montant:r.montant,devise:r.devise||'USD',note:r.note}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
 function mapStaffExpenseNote(r) { const b={id:r.id,staffId:r.staff_id,staffName:r.staff_name,schoolYearId:r.school_year_id,dateNote:r.date_note,categorie:r.categorie,description:r.description,montant:r.montant,devise:r.devise||'USD',justificatif:r.justificatif,statut:r.statut||'SOUMIS',validePar:r.valide_par,dateValidation:r.date_validation,commentaireValidation:r.commentaire_validation,montantRembourse:r.montant_rembourse,dateRemboursement:r.date_remboursement,modeRemboursement:r.mode_remboursement,referenceRemboursement:r.reference_remboursement,creePar:r.cree_par,dateCreation:r.date_creation}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
 function mapInvoiceSendingHistory(r) { const b={id:r.id,invoiceId:r.invoice_id,methode:r.methode,destinataire:r.destinataire,contact:r.contact,statut:r.statut||'SIMULE',dateEnvoi:r.date_envoi,message:r.message}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
 function mapStaff(r) { if (!r) return null; const b={id:r.id,nom:r.nom,prenom:r.prenom,role:r.role,telephone:r.telephone,email:r.email,salaireBase:r.salaire_base,devise:r.devise,statut:r.statut}; try{return{...b,...JSON.parse(r.data_json||'{}')};}catch{return b;} }
 function mapFichePaie(r) { const b={id:r.id,staffId:r.staff_id,staffName:r.staff_name,staffMatricule:r.staff_matricule,staffRole:r.staff_role,staffFunction:r.staff_function,staffBankAccount:r.staff_bank_account,staffMobileMoney:r.staff_mobile_money,staffPaymentMode:r.staff_payment_mode,periode:r.periode,schoolYearId:r.school_year_id,anneeScolaire:r.annee_scolaire,salaireBase:r.salaire_base,devise:r.devise||'USD',heuresPrestees:r.heures_prestees,salaireBrut:r.salaire_brut,totalPrimes:r.total_primes,totalDeductions:r.total_deductions,totalAvances:r.total_avances,salaireNet:r.salaire_net,modePaiement:r.mode_paiement||'CASH',reference:r.reference,datePaiement:r.date_paiement,caissier:r.caissier,statut:r.statut||'BROUILLON',numeroFiche:r.numero_fiche,notes:r.notes,origineExpenseId:r.origine_expense_id}; try{return{...b,...JSON.parse(r.data_json||'{}')};}catch{return b;} }
-function mapCote(r) { const b={id:r.id,eleveId:r.eleve_id,matiereId:r.matiere_id,classeId:r.classe_id,periode:r.periode,type:r.type,score:r.score,maxScore:r.max_score,dateCote:r.date_cote,statut:'BROUILLON'}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
+function mapCote(r) { const b={id:r.id,eleveId:r.eleve_id,matiereId:r.matiere_id,classeId:r.classe_id,periode:r.periode,type:r.type,score:r.score,maxScore:r.max_score,dateCote:r.date_cote}; try{const data=JSON.parse(r.data_json||'{}'); return{...data,...b,statut:data.statut||'BROUILLON'};}catch{return{...b,statut:'BROUILLON'};} }
 function mapPresence(r) { const b={id:r.id,eleveId:r.eleve_id,anneeScolaireId:r.annee_scolaire_id,classeId:r.classe_id,dateJour:r.date_jour,session:r.session||'JOURNEE',heureArrivee:r.heure_arrivee,statut:r.statut,motif:r.motif,pointePar:r.pointe_par}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
 function mapSchoolEvent(r) { const b={id:r.id,titre:r.titre,subtitre:r.subtitre,dateDebut:r.date_debut,dateFin:r.date_fin,categorie:r.categorie,publicCible:r.public_cible,highlight:!!r.highlight}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
 function mapTimeSlot(r) { const b={id:r.id,schoolYearId:r.school_year_id,vacation:r.vacation,debut:r.debut,fin:r.fin,label:r.label,isBreak:!!r.is_break,breakType:r.break_type,ordre:r.ordre||0}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
@@ -1215,7 +1429,30 @@ function mapSubject(r) {
 }
 
 function mapFeeType(r) { const b={id:r.id,code:r.code,nom:r.nom,categorie:r.categorie,montant:r.montant,devise:r.devise||'USD',obligatoire:!!r.obligatoire,portee:r.portee,schoolYearId:r.school_year_id,modePaiement:r.mode_paiement||'UNIQUE',nombreTranches:r.nombre_tranches||1}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
-function mapCashOp(r) { const b={id:r.id,date:r.date_operation,libelle:r.libelle,description:r.description,montant:r.montant,devise:r.devise||'USD',type:r.type,categorie:r.categorie,modePaiement:r.mode_paiement,reference:r.reference,caissier:r.caissier,pieceJustificative:r.piece_justificative,schoolYearId:r.school_year_id,origine:r.origine,origineId:r.origine_id}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
+function mapCashOp(r) {
+  let extra = {};
+  try { extra = JSON.parse(r.data_json || '{}'); } catch {}
+  const devise = r.devise || extra.devise || 'USD';
+  const montant = r.montant != null ? r.montant : (extra.montant != null ? extra.montant : 0);
+  const b = {
+    id: r.id,
+    date: r.date_operation,
+    libelle: r.libelle,
+    description: r.description,
+    montant: montant,
+    devise: devise,
+    type: r.type,
+    categorie: r.categorie,
+    modePaiement: r.mode_paiement,
+    reference: r.reference,
+    caissier: r.caissier,
+    pieceJustificative: r.piece_justificative,
+    schoolYearId: r.school_year_id,
+    origine: r.origine,
+    origineId: r.origine_id
+  };
+  return { ...extra, ...b };
+}
 function mapCompte(r) { return {id:r.id,code:r.code,nom:r.nom,type:r.type,parentId:r.parent_id,actif:!!r.actif}; }
 function mapJournal(r) { return {id:r.id,code:r.code,nom:r.nom,type:r.type,actif:!!r.actif}; }
 function mapEcriture(r) { const b={id:r.id,ecritureId:r.ecriture_id,journalId:r.journal_id,date:r.date_ecriture,reference:r.reference,libelle:r.libelle,compteId:r.compte_id,debit:r.debit,credit:r.credit,devise:r.devise||'USD',piece:r.piece}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
@@ -1981,20 +2218,60 @@ function enforceBackupRetention() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  FACTEUR D'ÉCHELLE & ZOOM HAUTE RÉSOLUTION (DPI-AWARE)
 // ─────────────────────────────────────────────────────────────────────────────
-function getSavedOrOptimalZoomFactor() {
+//  AUTO-DÉTECTION DE RÉSOLUTION, DPI & ZOOM OPTIMAL ADAPTATIF
+// ─────────────────────────────────────────────────────────────────────────────
+function computeOptimalZoomFactor(targetWindow) {
+  try {
+    let display = null;
+    let windowBounds = null;
+    if (targetWindow && !targetWindow.isDestroyed()) {
+      windowBounds = targetWindow.getBounds();
+      display = screen.getDisplayMatching(windowBounds);
+    }
+    if (!display) {
+      display = screen.getPrimaryDisplay();
+    }
+    if (!display) return 1.0;
+
+    const scaleFactor = display.scaleFactor || 1.0;
+    const screenBounds = display.bounds || { width: 1920, height: 1080 };
+    const workArea = display.workArea || screenBounds;
+
+    // Dimensions effectives de la fenêtre (ou de l'espace de travail si maximisée)
+    const effectiveWidth = (windowBounds && windowBounds.width) ? windowBounds.width : workArea.width;
+    const effectiveHeight = (windowBounds && windowBounds.height) ? windowBounds.height : workArea.height;
+    const physicalWidth = Math.round(screenBounds.width * scaleFactor);
+
+    // Par défaut, maintenir un zoom standard pixel-perfect 1.0 (100%) pour garantir
+    // un alignement absolu des coordonnées de détection souris (élimine le bug de décalage DPI Windows).
+    if (physicalWidth >= 3400 && scaleFactor < 1.5) {
+      return 1.25;
+    }
+    return 1.0;
+  } catch (err) {
+    console.warn('[ECOLISA] Erreur calcul zoom optimal :', err);
+    return 1.0;
+  }
+}
+
+function getSavedOrOptimalZoomFactor(targetWindow) {
   try {
     if (db) {
       const row = db.prepare("SELECT value FROM app_config WHERE key = 'zoom_factor'").get();
       if (row && row.value) {
+        if (row.value === 'auto') {
+          return computeOptimalZoomFactor(targetWindow);
+        }
         const val = parseFloat(row.value);
-        if (!isNaN(val) && val >= 0.5 && val <= 2.0) return val;
+        if (!isNaN(val) && val >= 0.5 && val <= 2.0) {
+          return val;
+        }
       }
     }
   } catch (e) {}
 
-  return 1.0;
+  return computeOptimalZoomFactor(targetWindow);
 }
 
 function saveZoomFactor(val) {
@@ -2394,6 +2671,23 @@ function registerIpcHandlers() {
       v.push(total);
       const dataJson = JSON.stringify({ ...existing, ...merged, lignes, montantTotal: total, montantPaye: upd.montantPaye ?? existing.montantPaye ?? 0 });
       db.prepare(`UPDATE invoices SET data_json=? WHERE id=?`).run(dataJson, id);
+
+      // Synchroniser les écritures comptables du journal des ventes (JV) pour cette facture
+      try {
+        const hasJV = db.prepare("SELECT count(*) as c FROM ecritures WHERE reference=? AND journal_id='JV'").get(id)?.c > 0;
+        if (hasJV) {
+          db.prepare("DELETE FROM ecritures WHERE reference=? AND journal_id='JV'").run(id);
+          const lignesEcriture = [];
+          for (const l of lignes) {
+            const compteProduit = compteProduitForCategorie(l.categorie || 'PRODUIT');
+            lignesEcriture.push({ compteId: 'cpt_client', debit: l.montant, credit: 0 });
+            lignesEcriture.push({ compteId: compteProduit, debit: 0, credit: l.montant });
+          }
+          insertEcriture('JV', merged.dateEcheance || new Date().toISOString(), id, `Facture ${merged.numeroFacture || id}`, lignesEcriture, invDevise);
+        }
+      } catch (e) {
+        console.error('[db-update-invoice] Erreur sync ecritures JV:', e);
+      }
     }
 
     if (f.length) {
@@ -3078,7 +3372,23 @@ function registerIpcHandlers() {
     return db.prepare(q).all(...p).map(mapCote);
   });
   ipcMain.handle('db-add-cote', (_, c) => { if (!db) return null; db.prepare('INSERT OR REPLACE INTO cotes (id,eleve_id,matiere_id,classe_id,periode,type,score,max_score,date_cote,data_json) VALUES (?,?,?,?,?,?,?,?,?,?)').run(c.id,c.eleveId,c.matiereId||null,c.classeId||null,c.periode||'1ER_TRIMESTRE',c.type||'INTERROGATION',c.score||0,c.maxScore||100,c.dateCote||null,JSON.stringify(c)); return mapCote(db.prepare('SELECT * FROM cotes WHERE id=?').get(c.id)); });
-  ipcMain.handle('db-update-cote', (_, id, upd) => { if (!db) return null; const r=db.prepare('SELECT * FROM cotes WHERE id=?').get(id); if(!r) return null; const m={...mapCote(r),...upd}; db.prepare('UPDATE cotes SET eleve_id=?,matiere_id=?,classe_id=?,periode=?,type=?,score=?,max_score=?,date_cote=?,data_json=? WHERE id=?').run(m.eleveId,m.matiereId||null,m.classeId||null,m.periode||'1ER_TRIMESTRE',m.type||'INTERROGATION',m.score||0,m.maxScore||100,m.dateCote||null,JSON.stringify(m),id); return mapCote(db.prepare('SELECT * FROM cotes WHERE id=?').get(id)); });
+  ipcMain.handle('db-update-cote', (_, id, upd) => {
+    if (!db) return null;
+    const r = db.prepare('SELECT * FROM cotes WHERE id=?').get(id);
+    if (!r) return null;
+    const current = mapCote(r);
+    // Protection des cotes transmises / validées : toute modification de la
+    // valeur exige un motif de correction explicite (journalisé côté client).
+    const lockedStatuses = ['SOUMIS', 'VALIDE_TITULAIRE', 'VALIDE_DE'];
+    const scoreChanged = upd && upd.score !== undefined && Number(upd.score) !== Number(current.score);
+    if (!current.evaluationId && scoreChanged && lockedStatuses.includes(current.statut) && !(upd.correctionMotif && String(upd.correctionMotif).trim().length >= 5)) {
+      console.warn(`[ECOLISA Cotes] Modification refusée pour la cote ${id} (statut ${current.statut}) : motif de correction manquant.`);
+      return current;
+    }
+    const m = { ...current, ...upd };
+    db.prepare('UPDATE cotes SET eleve_id=?,matiere_id=?,classe_id=?,periode=?,type=?,score=?,max_score=?,date_cote=?,data_json=? WHERE id=?').run(m.eleveId,m.matiereId||null,m.classeId||null,m.periode||'1ER_TRIMESTRE',m.type||'INTERROGATION',m.score||0,m.maxScore||100,m.dateCote||null,JSON.stringify(m),id);
+    return mapCote(db.prepare('SELECT * FROM cotes WHERE id=?').get(id));
+  });
   ipcMain.handle('db-delete-cote', (_, id) => { if (!db) return false; db.prepare('DELETE FROM cotes WHERE id=?').run(id); return true; });
 
   // Presences
@@ -3591,22 +3901,23 @@ function registerIpcHandlers() {
         db.prepare('UPDATE classes SET nombre_eleves = 0').run();
         db.prepare('UPDATE school_years SET nombre_eleves_total = 0').run();
 
-        // Réinitialisation de app_settings vers le profil compact rectangulaire
+        // Réinitialisation de app_settings vers le profil haute lisibilité Desktop ERP
         try {
           const row = db.prepare("SELECT value FROM app_config WHERE key = 'app_settings'").get();
           if (row) {
             let s = JSON.parse(row.value);
             s.themeConfig = {
               ...(s.themeConfig || {}),
-              density: 'compact',
+              density: 'comfortable',
               borderRadius: 'sharp',
-              fontScale: 'small',
+              fontScale: 'medium',
               accentColor: '#0284c7',
             };
             db.prepare("UPDATE app_config SET value = ? WHERE key = 'app_settings'").run(JSON.stringify(s));
           }
         } catch(e){}
-        saveZoomFactor(0.85);
+        const optZoom = computeOptimalZoomFactor(mainWindow);
+        saveZoomFactor(optZoom);
       });
       cleanTx();
       return { success: true, message: 'Base de données nettoyée avec succès. 0 élève et données factices purgées.' };
@@ -3616,17 +3927,57 @@ function registerIpcHandlers() {
     }
   });
 
-  // Gestion du facteur d'échelle (Zoom) haute résolution avec persistance
+  // Gestion du facteur d'échelle (Zoom) haute résolution avec persistance et auto-détection
   ipcMain.handle('set-zoom-factor', (_e, factor) => {
     if (mainWindow && typeof factor === 'number' && factor >= 0.5 && factor <= 2.0) {
       mainWindow.webContents.setZoomFactor(factor);
       saveZoomFactor(factor);
+      notifyResolutionChange(factor);
       return mainWindow.webContents.getZoomFactor();
     }
-    return mainWindow ? mainWindow.webContents.getZoomFactor() : getSavedOrOptimalZoomFactor();
+    return mainWindow ? mainWindow.webContents.getZoomFactor() : getSavedOrOptimalZoomFactor(mainWindow);
   });
   ipcMain.handle('get-zoom-factor', () => {
-    return mainWindow ? mainWindow.webContents.getZoomFactor() : getSavedOrOptimalZoomFactor();
+    return mainWindow ? mainWindow.webContents.getZoomFactor() : getSavedOrOptimalZoomFactor(mainWindow);
+  });
+  ipcMain.handle('get-display-info', () => {
+    try {
+      const bounds = mainWindow && !mainWindow.isDestroyed() ? mainWindow.getBounds() : { width: 1920, height: 1080 };
+      const disp = mainWindow && !mainWindow.isDestroyed()
+        ? screen.getDisplayMatching(bounds)
+        : screen.getPrimaryDisplay();
+      const scaleFactor = disp?.scaleFactor || 1.0;
+      const physicalWidth = Math.round((disp?.bounds?.width || 1920) * scaleFactor);
+      const physicalHeight = Math.round((disp?.bounds?.height || 1080) * scaleFactor);
+      const currentZoom = mainWindow && !mainWindow.isDestroyed()
+        ? mainWindow.webContents.getZoomFactor()
+        : 1.0;
+      const optimalZoom = computeOptimalZoomFactor(mainWindow);
+      return {
+        width: physicalWidth,
+        height: physicalHeight,
+        windowWidth: bounds.width,
+        windowHeight: bounds.height,
+        dipWidth: bounds.width,
+        dipHeight: bounds.height,
+        workArea: disp?.workAreaSize || bounds,
+        scaleFactor,
+        currentZoom,
+        optimalZoom,
+      };
+    } catch (e) {
+      return { width: 1920, height: 1080, windowWidth: 1920, windowHeight: 1080, dipWidth: 1920, dipHeight: 1080, scaleFactor: 1.0, currentZoom: 1.0, optimalZoom: 1.0 };
+    }
+  });
+  ipcMain.handle('auto-adapt-resolution', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const optimal = computeOptimalZoomFactor(mainWindow);
+      mainWindow.webContents.setZoomFactor(optimal);
+      saveZoomFactor('auto');
+      notifyResolutionChange(optimal);
+      return { success: true, factor: optimal };
+    }
+    return { success: false, factor: 1.15 };
   });
 
   // Seeding de données de test massives (Désactivé pour garder la base propre)
@@ -3692,11 +4043,48 @@ function createWindow() {
 
   mainWindow.maximize();
 
+  const notifyResolutionChange = (factor) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    try {
+      const bounds = mainWindow.getBounds();
+      const disp = screen.getDisplayMatching(bounds) || screen.getPrimaryDisplay();
+      const scaleFactor = disp?.scaleFactor || 1.0;
+      const physicalW = Math.round((disp?.bounds?.width || bounds.width) * scaleFactor);
+      const effectiveW = bounds.width;
+      const effectiveH = bounds.height;
+
+      let category = 'desktop';
+      if (effectiveW < 1250 || effectiveH < 740) category = 'compact';
+      else if (effectiveW < 1600) category = 'laptop';
+      else if (physicalW >= 3400) category = '4k';
+      else if (physicalW >= 2400) category = '2k';
+      else category = 'desktop';
+
+      mainWindow.webContents.send('resolution:changed', {
+        zoomFactor: factor,
+        display: disp,
+        windowBounds: bounds,
+        category,
+        scaleFactor,
+        isCompact: category === 'compact',
+        isLaptop: category === 'laptop',
+      });
+    } catch (e) {}
+  };
+
   const applyConfiguredZoom = () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    const factor = getSavedOrOptimalZoomFactor();
+    const factor = getSavedOrOptimalZoomFactor(mainWindow);
     mainWindow.webContents.setZoomFactor(factor);
+    notifyResolutionChange(factor);
   };
+
+  // Réactivité adaptative dynamique aux changements d'écran / DPI / résolution
+  screen.on('display-metrics-changed', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      applyConfiguredZoom();
+    }
+  });
 
   mainWindow.once('ready-to-show', () => {
     console.log('[ECOLISA] Evenement ready-to-show recu -> affichage de la fenetre.');
@@ -3718,32 +4106,61 @@ function createWindow() {
   mainWindow.on('focus', () => console.log('[ECOLISA] Window event: focus'));
   mainWindow.on('blur', () => console.log('[ECOLISA] Window event: blur'));
   mainWindow.on('minimize', () => console.log('[ECOLISA] Window event: minimize'));
-  mainWindow.on('restore', () => console.log('[ECOLISA] Window event: restore'));
-  mainWindow.on('maximize', () => console.log('[ECOLISA] Window event: maximize'));
+  mainWindow.on('restore', () => {
+    console.log('[ECOLISA] Window event: restore');
+    applyConfiguredZoom();
+  });
+  mainWindow.on('unmaximize', () => {
+    console.log('[ECOLISA] Window event: unmaximize');
+    applyConfiguredZoom();
+  });
+  mainWindow.on('maximize', () => {
+    console.log('[ECOLISA] Window event: maximize');
+    applyConfiguredZoom();
+  });
+
+  let windowResizeTimeout = null;
+  mainWindow.on('resize', () => {
+    if (windowResizeTimeout) clearTimeout(windowResizeTimeout);
+    windowResizeTimeout = setTimeout(() => {
+      applyConfiguredZoom();
+    }, 200);
+  });
+
+  let windowMoveTimeout = null;
+  mainWindow.on('moved', () => {
+    if (windowMoveTimeout) clearTimeout(windowMoveTimeout);
+    windowMoveTimeout = setTimeout(() => {
+      applyConfiguredZoom();
+    }, 250);
+  });
 
   // Support des raccourcis de zoom haute résolution (Ctrl + / Ctrl - / Ctrl 0)
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if (input.control || input.meta) {
       if (input.key === '+' || input.key === '=') {
         const cur = mainWindow.webContents.getZoomFactor();
-        if (cur < 1.5) {
+        if (cur < 1.7) {
           const next = Number((cur + 0.05).toFixed(2));
           mainWindow.webContents.setZoomFactor(next);
           saveZoomFactor(next);
+          notifyResolutionChange(next);
         }
         event.preventDefault();
       } else if (input.key === '-') {
         const cur = mainWindow.webContents.getZoomFactor();
-        if (cur > 0.5) {
+        if (cur > 0.6) {
           const next = Number((cur - 0.05).toFixed(2));
           mainWindow.webContents.setZoomFactor(next);
           saveZoomFactor(next);
+          notifyResolutionChange(next);
         }
         event.preventDefault();
       } else if (input.key === '0') {
-        const optimal = getSavedOrOptimalZoomFactor();
+        const optimal = computeOptimalZoomFactor(mainWindow);
         mainWindow.webContents.setZoomFactor(optimal);
         saveZoomFactor(optimal);
+        notifyResolutionChange(optimal);
         event.preventDefault();
       }
     }

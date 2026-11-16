@@ -520,7 +520,7 @@ export const TeacherFormModal: React.FC<TeacherFormModalProps> = ({
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm" onClick={onClose}>
       <div
-        className="relative w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-scale-in"
+        className="relative w-full max-w-4xl rounded-none shadow-2xl overflow-hidden flex flex-col animate-scale-in"
         onClick={e => e.stopPropagation()}
         style={{
           background: 'var(--bg-surface)',
@@ -535,7 +535,7 @@ export const TeacherFormModal: React.FC<TeacherFormModalProps> = ({
         >
           <div>
             <h2 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>
-              {isEdit ? '✏️ Modifier la fiche enseignant' : '➕ Nouvel enseignant'}
+              {isEdit ? 'Modifier la fiche enseignant' : 'Nouvel enseignant'}
             </h2>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
               Étape {step} sur {steps.length} — {steps[step - 1].label}
@@ -543,7 +543,7 @@ export const TeacherFormModal: React.FC<TeacherFormModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors"
+            className="w-8 h-8 rounded-none flex items-center justify-center transition-colors cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
             onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-sunken)')}
             onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
@@ -610,7 +610,7 @@ export const TeacherFormModal: React.FC<TeacherFormModalProps> = ({
           <button
             onClick={() => setStep(s => Math.max(1, s - 1))}
             disabled={step === 1}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold transition-all disabled:opacity-40"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-none text-sm font-bold transition-colors cursor-pointer disabled:opacity-40"
             style={{ border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
             onMouseEnter={e => { if (step > 1) (e.currentTarget.style.background = 'var(--bg-sunken)'); }}
             onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
@@ -622,7 +622,7 @@ export const TeacherFormModal: React.FC<TeacherFormModalProps> = ({
             <button
               onClick={() => setStep(s => Math.min(3, s + 1))}
               disabled={!canGoNext()}
-              className="flex items-center gap-1.5 px-5 py-2 rounded-lg text-sm font-bold text-white transition-all disabled:opacity-40"
+              className="flex items-center gap-1.5 px-5 py-2 rounded-none text-sm font-bold text-white transition-colors cursor-pointer disabled:opacity-40"
               style={{ background: '#6366f1' }}
             >
               Suivant <ChevronRight className="w-4 h-4" />
@@ -631,11 +631,11 @@ export const TeacherFormModal: React.FC<TeacherFormModalProps> = ({
             <button
               onClick={handleSave}
               disabled={loading || !canGoNext()}
-              className="flex items-center gap-2 px-5 py-2 rounded-lg text-sm font-bold text-white transition-all disabled:opacity-40"
+              className="flex items-center gap-2 px-5 py-2 rounded-none text-sm font-bold text-white transition-colors cursor-pointer disabled:opacity-40"
               style={{ background: loading ? '#6366f1aa' : '#6366f1' }}
             >
               {loading ? (
-                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-none animate-spin" />
               ) : (
                 <Check className="w-4 h-4" />
               )}

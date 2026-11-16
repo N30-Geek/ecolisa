@@ -27,7 +27,10 @@ import {
   Monitor,
   RotateCcw,
   DatabaseBackup,
-  HardDrive
+  HardDrive,
+  Laptop,
+  UserCheck,
+  Crown
 } from 'lucide-react';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
 import { NumberInput } from '../common/NumberInput';
@@ -42,7 +45,8 @@ import { Currency, DEFAULT_CURRENCIES, NumberFormatConfig, DEFAULT_NUMBER_FORMAT
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { useThemeConfig, contrastOnColor } from '../../hooks/useThemeConfig';
 import { ROLE_DETAILS, getDefaultTabForRole } from '../../utils/permissions';
-import type { AppSettings, ThemeConfig, BackupConfig, UserPreferences, BackupEntry, RôleSystème } from '../../types';
+import { WorkstationAssignModal } from '../auth/WorkstationAssignModal';
+import type { AppSettings, ThemeConfig, BackupConfig, UserPreferences, BackupEntry, RôleSystème, WorkstationAssignment, UserAccount } from '../../types';
 
 const PROVINCE_OPTIONS: SelectOption[] = PROVINCES_RDC.map((p) => ({
   value: p,
@@ -180,7 +184,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
         if (Array.isArray(list) && list.length > 0) {
           const options = list.map((p: any) => ({
             value: p.name,
-            label: `${p.isThermal ? '🧾' : '🖨️'} ${p.displayName || p.name}${p.isDefault ? ' (Par défaut OS)' : ''}`,
+            label: `${p.isThermal ? '[Ticket]' : '[A4]'} ${p.displayName || p.name}${p.isDefault ? ' (Par défaut OS)' : ''}`,
           }));
           setSystemPrinters(options);
 
@@ -206,7 +210,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
       console.warn('Erreur getPrinters :', e);
     }
     setSystemPrinters([
-      { value: '', label: '🖨️ Aucune imprimante détectée — dialogue Windows par défaut' },
+      { value: '', label: 'Aucune imprimante détectée — dialogue d\'impression par défaut' },
     ]);
     setIsRefreshingPrinters(false);
   };
@@ -326,6 +330,11 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
     directSilentPrint: true,
   }));
 
+  // Signalisation & Attribution du Poste de Travail
+  const [workstationAssignment, setWorkstationAssignment] = useState<WorkstationAssignment | null>(null);
+  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [systemUsers, setSystemUsers] = useState<UserAccount[]>([]);
+
   // Charger la config depuis SQLite (unique source de vérité) au montage.
   useEffect(() => {
     LocalDatabaseService.getConfig('school_config').then((raw) => {
@@ -340,7 +349,22 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
       if (parsed.displayCurrency) setDisplayCurrency(parsed.displayCurrency);
       if (parsed.numberFormat) setNumberFormat({ ...DEFAULT_NUMBER_FORMAT, ...parsed.numberFormat });
     });
+
+    LocalDatabaseService.getConfig('workstation_assignment').then((assign: any) => {
+      if (assign) setWorkstationAssignment(assign);
+    });
+
+    LocalDatabaseService.getUsers().then((users) => {
+      if (users) setSystemUsers(users.filter(u => u.statut !== 'SUSPENDU'));
+    });
   }, []);
+
+  const handleSaveWorkstationAssignment = async (assignment: WorkstationAssignment) => {
+    await LocalDatabaseService.setConfig('workstation_assignment', assignment);
+    localStorage.setItem('ecolisa_workstation_assignment', JSON.stringify(assignment));
+    setWorkstationAssignment(assignment);
+    showToast('Poste configuré', `L'attribution de cette machine "${assignment.stationName}" a été enregistrée.`, 'success');
+  };
 
   const handleSave = async () => {
     if (activeTab === 'documents') return;
@@ -482,21 +506,21 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
   };
 
   return (
-    <div className="space-y-6 animate-fade-in p-4 sm:p-6 select-none">
+    <div className="space-y-5 animate-fade-in p-4 sm:p-6 select-none">
       {/* HEADER PARAMÈTRES */}
-      <div className="md3-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div
+        className="p-4 sm:p-5 rounded-none border flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+      >
         <div className="flex items-center gap-3.5">
-          <div
-            className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shadow-sm shrink-0"
-            style={{ background: 'var(--md-sys-color-primary)' }}
-          >
-            <School className="w-5 h-5" />
+          <div className="w-10 h-10 rounded-none border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <School className="w-5 h-5 stroke-[2]" />
           </div>
           <div>
-            <h1 className="text-xl font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+            <h1 className="text-lg sm:text-xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
               Paramètres du Système & Configuration Établissement
             </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-normal">
               Gestion de l'identité scolaire, du statut juridique, des cycles EPST et du compte Promoteur.
             </p>
           </div>
@@ -505,51 +529,55 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
         <div className="flex items-center gap-2.5">
           <button
             onClick={onOpenOnboarding}
-            className="px-3.5 py-2 rounded-xl border border-slate-500/30 bg-slate-500/10 text-slate-300 font-bold text-xs hover:bg-slate-500/20 transition-all flex items-center gap-2 cursor-pointer"
+            className="px-3.5 h-8.5 rounded-none border border-slate-300 dark:border-slate-700 hover:bg-slate-500/10 text-slate-700 dark:text-slate-300 font-medium text-xs transition-colors flex items-center gap-2 cursor-pointer"
           >
-            <RefreshCw className="w-4 h-4" />
+            <RefreshCw className="w-3.5 h-3.5" />
             <span>Relancer l'Onboarding</span>
           </button>
         </div>
       </div>
 
       {/* CORPS DE L'ONGLET SÉLECTIONNÉ */}
-      <div
-        className="grid grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] gap-5"
-      >
+      <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-5">
         {/* MENU LATÉRAL DES PARAMÈTRES */}
-        <div className="md3-card p-3 h-fit space-y-4">
-          <div className="px-3 pt-1">
-            <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+        <div
+          className="p-3.5 rounded-none border h-fit space-y-4"
+          style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+        >
+          <div className="px-2 pt-1 border-b border-slate-200 dark:border-slate-800 pb-2.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Paramètres ECOLISA
             </p>
-            <p className="text-[10px] mt-0.5" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-              Configurez l'établissement, l'apparence et les sauvegardes.
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Configuration globale & personnalisation
             </p>
           </div>
 
           <div className="space-y-4">
             {navGroups.map((group) => (
               <div key={group.title} className="space-y-1">
-                <p className="px-3 py-1 text-[10px] font-black uppercase tracking-wider" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   {group.title}
                 </p>
-                <div className="space-y-0.5">
+                <div className="space-y-1">
                   {group.items.map((t) => {
                     const TabIcon = t.icon;
                     const isActive = activeTab === t.id;
                     return (
                       <button
                         key={t.id}
+                        type="button"
                         onClick={() => setActiveTab(t.id as SettingsTab)}
-                        className={`md3-nav-item ${isActive ? 'active' : ''}`}
+                        className={`w-full flex items-center gap-2.5 px-2.5 h-9 rounded-none text-xs transition-colors cursor-pointer text-left border-l-3 ${
+                          isActive
+                            ? 'bg-indigo-50/90 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold border-indigo-600 dark:border-indigo-400 shadow-2xs'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-500/10 hover:text-slate-950 dark:hover:text-white font-normal border-transparent'
+                        }`}
                       >
-                        <div className="icon-wrap">
-                          <TabIcon className="w-4 h-4" />
-                        </div>
-                        <span>{t.label}</span>
+                        <TabIcon className={`w-4 h-4 shrink-0 ${isActive ? 'text-indigo-600 dark:text-indigo-400 stroke-[2]' : 'text-slate-400 dark:text-slate-500 stroke-[1.8]'}`} />
+                        <span className="truncate flex-1">{t.label}</span>
                         {isActive && (
-                          <div className="ml-auto w-2 h-2 rounded-full" style={{ background: 'var(--md-sys-color-primary)' }} />
+                          <div className="w-1.5 h-1.5 rounded-none bg-indigo-600 dark:bg-indigo-400 shrink-0" />
                         )}
                       </button>
                     );
@@ -559,20 +587,23 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
             ))}
           </div>
 
-          <div className="pt-3" style={{ borderTop: '1px solid var(--md-sys-color-outline-variant)' }}>
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
             <button
               onClick={handleSave}
               disabled={isSavingCards || activeTab === 'documents'}
-              className="md3-filled-btn w-full text-xs disabled:opacity-60"
+              className="w-full h-8.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-2xs cursor-pointer disabled:opacity-60 transition-colors"
             >
-              <Save className="w-4 h-4" />
+              <Save className="w-3.5 h-3.5" />
               <span>{isSavingCards ? 'Enregistrement…' : activeTab === 'documents' ? 'Enregistrer dans l’atelier' : cardsDirty && activeTab === 'cards' ? 'Enregistrer la carte' : isSaved ? 'Enregistré !' : 'Sauvegarder'}</span>
             </button>
           </div>
         </div>
 
         {/* PANNEAU DE CONTENU */}
-        <div className="md3-card p-4 xl:p-6 space-y-6 min-h-[60vh] min-w-0">
+        <div
+          className="p-5 xl:p-6 rounded-none border space-y-6 min-h-[60vh] min-w-0"
+          style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+        >
         {/* ONGLET 1 : PROFIL & STATUT JURIDIQUE */}
         {activeTab === 'school' && (
           <div className="space-y-4 animate-fade-in">
@@ -894,7 +925,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                       disabled={isRefreshingPrinters}
                       className="text-xs font-bold text-indigo-500 hover:text-indigo-400 flex items-center gap-1 cursor-pointer"
                     >
-                      <span>{isRefreshingPrinters ? '⏳ Recherche...' : '🔄 Actualiser'}</span>
+                      <span>{isRefreshingPrinters ? 'Recherche...' : 'Actualiser'}</span>
                     </button>
                   </div>
                   <CustomSelect
@@ -953,19 +984,19 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                     type="button"
                     onClick={() => testPrint('thermal')}
                     disabled={!config.thermalPrinterName && (config.directSilentPrint ?? true)}
-                    className="px-3 py-1.5 rounded-lg text-[10px] font-bold border border-slate-500/30 hover:bg-slate-500/10 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="px-3 py-1.5 rounded-none text-[10px] font-bold border border-slate-500/30 hover:bg-slate-500/10 disabled:opacity-40 disabled:cursor-not-allowed"
                     style={{ color: 'var(--text-primary)' }}
                   >
-                    🧾 Test impression ticket
+                    Test d'impression ticket
                   </button>
                   <button
                     type="button"
                     onClick={() => testPrint('a4')}
                     disabled={!config.a4PrinterName && (config.directSilentPrint ?? true)}
-                    className="px-3 py-1.5 rounded-lg text-[10px] font-bold border border-slate-500/30 hover:bg-slate-500/10 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="px-3 py-1.5 rounded-none text-[10px] font-bold border border-slate-500/30 hover:bg-slate-500/10 disabled:opacity-40 disabled:cursor-not-allowed"
                     style={{ color: 'var(--text-primary)' }}
                   >
-                    🖨️ Test impression A4
+                    Test d'impression A4
                   </button>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1.5">
@@ -994,23 +1025,32 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
 
         {/* ONGLET APPARENCE */}
         {activeTab === 'appearance' && (
-          <div className="space-y-6 animate-fade-in">
+          <div className="space-y-5 animate-fade-in">
             <div className="space-y-1">
-              <h2 className="text-2xl font-black flex items-center gap-3" style={{ color: 'var(--md-sys-color-on-surface)' }}>
-                <span className="p-2 rounded-xl" style={{ background: 'var(--md-sys-color-primary-container)', color: 'var(--md-sys-color-on-primary-container)' }}>
-                  <Palette className="w-5 h-5" />
+              <h2 className="text-base font-semibold flex items-center gap-2.5" style={{ color: 'var(--text-primary)' }}>
+                <span className="p-1.5 rounded-none bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                  <Palette className="w-4 h-4 stroke-[2]" />
                 </span>
-                Apparence & Personnalisation
+                <span>Apparence & Personnalisation</span>
               </h2>
-              <p className="text-sm" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-                Couleurs, mode clair/sombre, typographie, densité et accessibilité. Les changements s'appliquent immédiatement et sont persistés à l'enregistrement.
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Couleurs d'accentuation, thème clair/sombre, typographie, échelle et accessibilité. Les réglages s'appliquent immédiatement.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              <div className="md3-card p-5 space-y-4">
-                <h3 className="text-sm font-bold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Couleur d'accentuation</h3>
-                <div className="flex flex-wrap gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {/* COULEUR D'ACCENTUATION */}
+              <div
+                className="p-4 sm:p-4.5 rounded-none border space-y-3.5"
+                style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Couleur d'accentuation</h3>
+                  <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-none border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    {appSettingsLocal?.themeConfig?.accentColor || themeConfig.accentColor}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2.5">
                   {ACCENT_PRESETS.map((p) => {
                     const active = (appSettingsLocal?.themeConfig?.accentColor || themeConfig.accentColor) === p.value;
                     return (
@@ -1018,34 +1058,39 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                         key={p.value}
                         type="button"
                         onClick={() => setThemeConfigLocal({ accentColor: p.value })}
-                        className="w-12 h-12 rounded-full flex items-center justify-center shadow-sm transition-transform hover:scale-105"
-                        style={{ background: p.value, outline: active ? `2px solid var(--md-sys-color-on-surface)` : 'none', outlineOffset: '2px' }}
+                        className={`w-9 h-9 rounded-none flex items-center justify-center shadow-2xs transition-transform hover:scale-105 cursor-pointer border ${
+                          active ? 'border-slate-900 dark:border-white ring-2 ring-indigo-500/50' : 'border-transparent'
+                        }`}
+                        style={{ background: p.value }}
                         title={p.name}
                         aria-pressed={active}
                       >
-                        {active && <CheckCircle2 className="w-5 h-5" style={{ color: contrastOnColor(p.value) }} />}
+                        {active && <CheckCircle2 className="w-4 h-4" style={{ color: contrastOnColor(p.value) }} />}
                       </button>
                     );
                   })}
                 </div>
-                <div className="flex items-center gap-4 pt-3" style={{ borderTop: '1px solid var(--md-sys-color-outline-variant)' }}>
+                <div className="flex items-center gap-3 pt-2.5 border-t border-slate-200 dark:border-slate-800">
                   <input
                     type="color"
                     value={appSettingsLocal?.themeConfig?.accentColor || themeConfig.accentColor}
                     onChange={(e) => setThemeConfigLocal({ accentColor: e.target.value })}
-                    className="w-12 h-12 rounded-xl border-0 cursor-pointer p-0"
-                    style={{ background: 'transparent' }}
+                    className="w-8 h-8 rounded-none border border-slate-300 dark:border-slate-700 cursor-pointer p-0 bg-transparent"
                   />
                   <div>
-                    <p className="text-sm font-semibold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Couleur personnalisée</p>
-                    <p className="font-mono text-xs" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>{appSettingsLocal?.themeConfig?.accentColor || themeConfig.accentColor}</p>
+                    <p className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>Palette personnalisée</p>
+                    <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{appSettingsLocal?.themeConfig?.accentColor || themeConfig.accentColor}</p>
                   </div>
                 </div>
               </div>
 
-              <div className="md3-card p-5 space-y-4">
-                <h3 className="text-sm font-bold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Mode d'apparence</h3>
-                <div className="grid grid-cols-3 gap-3">
+              {/* MODE D'APPARENCE */}
+              <div
+                className="p-4 sm:p-4.5 rounded-none border space-y-3.5"
+                style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+              >
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Mode d'apparence</h3>
+                <div className="grid grid-cols-3 gap-2">
                   {[
                     { id: 'light', label: 'Clair', icon: Sun },
                     { id: 'dark', label: 'Sombre', icon: Moon },
@@ -1058,16 +1103,14 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                         key={m.id}
                         type="button"
                         onClick={() => setThemeConfigLocal({ appearance: m.id as any })}
-                        className={`p-4 rounded-2xl border text-[11px] font-bold flex flex-col items-center gap-2 transition-all cursor-pointer ${
-                          active ? 'border-transparent shadow-sm' : 'border-[var(--md-sys-color-outline)]'
+                        className={`p-3 rounded-none border text-xs font-medium flex flex-col items-center gap-1.5 transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-indigo-500/15 border-indigo-600 text-indigo-700 dark:text-indigo-300 font-semibold shadow-2xs'
+                            : 'border-slate-300 dark:border-slate-700 hover:bg-slate-500/10 text-slate-700 dark:text-slate-300'
                         }`}
-                        style={{
-                          background: active ? 'var(--md-sys-color-primary-container)' : 'transparent',
-                          color: active ? 'var(--md-sys-color-on-primary-container)' : 'var(--md-sys-color-on-surface)',
-                        }}
                       >
-                        <Icon className="w-6 h-6" />
-                        {m.label}
+                        <Icon className="w-5 h-5 stroke-[2]" />
+                        <span>{m.label}</span>
                       </button>
                     );
                   })}
@@ -1075,37 +1118,42 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                 <button
                   type="button"
                   onClick={() => setAppearance(isDark ? 'light' : 'dark')}
-                  className="md3-outlined-btn w-full text-xs"
+                  className="w-full h-8.5 rounded-none border border-slate-300 dark:border-slate-700 hover:bg-slate-500/10 text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
-                  {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-                  Bascule rapide : {isDark ? 'Passer en clair' : 'Passer en sombre'}
+                  {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-500" />}
+                  <span>Bascule rapide : {isDark ? 'Passer en clair' : 'Passer en sombre'}</span>
                 </button>
               </div>
 
-              <div className="md3-card p-5 space-y-5 md:col-span-2 xl:col-span-1">
-                <h3 className="text-sm font-bold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Typographie & Densité</h3>
+              {/* TYPOGRAPHIE & DENSITÉ */}
+              <div
+                className="p-4 sm:p-4.5 rounded-none border space-y-3.5 md:col-span-2 xl:col-span-1"
+                style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+              >
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Typographie & Densité</h3>
 
                 {[
                   { id: 'fontScale', label: 'Taille de police', options: [
-                    { id: 'small', label: 'Petite' },
-                    { id: 'medium', label: 'Normale' },
-                    { id: 'large', label: 'Grande' },
+                    { id: 'small', label: 'Compacte (13.5px)' },
+                    { id: 'medium', label: 'Normale (14.5px)' },
+                    { id: 'large', label: 'Grande (16px)' },
+                    { id: 'auto', label: 'Fluide' },
                   ] as any[] },
-                  { id: 'fontFamily', label: 'Famille de police', options: [
-                    { id: 'sans', label: 'Sans' },
+                  { id: 'fontFamily', label: 'Police', options: [
+                    { id: 'sans', label: 'Sans (Standard)' },
                     { id: 'serif', label: 'Serif' },
                     { id: 'mono', label: 'Mono' },
                   ] },
                   { id: 'density', label: 'Densité d’affichage', options: [
-                    { id: 'compact', label: 'Compacte (Haute Densité ERP)' },
+                    { id: 'compact', label: 'Haute Densité ERP' },
                   ] },
                   { id: 'borderRadius', label: 'Rayon des bordures', options: [
-                    { id: 'sharp', label: 'Droit (0px — Rectangulaire net)' },
+                    { id: 'sharp', label: 'Droit (0px Rectangulaire net)' },
                   ] },
                 ].map((row) => (
-                  <div key={row.id} className="space-y-2">
-                    <label className="text-xs font-semibold" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>{row.label}</label>
-                    <div className="md3-segmented-btn w-full">
+                  <div key={row.id} className="space-y-1">
+                    <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{row.label}</label>
+                    <div className="flex border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-none">
                       {row.options.map((opt: any) => {
                         const active = (appSettingsLocal?.themeConfig?.[row.id as keyof ThemeConfig] || themeConfig[row.id as keyof ThemeConfig]) === opt.id;
                         return (
@@ -1113,7 +1161,11 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                             key={opt.id}
                             type="button"
                             onClick={() => setThemeConfigLocal({ [row.id]: opt.id } as any)}
-                            className={active ? 'active' : ''}
+                            className={`flex-1 h-7 rounded-none text-xs transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 font-semibold shadow-2xs'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+                            }`}
                           >
                             {opt.label}
                           </button>
@@ -1124,30 +1176,34 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                 ))}
               </div>
 
-              <div className="md3-card p-5 space-y-4">
-                <h3 className="text-sm font-bold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Accessibilité</h3>
-                <label className="md3-list-item cursor-pointer">
+              {/* ACCESSIBILITÉ */}
+              <div
+                className="p-4 sm:p-4.5 rounded-none border space-y-3.5"
+                style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+              >
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Accessibilité</h3>
+                <label className="flex items-start gap-3 p-3 rounded-none border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-850 transition-colors">
                   <input
                     type="checkbox"
                     checked={!!(appSettingsLocal?.themeConfig?.reducedMotion || themeConfig.reducedMotion)}
                     onChange={(e) => setThemeConfigLocal({ reducedMotion: e.target.checked })}
-                    className="md3-switch shrink-0"
+                    className="mt-0.5 rounded-none cursor-pointer"
                   />
                   <div>
-                    <div className="text-sm font-semibold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Réduire les animations</div>
-                    <div className="text-xs" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Désactive les effets de transition pour améliorer le confort.</div>
+                    <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>Réduire les animations</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Désactive les transitions pour un rendu immédiat sans effets.</div>
                   </div>
                 </label>
-                <label className="md3-list-item cursor-pointer">
+                <label className="flex items-start gap-3 p-3 rounded-none border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-850 transition-colors">
                   <input
                     type="checkbox"
                     checked={!!(appSettingsLocal?.themeConfig?.highContrast || themeConfig.highContrast)}
                     onChange={(e) => setThemeConfigLocal({ highContrast: e.target.checked })}
-                    className="md3-switch shrink-0"
+                    className="mt-0.5 rounded-none cursor-pointer"
                   />
                   <div>
-                    <div className="text-sm font-semibold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Contraste élevé</div>
-                    <div className="text-xs" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Renforce les contrastes pour une meilleure lisibilité.</div>
+                    <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>Contraste élevé</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Renforce la délimitation des bordures et la clarté des contrastes de texte.</div>
                   </div>
                 </label>
               </div>
@@ -1157,124 +1213,151 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
 
         {/* ONGLET SAUVEGARDES */}
         {activeTab === 'backup' && (
-          <div className="space-y-6 animate-fade-in">
+          <div className="space-y-5 animate-fade-in">
             <div className="space-y-1">
-              <h2 className="text-2xl font-black flex items-center gap-3" style={{ color: 'var(--md-sys-color-on-surface)' }}>
-                <span className="p-2 rounded-xl" style={{ background: 'var(--md-sys-color-primary-container)', color: 'var(--md-sys-color-on-primary-container)' }}>
-                  <DatabaseBackup className="w-5 h-5" />
+              <h2 className="text-base font-semibold flex items-center gap-2.5" style={{ color: 'var(--text-primary)' }}>
+                <span className="p-1.5 rounded-none bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                  <DatabaseBackup className="w-4 h-4 stroke-[2]" />
                 </span>
-                Sauvegardes locales SQLite
+                <span>Sauvegardes Locales SQLite</span>
               </h2>
-              <p className="text-sm" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-                Protégez la base de données. Les sauvegardes sont stockées localement et peuvent être restaurées ou supprimées.
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Sauvegardes et restaurations intégrales de la base relationnelle SQLite.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              <div className="md3-card p-5 space-y-4 lg:col-span-2">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div
+                className="p-4 sm:p-4.5 rounded-none border space-y-3.5 lg:col-span-2"
+                style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+              >
                 <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-sm font-bold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Sauvegardes disponibles</h3>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Sauvegardes disponibles</h3>
                   <div className="flex items-center gap-2">
-                    <button type="button" onClick={refreshBackups} className="md3-tonal-btn text-xs">
-                      <RotateCcw className="w-3.5 h-3.5" /> Actualiser
+                    <button
+                      type="button"
+                      onClick={refreshBackups}
+                      className="px-2.5 h-8 rounded-none border border-slate-300 dark:border-slate-700 hover:bg-slate-500/10 text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Actualiser</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleCreateBackup}
                       disabled={isCreatingBackup}
-                      className="md3-filled-btn text-xs disabled:opacity-60"
+                      className="px-3 h-8 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-60 transition-colors"
                     >
-                      <DatabaseBackup className="w-4 h-4" />
-                      {isCreatingBackup ? 'Sauvegarde…' : 'Sauvegarder'}
+                      <DatabaseBackup className="w-3.5 h-3.5" />
+                      <span>{isCreatingBackup ? 'Sauvegarde…' : 'Créer une sauvegarde'}</span>
                     </button>
                   </div>
                 </div>
 
                 {backups.length === 0 ? (
-                  <div className="p-8 text-center rounded-2xl border border-dashed" style={{ borderColor: 'var(--md-sys-color-outline)', color: 'var(--md-sys-color-on-surface-variant)' }}>
-                    <HardDrive className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--md-sys-color-on-surface-variant)' }} />
-                    <p className="text-sm font-semibold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Aucune sauvegarde locale</p>
-                    <p className="text-xs mt-1">Créez une sauvegarde manuelle pour sécuriser votre base.</p>
+                  <div className="p-8 text-center rounded-none border border-dashed border-slate-300 dark:border-slate-700 text-slate-400">
+                    <HardDrive className="w-8 h-8 mx-auto mb-2 text-slate-400" />
+                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Aucune sauvegarde locale</p>
+                    <p className="text-[11px] mt-0.5">Créez une sauvegarde manuelle pour sécuriser l'établissement.</p>
                   </div>
                 ) : (
-                  <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+                  <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                     {backups.map((b) => (
                       <div
                         key={b.id}
-                        className="md3-list-item"
+                        className="p-3 rounded-none border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-3"
                       >
-                        <div className="p-2.5 rounded-xl" style={{ background: 'var(--md-sys-color-primary-container)', color: 'var(--md-sys-color-on-primary-container)' }}>
+                        <div className="p-2 rounded-none bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
                           <DatabaseBackup className="w-4 h-4" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold truncate" style={{ color: 'var(--md-sys-color-on-surface)' }}>{b.name}</p>
-                          <p className="text-xs" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                          <p className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{b.name}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
                             {new Date(b.createdAt).toLocaleString('fr-FR')} · {formatSize(b.size)} · {b.type}{b.compressed ? ' · compressé' : ''}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <button type="button" onClick={() => handleRestoreBackup(b)} className="md3-tonal-btn text-[10px] py-2 px-3">Restaurer</button>
-                          <button type="button" onClick={() => handleDeleteBackup(b)} className="md3-outlined-btn text-[10px] py-2 px-3" style={{ color: 'var(--md-sys-color-error)', borderColor: 'var(--md-sys-color-error)' }}>Supprimer</button>
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreBackup(b)}
+                            className="px-2.5 py-1 text-xs font-medium rounded-none bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 cursor-pointer"
+                          >
+                            Restaurer
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBackup(b)}
+                            className="px-2.5 py-1 text-xs font-medium rounded-none bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 cursor-pointer"
+                          >
+                            Supprimer
+                          </button>
                         </div>
                       </div>
                     ))}
                   </div>
                 )}
 
-                <div className="p-3 rounded-xl text-xs" style={{ background: 'var(--md-sys-color-surface-variant)', color: 'var(--md-sys-color-on-surface-variant)' }}>
-                  <span className="font-semibold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Base active :</span>
-                  <p className="font-mono break-all mt-1">{dbPath || '—'}</p>
+                <div className="p-2.5 rounded-none border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">Base SQLite active : </span>
+                  <span className="font-mono break-all">{dbPath || '—'}</span>
                 </div>
               </div>
 
-              <div className="md3-card p-5 space-y-5">
-                <h3 className="text-sm font-bold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Configuration</h3>
+              <div
+                className="p-4 sm:p-4.5 rounded-none border space-y-3.5"
+                style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+              >
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Paramétrage automatique</h3>
 
-                <label className="md3-list-item cursor-pointer">
+                <label className="flex items-start gap-3 p-3 rounded-none border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-850 transition-colors">
                   <input
                     type="checkbox"
                     checked={backupCfg.autoBackup}
                     onChange={(e) => setBackupConfigLocal({ autoBackup: e.target.checked })}
-                    className="md3-switch shrink-0"
+                    className="mt-0.5 rounded-none cursor-pointer"
                   />
                   <div>
-                    <div className="text-sm font-semibold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Sauvegarde automatique</div>
-                    <div className="text-xs" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Création automatique selon l'intervalle.</div>
+                    <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>Sauvegarde automatique</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Planifiée selon l'intervalle configuré.</div>
                   </div>
                 </label>
 
-                <label className="md3-list-item cursor-pointer">
+                <label className="flex items-start gap-3 p-3 rounded-none border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-850 transition-colors">
                   <input
                     type="checkbox"
                     checked={backupCfg.compressBackups}
                     onChange={(e) => setBackupConfigLocal({ compressBackups: e.target.checked })}
-                    className="md3-switch shrink-0"
+                    className="mt-0.5 rounded-none cursor-pointer"
                   />
                   <div>
-                    <div className="text-sm font-semibold" style={{ color: 'var(--md-sys-color-on-surface)' }}>Compresser les sauvegardes</div>
-                    <div className="text-xs" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Réduit la taille avec gzip.</div>
+                    <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>Compression gzip</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Réduit l'empreinte disque de 80%.</div>
                   </div>
                 </label>
 
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Intervalle (minutes)</label>
-                  <NumberInput
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Intervalle (minutes)</label>
+                  <input
+                    type="number"
                     value={backupCfg.autoBackupIntervalMinutes}
-                    onChange={(v) => setBackupConfigLocal({ autoBackupIntervalMinutes: Math.max(15, Number(v) || 60) })}
+                    onChange={(e) => setBackupConfigLocal({ autoBackupIntervalMinutes: Math.max(15, Number(e.target.value) || 60) })}
                     min={15}
                     step={15}
-                    className="md3-input"
+                    className="w-full h-8 px-2.5 rounded-none border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-indigo-500/40"
+                    style={{ color: 'var(--text-primary)' }}
                   />
                 </div>
 
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>Nombre max de sauvegardes</label>
-                  <NumberInput
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Nombre maximum de sauvegardes</label>
+                  <input
+                    type="number"
                     value={backupCfg.maxBackups}
-                    onChange={(v) => setBackupConfigLocal({ maxBackups: Math.max(3, Number(v) || 10) })}
+                    onChange={(e) => setBackupConfigLocal({ maxBackups: Math.max(3, Number(e.target.value) || 10) })}
                     min={3}
                     step={1}
-                    className="md3-input"
+                    className="w-full h-8 px-2.5 rounded-none border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-indigo-500/40"
+                    style={{ color: 'var(--text-primary)' }}
                   />
                 </div>
               </div>
@@ -1284,35 +1367,36 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
 
         {/* ONGLET COMPTE */}
         {activeTab === 'account' && (
-          <div className="space-y-6 animate-fade-in">
-            <h3 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-              <User className="w-4 h-4" /> Mon Compte & Préférences
+          <div className="space-y-5 animate-fade-in">
+            <h3 className="text-xs font-semibold uppercase text-indigo-600 dark:text-indigo-400 tracking-wider flex items-center gap-2">
+              <User className="w-4 h-4" />
+              <span>Mon Compte & Préférences</span>
             </h3>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              <div className="p-4 rounded-2xl border space-y-4" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                <h4 className="text-[11px] font-black uppercase text-slate-400 tracking-wider">Identité Connectée</h4>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="p-4 rounded-none border space-y-3.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <h4 className="text-[11px] font-semibold uppercase text-slate-400 tracking-wider">Identité Connectée</h4>
                 <div className="space-y-2">
                   <div className="flex justify-between text-xs">
-                    <span className="text-slate-500 font-bold">Nom</span>
-                    <span className="font-black" style={{ color: 'var(--text-primary)' }}>{currentUser?.nom || '—'}</span>
+                    <span className="text-slate-500">Nom</span>
+                    <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{currentUser?.nom || '—'}</span>
                   </div>
                   <div className="flex justify-between text-xs">
-                    <span className="text-slate-500 font-bold">Email</span>
-                    <span className="font-mono text-slate-400">{currentUser?.email || '—'}</span>
+                    <span className="text-slate-500">Email</span>
+                    <span className="font-mono text-slate-500 dark:text-slate-400">{currentUser?.email || '—'}</span>
                   </div>
                   <div className="flex justify-between text-xs">
-                    <span className="text-slate-500 font-bold">Rôle</span>
-                    <span className="font-black text-indigo-400">{ROLE_DETAILS[userRole]?.label || userRole}</span>
+                    <span className="text-slate-500">Rôle</span>
+                    <span className="font-semibold text-indigo-600 dark:text-indigo-400">{ROLE_DETAILS[userRole]?.label || userRole}</span>
                   </div>
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl border space-y-4" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                <h4 className="text-[11px] font-black uppercase text-slate-400 tracking-wider">Préférences Utilisateur</h4>
+              <div className="p-4 rounded-none border space-y-3.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <h4 className="text-[11px] font-semibold uppercase text-slate-400 tracking-wider">Préférences Utilisateur</h4>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase text-slate-500 tracking-wider">Onglet par défaut au lancement</label>
+                  <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Onglet par défaut au lancement</label>
                   <CustomSelect
                     options={ROLE_DETAILS[userRole].allowedTabs.map((t) => ({ value: t, label: MAIN_TAB_LABELS[t] || t }))}
                     value={userPrefs.defaultTab || getDefaultTabForRole(userRole)}
@@ -1322,7 +1406,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase text-slate-500 tracking-wider">Timeout session (minutes)</label>
+                  <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Timeout session (minutes)</label>
                   <NumberInput
                     value={userPrefs.sessionTimeoutMinutes || 30}
                     onChange={(v) => setUserPrefsLocal({ sessionTimeoutMinutes: Math.max(5, Number(v) || 30) })}
@@ -1379,10 +1463,79 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
         {activeTab === 'system' && (
           <div className="space-y-4 animate-fade-in">
             <h3 className="text-xs font-black uppercase text-indigo-400 tracking-wider">
-              Empreinte Matérielle & Moteur de Base de Données SQLite
+              Attribution du Poste & Empreinte Matérielle
             </h3>
 
-            <div className="p-3.5 rounded-xl border bg-slate-500/5 space-y-2" style={{ borderColor: 'var(--border)' }}>
+            {/* Attribution et Signalisation de cette Machine */}
+            <div className="p-4 rounded-none border space-y-3" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-none bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+                    <Laptop className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+                      Attribution & Signalisation de cet Ordinateur
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Régulez l'identité du poste de travail et le masquage des comptes tiers sur l'écran de connexion
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsAssignModalOpen(true)}
+                  className="h-8 px-3 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Laptop className="w-3.5 h-3.5" />
+                  <span>Configurer l'attribution</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                <div className="p-2.5 rounded-none border bg-white dark:bg-slate-900" style={{ borderColor: 'var(--border)' }}>
+                  <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Nom du Poste</p>
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-200 mt-0.5 truncate">
+                    {workstationAssignment?.stationName || 'Poste de Travail ECOLISA'}
+                  </p>
+                </div>
+
+                <div className="p-2.5 rounded-none border bg-white dark:bg-slate-900" style={{ borderColor: 'var(--border)' }}>
+                  <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Mode de Fonctionnement</p>
+                  <div className="text-xs font-bold mt-0.5 truncate">
+                    {workstationAssignment?.mode === 'DEDICATED_USER' ? (
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
+                        <UserCheck className="w-3.5 h-3.5" /> Poste Dédié
+                      </span>
+                    ) : workstationAssignment?.mode === 'DIRECTION_ONLY' ? (
+                      <span className="text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1">
+                        <Crown className="w-3.5 h-3.5" /> Direction Uniquement
+                      </span>
+                    ) : (
+                      <span className="text-indigo-600 dark:text-indigo-400 font-bold flex items-center gap-1">
+                        <Monitor className="w-3.5 h-3.5" /> Multi-Utilisateurs
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-none border bg-white dark:bg-slate-900" style={{ borderColor: 'var(--border)' }}>
+                  <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Utilisateur / Confidentialité</p>
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-200 mt-0.5 truncate">
+                    {workstationAssignment?.mode === 'DEDICATED_USER' && workstationAssignment.assignedUserName ? (
+                      <span>{workstationAssignment.assignedUserName} ({workstationAssignment.hideOtherAccounts ? 'Comptes tiers masqués' : 'Visible'})</span>
+                    ) : workstationAssignment?.mode === 'DIRECTION_ONLY' ? (
+                      <span>Accès réservé Direction & Préfet</span>
+                    ) : (
+                      <span>Tous les comptes visibles</span>
+                    )}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-none border bg-slate-500/5 space-y-2" style={{ borderColor: 'var(--border)' }}>
               <div className="flex items-center gap-2 text-xs font-black text-indigo-400">
                 <Cpu className="w-4 h-4" /> Empreinte Matérielle HWID (Hardware ID)
               </div>
@@ -1390,7 +1543,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
             </div>
 
             {/* Nettoyage des Données de Test */}
-            <div className="p-4 rounded-xl border space-y-3" style={{ background: 'rgba(239,68,68,0.06)', borderColor: 'rgba(239,68,68,0.25)' }}>
+            <div className="p-4 rounded-none border space-y-3" style={{ background: 'rgba(239,68,68,0.06)', borderColor: 'rgba(239,68,68,0.25)' }}>
               <div className="flex items-center gap-2">
                 <Trash2 className="w-5 h-5 text-rose-500" />
                 <h4 className="text-xs font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
@@ -1406,17 +1559,17 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                   if (confirm('Voulez-vous vraiment supprimer toutes les données de test et remettre l’application à zéro (0 élève, 0 enseignant) ?')) {
                     const res = await LocalDatabaseService.cleanMockData();
                     if (res.success) {
-                      alert('✅ Succès ! L’application a été entièrement nettoyée.');
+                      alert('Succès ! L’application a été entièrement nettoyée.');
                       window.location.reload();
                     } else {
-                      alert(`⚠️ Erreur : ${res.error || 'Impossible de nettoyer la base.'}`);
+                      alert(`Erreur : ${res.error || 'Impossible de nettoyer la base.'}`);
                     }
                   }
                 }}
-                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
+                className="px-4 py-2.5 rounded-none bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" />
-                <span>Nettoyer la Base de Données (Supprimer les 1 000+ Élèves & Enseignants Factices)</span>
+                <span>Nettoyer la base de données (Supprimer les élèves et enseignants factices)</span>
               </button>
 
               <div className="pt-3 border-t" style={{ borderColor: 'rgba(239,68,68,0.25)' }}>
@@ -1429,17 +1582,17 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                   if (confirm('Cette action supprime toutes les factures, paiements, reçus, caisse et écritures comptables.\n\nConfirmer ?')) {
                     const res = await LocalDatabaseService.resetFinancialData();
                     if (res.ok) {
-                      alert('✅ Données financières réinitialisées avec succès.');
+                      alert('Données financières réinitialisées avec succès.');
                       window.location.reload();
                     } else {
-                      alert(`⚠️ Erreur : ${res.error || 'Impossible de réinitialiser les données financières.'}`);
+                      alert(`Erreur : ${res.error || 'Impossible de réinitialiser les données financières.'}`);
                     }
                   }
                 }}
-                className="px-4 py-2.5 rounded-xl bg-rose-500/80 hover:bg-rose-600/80 text-white font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
+                className="px-4 py-2.5 rounded-none bg-rose-500/80 hover:bg-rose-600/80 text-white font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" />
-                <span>Réinitialiser les Données Financières (Factures, Paiements, Caisse, Comptabilité)</span>
+                <span>Réinitialiser les données financières (Factures, Paiements, Caisse, Comptabilité)</span>
               </button>
               </div>
             </div>
@@ -1447,6 +1600,15 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
         )}
       </div>
     </div>
+
+    {/* MODAL ATTRIBUTION DU POSTE */}
+    <WorkstationAssignModal
+      isOpen={isAssignModalOpen}
+      onClose={() => setIsAssignModalOpen(false)}
+      users={systemUsers}
+      currentAssignment={workstationAssignment}
+      onSave={handleSaveWorkstationAssignment}
+    />
   </div>
 );
 };

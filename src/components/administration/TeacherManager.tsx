@@ -74,13 +74,13 @@ const StatsPanel: React.FC<{ teachers: MembrePersonnel[]; targetCategory: 'ENSEI
               <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {m?.label || key}
               </span>
-              <span className="text-xs font-black" style={{ color: 'var(--text-secondary)' }}>
+              <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                 {count} <span className="font-semibold">({pct}%)</span>
               </span>
             </div>
-            <div className="w-full rounded-full h-1.5" style={{ background: 'var(--bg-sunken)' }}>
+            <div className="w-full rounded-none h-1.5" style={{ background: 'var(--bg-sunken)' }}>
               <div
-                className="h-1.5 rounded-full transition-all"
+                className="h-1.5 rounded-none transition-all"
                 style={{ width: `${pct}%`, background: color }}
               />
             </div>
@@ -103,16 +103,16 @@ const StatsPanel: React.FC<{ teachers: MembrePersonnel[]; targetCategory: 'ENSEI
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl p-4 flex items-center justify-between" style={cardStyle}>
+      <div className="rounded-none p-4 flex items-center justify-between" style={cardStyle}>
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-indigo-500/12 text-indigo-500">
+          <div className="w-10 h-10 rounded-none flex items-center justify-center bg-indigo-500/12 text-indigo-500">
             <Wallet className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
               Masse Salariale Mensuelle de Base ({isEnseignant ? 'Corps Professoral' : 'Personnel Administratif'})
             </p>
-            <p className="text-lg font-black" style={{ color: 'var(--text-primary)' }}>
+            <p className="text-lg font-semibold" style={{ color: 'var(--text-primary)' }}>
               {format(totalPayroll, currency)}
             </p>
           </div>
@@ -122,15 +122,15 @@ const StatsPanel: React.FC<{ teachers: MembrePersonnel[]; targetCategory: 'ENSEI
         </span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <div className="rounded-2xl p-5" style={cardStyle}>
-        <h3 className="text-xs font-black uppercase tracking-wider mb-4" style={{ color: 'var(--text-secondary)' }}>
+      <div className="rounded-none p-5" style={cardStyle}>
+        <h3 className="text-xs font-semibold uppercase tracking-wider mb-4" style={{ color: 'var(--text-secondary)' }}>
           Répartition par Fonction
         </h3>
         <BarChart data={Object.entries(roles)} meta={roleMeta} total={categoryTeachers.length} />
       </div>
 
-      <div className="rounded-2xl p-5" style={cardStyle}>
-        <h3 className="text-xs font-black uppercase tracking-wider mb-4" style={{ color: 'var(--text-secondary)' }}>
+      <div className="rounded-none p-5" style={cardStyle}>
+        <h3 className="text-xs font-semibold uppercase tracking-wider mb-4" style={{ color: 'var(--text-secondary)' }}>
           Niveau d'Études & Diplômes
         </h3>
         <BarChart
@@ -147,8 +147,8 @@ const StatsPanel: React.FC<{ teachers: MembrePersonnel[]; targetCategory: 'ENSEI
         />
       </div>
 
-      <div className="rounded-2xl p-5" style={cardStyle}>
-        <h3 className="text-xs font-black uppercase tracking-wider mb-4" style={{ color: 'var(--text-secondary)' }}>
+      <div className="rounded-none p-5" style={cardStyle}>
+        <h3 className="text-xs font-semibold uppercase tracking-wider mb-4" style={{ color: 'var(--text-secondary)' }}>
           Statut Contractuel
         </h3>
         <BarChart
@@ -287,7 +287,7 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+            className="w-10 h-10 rounded-none flex items-center justify-center shrink-0"
             style={{
               background: isEnseignant ? 'rgba(99,102,241,0.12)' : 'rgba(16,185,129,0.12)',
               border: `1px solid ${isEnseignant ? 'rgba(99,102,241,0.20)' : 'rgba(16,185,129,0.20)'}`,
@@ -300,7 +300,7 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
             )}
           </div>
           <div>
-            <h1 className="text-lg font-black leading-tight" style={{ color: 'var(--text-primary)' }}>
+            <h1 className="text-lg font-semibold leading-tight" style={{ color: 'var(--text-primary)' }}>
               {isEnseignant ? 'Gestion des Enseignants & Professeurs' : 'Dossiers Personnel & Agents Administratifs'}
             </h1>
             <p className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
@@ -312,22 +312,16 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
         </div>
 
         <div
-          className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold"
-          style={{
-            background: 'rgba(16,185,129,0.08)',
-            border: '1px solid rgba(16,185,129,0.20)',
-            color: '#10b981',
-          }}
+          className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-none border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 shadow-2xs"
         >
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          {categoryTeachersCount} enregistré{categoryTeachersCount !== 1 ? 's' : ''}
+          <span>{categoryTeachersCount} enregistré{categoryTeachersCount !== 1 ? 's' : ''}</span>
         </div>
       </div>
 
       <div className="flex gap-1">
         <button
           onClick={() => setActiveTab('repertoire')}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2 rounded-none text-sm font-bold transition-all cursor-pointer"
           style={{
             background: activeTab === 'repertoire' ? 'rgba(99,102,241,0.12)' : 'transparent',
             color: activeTab === 'repertoire' ? '#6366f1' : 'var(--text-secondary)',
@@ -339,7 +333,7 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
         </button>
         <button
           onClick={() => setActiveTab('conges')}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2 rounded-none text-sm font-bold transition-all cursor-pointer"
           style={{
             background: activeTab === 'conges' ? 'rgba(99,102,241,0.12)' : 'transparent',
             color: activeTab === 'conges' ? '#6366f1' : 'var(--text-secondary)',
@@ -351,7 +345,7 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
         </button>
         <button
           onClick={() => setActiveTab('statistiques')}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2 rounded-none text-sm font-bold transition-all cursor-pointer"
           style={{
             background: activeTab === 'statistiques' ? 'rgba(99,102,241,0.12)' : 'transparent',
             color: activeTab === 'statistiques' ? '#6366f1' : 'var(--text-secondary)',

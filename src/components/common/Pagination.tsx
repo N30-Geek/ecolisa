@@ -50,12 +50,12 @@ export const Pagination: React.FC<PaginationProps> = ({
 
   return (
     <div
-      className={`flex items-center ${compact ? 'gap-2' : 'flex-wrap gap-3'} justify-between px-4 py-3 border-t select-none`}
+      className={`flex items-center ${compact ? 'gap-2' : 'flex-wrap gap-2.5'} justify-between px-3 py-2 border-t select-none`}
       style={{ borderColor: 'var(--border)' }}
     >
-      <div className="flex items-center gap-3 text-xs" style={{ color: 'var(--text-secondary)' }}>
-        <span className="font-bold text-slate-500 dark:text-slate-400">
-          {start}-{end} sur <span className="text-indigo-600 dark:text-indigo-400 font-black">{total}</span>
+      <div className="flex items-center gap-2.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
+        <span className="font-medium text-slate-500 dark:text-slate-400">
+          {start}-{end} sur <span className="text-indigo-600 dark:text-indigo-400 font-bold">{total}</span>
         </span>
         {onPageSizeChange && (
           <div className="w-28">
@@ -69,12 +69,12 @@ export const Pagination: React.FC<PaginationProps> = ({
         )}
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <button
           type="button"
           onClick={() => onPageChange(1)}
           disabled={currentPage === 1}
-          className="w-8 h-8 rounded-lg border flex items-center justify-center transition-all hover:bg-indigo-500/10 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+          className="w-7 h-7 rounded-none border flex items-center justify-center transition-colors hover:bg-indigo-500/10 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
           style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
           title="Première page"
         >
@@ -84,7 +84,7 @@ export const Pagination: React.FC<PaginationProps> = ({
           type="button"
           onClick={() => onPageChange(Math.max(1, currentPage - 1))}
           disabled={currentPage === 1}
-          className="w-8 h-8 rounded-lg border flex items-center justify-center transition-all hover:bg-indigo-500/10 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+          className="w-7 h-7 rounded-none border flex items-center justify-center transition-colors hover:bg-indigo-500/10 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
           style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
           title="Page précédente"
         >
@@ -94,15 +94,15 @@ export const Pagination: React.FC<PaginationProps> = ({
         {items.map((it, idx) => (
           <React.Fragment key={idx}>
             {typeof it === 'string' ? (
-              <span className="px-1 text-xs font-bold" style={{ color: 'var(--text-disabled)' }}>...</span>
+              <span className="px-1 text-xs font-semibold" style={{ color: 'var(--text-disabled)' }}>...</span>
             ) : (
               <button
                 type="button"
                 onClick={() => onPageChange(it)}
-                className={`min-w-[32px] h-8 px-2.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                className={`min-w-[28px] h-7 px-2 rounded-none text-xs transition-colors cursor-pointer border ${
                   it === currentPage
-                    ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30 scale-105'
-                    : 'border hover:bg-indigo-500/10 text-slate-700 dark:text-slate-300'
+                    ? 'bg-indigo-600 text-white font-semibold border-indigo-700 shadow-2xs'
+                    : 'border hover:bg-indigo-500/10 text-slate-700 dark:text-slate-300 font-normal'
                 }`}
                 style={it === currentPage ? {} : { borderColor: 'var(--border)' }}
               >
@@ -116,7 +116,7 @@ export const Pagination: React.FC<PaginationProps> = ({
           type="button"
           onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
           disabled={currentPage === totalPages}
-          className="w-8 h-8 rounded-lg border flex items-center justify-center transition-all hover:bg-indigo-500/10 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+          className="w-7 h-7 rounded-none border flex items-center justify-center transition-colors hover:bg-indigo-500/10 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
           style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
           title="Page suivante"
         >
@@ -126,7 +126,7 @@ export const Pagination: React.FC<PaginationProps> = ({
           type="button"
           onClick={() => onPageChange(totalPages)}
           disabled={currentPage === totalPages}
-          className="w-8 h-8 rounded-lg border flex items-center justify-center transition-all hover:bg-indigo-500/10 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+          className="w-7 h-7 rounded-none border flex items-center justify-center transition-colors hover:bg-indigo-500/10 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
           style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
           title="Dernière page"
         >

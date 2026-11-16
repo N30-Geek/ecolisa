@@ -73,20 +73,20 @@ export const ToastContainer: React.FC = () => {
         return (
           <div
             key={t.id}
-            className={`pointer-events-auto flex items-start gap-3 p-3.5 rounded-2xl border backdrop-blur-md shadow-sm transition-all animate-slide-down ${bgBorder}`}
+            className={`pointer-events-auto flex items-start gap-2.5 p-3 rounded-none border border-l-4 shadow-lg transition-colors animate-slide-down ${bgBorder}`}
           >
-            <div className={`p-2 rounded-xl shrink-0 ${iconBg}`}>
-              <Icon className="w-5 h-5" />
+            <div className={`p-1.5 rounded-none shrink-0 ${iconBg}`}>
+              <Icon className="w-4 h-4" />
             </div>
-            <div className="flex-1 pr-2">
-              <h4 className="text-xs font-black tracking-wide leading-snug">{t.title}</h4>
+            <div className="flex-1 pr-1.5 min-w-0">
+              <h4 className="text-xs font-semibold tracking-tight leading-snug">{t.title}</h4>
               {t.message && (
-                <p className="text-[11px] font-medium opacity-90 mt-0.5 leading-snug">{t.message}</p>
+                <p className="text-[11px] font-normal opacity-90 mt-0.5 leading-snug">{t.message}</p>
               )}
             </div>
             <button
               onClick={() => setToasts(prev => prev.filter(x => x.id !== t.id))}
-              className="p-1 rounded-lg hover:bg-white/10 opacity-60 hover:opacity-100 transition-all cursor-pointer"
+              className="p-1 rounded-none hover:bg-white/10 opacity-60 hover:opacity-100 transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>

@@ -148,13 +148,13 @@ export const BulkAddClassesModal: React.FC<BulkAddClassesModalProps> = ({
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-xl" onClick={handleClose}>
       <div
-        className="w-full max-w-2xl rounded-3xl border shadow-[0_32px_80px_-12px_rgba(0,0,0,0.55)] overflow-hidden flex flex-col max-h-[90vh] transform transition-all duration-300"
+        className="w-full max-w-5xl rounded-none border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-all duration-200"
         style={{ background: 'var(--sidebar-popover-bg)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
         onClick={e => e.stopPropagation()}
       >
         <div className="p-5 border-b flex items-center justify-between shrink-0" style={{ background: 'var(--header-bg)', borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+            <div className="w-9 h-9 rounded-none bg-indigo-600 flex items-center justify-center">
               <School className="w-5 h-5 text-white" />
             </div>
             <div>
@@ -162,7 +162,7 @@ export const BulkAddClassesModal: React.FC<BulkAddClassesModalProps> = ({
               <p className="text-[11px] text-slate-400 font-medium">Sélection multiple · sections A, B, C · par année scolaire</p>
             </div>
           </div>
-          <button onClick={handleClose} className="p-2 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-500/10 transition-all cursor-pointer">
+          <button onClick={handleClose} className="p-2 rounded-none text-slate-400 hover:text-slate-200 hover:bg-slate-500/10 transition-colors cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -264,7 +264,7 @@ export const BulkAddClassesModal: React.FC<BulkAddClassesModalProps> = ({
           <button
             type="button"
             onClick={handleClose}
-            className="px-5 py-2.5 rounded-xl border text-xs font-bold hover:bg-slate-500/10 transition-all cursor-pointer"
+            className="px-5 py-2.5 rounded-none border text-xs font-bold hover:bg-slate-500/10 transition-colors cursor-pointer"
             style={{ borderColor: 'var(--border)' }}
           >
             Annuler
@@ -273,7 +273,7 @@ export const BulkAddClassesModal: React.FC<BulkAddClassesModalProps> = ({
             type="button"
             onClick={handleSave}
             disabled={saving || sections.length === 0}
-            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-60 text-white font-black text-xs flex items-center gap-2 transition-all cursor-pointer shadow-lg shadow-emerald-500/25 hover:shadow-xl hover:shadow-emerald-500/30"
+            className="px-6 py-2.5 rounded-none bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-black text-xs flex items-center gap-2 transition-colors cursor-pointer border border-emerald-700"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             {saving ? 'Création en cours…' : 'Créer les Classes'}

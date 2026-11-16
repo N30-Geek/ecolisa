@@ -19,6 +19,7 @@ import {
   BookOpen,
   FileText,
   MessageSquare,
+  Smartphone,
   ShieldCheck,
   Settings,
   ChevronDown,
@@ -134,7 +135,7 @@ const tabBreadcrumbs: Record<string, { label: string; icon: React.ElementType; c
   messages:    { label: 'Messagerie & Communications', icon: MessageSquare, category: 'Communication' },
   infirmerie:  { label: 'Santé & Infirmerie', icon: HeartPulse, category: 'Services' },
   cantine:     { label: 'Cantine & Garderie', icon: Utensils, category: 'Services' },
-  ressources:  { label: 'Ressources Scolaires', icon: BookOpen, category: 'Ressources' },
+  ressources:  { label: 'Équipements & Prise en Charge Atelier', icon: Smartphone, category: 'Ressources & Matériel' },
   transport:   { label: 'Transport Scolaire', icon: Bus, category: 'Services' },
   license:     { label: 'Licence & Synchronisation Offline', icon: ShieldCheck, category: 'Système' },
   settings:    { label: 'Paramètres du Système', icon: Settings, category: 'Système' },
@@ -452,7 +453,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       <header
-        className="px-4 py-2 border-b flex flex-col justify-center gap-2 shrink-0 relative z-30 transition-all duration-200"
+        className="px-4 py-1.5 border-b flex flex-col justify-center gap-1.5 shrink-0 relative z-30 transition-all duration-200"
         style={{
           background: 'var(--header-bg)',
           borderColor: 'var(--border)',
@@ -460,23 +461,29 @@ export const Navbar: React.FC<NavbarProps> = ({
         }}
       >
         {/* LIGNE SUPÉRIEURE : OUTILS, RECHERCHE ET PROFIL */}
-        <div className="flex items-center justify-between gap-4 w-full">
+        <div className="flex items-center justify-between gap-3 w-full">
           {/* ===== SECTION GAUCHE: TOGGLE SIDEBAR + PROFIL MODULE COURANT ===== */}
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             {toggleSidebar && (
               <button
                 onClick={toggleSidebar}
-                className="toolbar-btn shrink-0"
-                title={isSidebarCollapsed ? 'Déplier le menu latéral' : 'Réduire le menu latéral'}
+                className="w-8 h-8 rounded-none border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-2xs"
+                title={isSidebarCollapsed ? 'Déplier le menu latéral (Ctrl+B)' : 'Réduire le menu latéral (Ctrl+B)'}
               >
-                <Menu className="w-4 h-4" />
+                {isSidebarCollapsed ? (
+                  <PanelLeftOpen className="w-4 h-4 stroke-[2]" />
+                ) : (
+                  <PanelLeftClose className="w-4 h-4 stroke-[2]" />
+                )}
               </button>
             )}
 
+            <div className="h-4 w-px bg-slate-300 dark:bg-slate-700 shrink-0 hidden sm:block" />
+
             {/* Icone & Titre du module courant */}
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <div
-                className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border shadow-2xs"
+                className="w-8 h-8 rounded-none flex items-center justify-center shrink-0 border shadow-2xs"
                 style={{
                   background: 'rgba(99,102,241,0.12)',
                   borderColor: 'rgba(99,102,241,0.25)',
@@ -486,14 +493,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
 
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                     {currentTabInfo.category}
                   </span>
                 </div>
 
                 <h1
-                  className="text-sm font-black tracking-tight truncate leading-none mt-0.5"
+                  className="text-xs sm:text-sm font-bold tracking-tight truncate leading-tight"
                   style={{ color: 'var(--text-primary)' }}
                 >
                   {currentTabInfo.label}
@@ -501,114 +508,157 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             </div>
 
+            <div className="h-4 w-px bg-slate-300 dark:bg-slate-700 shrink-0 hidden xl:block" />
+
             {/* Selecteur Rapide d'Année Scolaire */}
-            <div className="hidden lg:block ml-2 shrink-0">
+            <div className="hidden xl:block shrink-0">
               <CustomSelect
                 options={yearOptions.length ? yearOptions : [{ value: '', label: 'Aucune année créée', description: 'Créez une année dans Administration > Années' }]}
                 value={activeSchoolYear}
                 onChange={(val) => setActiveSchoolYear && setActiveSchoolYear(val)}
                 placeholder="Aucune année créée"
                 icon={Calendar}
-                className="w-44"
+                className="w-36 2xl:w-44"
               />
             </div>
 
             {/* Selecteur de Devise d'Affichage Utilisateur (uniquement rôles financiers) */}
             {isFinanceAllowed && (
-              <div className="hidden lg:block ml-2 shrink-0">
+              <div className="hidden 2xl:block shrink-0">
                 <CustomSelect
                   options={currencies.map((c) => ({ value: c.code, label: `${c.code} (${c.symbol})` }))}
                   value={displayCurrency}
                   onChange={(val) => setDisplayCurrency(val)}
                   placeholder="Devise"
                   icon={DollarSign}
-                  className="w-32"
+                  className="w-28"
                 />
               </div>
             )}
           </div>
 
-          {/* ===== SECTION CENTRALE: RECHERCHE GLOBALE ===== */}
-          <div className="hidden md:flex items-center justify-center max-w-md xl:max-w-lg w-full mx-4">
+          {/* ===== SECTION CENTRALE: RECHERCHE GLOBALE FLUIDE ===== */}
+          <div className="hidden md:flex items-center justify-center flex-1 max-w-3xl min-w-[200px] mx-2 lg:mx-4">
             <button
               onClick={() => setIsCommandPaletteOpen(true)}
-              className="w-full flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all duration-150 cursor-pointer group"
+              className="w-full h-8 flex items-center justify-between gap-3 px-3 rounded-none border text-xs font-medium transition-colors cursor-pointer group shadow-2xs"
               style={{
                 background: 'var(--bg-sunken)',
                 borderColor: 'var(--border)',
-                color: 'var(--text-muted)',
+                color: 'var(--text-secondary)',
               }}
               onMouseEnter={(e) => {
                 (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(99,102,241,0.35)';
-                (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 0 0 3px rgba(99,102,241,0.07)';
               }}
               onMouseLeave={(e) => {
                 (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border)';
-                (e.currentTarget as HTMLButtonElement).style.boxShadow = 'none';
               }}
             >
               <div className="flex items-center gap-2 truncate">
-                <Search className="w-3.5 h-3.5 text-indigo-400 group-hover:scale-110 transition-transform" />
+                <Search className="w-3.5 h-3.5 text-indigo-400 transition-colors" />
                 <span className="truncate group-hover:text-indigo-500 transition-colors">
                   Rechercher un élève, reçu, classe, personnel...
                 </span>
               </div>
               <kbd
-                className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-mono font-medium text-indigo-500"
+                className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-none text-[10px] font-mono font-semibold text-indigo-500"
                 style={{ background: 'rgba(99,102,241,0.10)', border: '1px solid rgba(99,102,241,0.18)' }}
               >
-                <Command className="w-2.5 h-2.5" /> K
+                <Command className="w-3 h-3" /> K
               </kbd>
             </button>
           </div>
 
-          {/* ===== SECTION DROITE: SYNCHRO, THÈME, NOTIFS & PROFIL ===== */}
+          {/* ===== SECTION DROITE: TOOLBAR MULTI-WIDGETS ERP ===== */}
           <div className="flex items-center gap-2 shrink-0">
-            {/* Bascule Thème Clair / Sombre */}
-            <button
-              onClick={toggleTheme}
-              className="toolbar-btn"
-              title={isDarkMode ? 'Passer en Mode Clair' : 'Passer en Mode Sombre'}
-            >
-              {isDarkMode ? (
-                <Sun className="w-3.5 h-3.5 text-amber-400" />
-              ) : (
-                <Moon className="w-3.5 h-3.5 text-indigo-500" />
-              )}
-            </button>
 
-            {/* Forcer l'actualisation des données */}
-            <button
-              onClick={() => {
-                setIsSyncing(true);
-                window.location.reload();
-              }}
-              disabled={isSyncing}
-              className="toolbar-btn"
-              title="Actualiser les données"
-            >
-              {isSyncing ? (
-                <Loader className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="w-3.5 h-3.5" />
-              )}
-            </button>
+            {/* GROUPE 1: SYNCHRO & RÉSEAU + ACTUALISATION RAPIDE */}
+            <div className="flex items-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-none overflow-hidden shadow-2xs divide-x divide-slate-200 dark:divide-slate-800 h-8">
+              {/* Statut Réseau & File d'attente */}
+              <div
+                className="hidden lg:flex items-center gap-1.5 px-2.5 text-xs font-semibold select-none"
+                title={
+                  !isOnline
+                    ? 'Mode hors-ligne : Données sécurisées localement en base SQLite'
+                    : pendingQueueCount > 0
+                    ? `${pendingQueueCount} opération(s) en attente de synchronisation`
+                    : 'Système en ligne : Base SQLite locale synchronisée'
+                }
+              >
+                {!isOnline ? (
+                  <>
+                    <WifiOff className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span className="text-slate-600 dark:text-slate-400 font-medium">Hors-ligne</span>
+                  </>
+                ) : pendingQueueCount > 0 ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 text-indigo-500 animate-spin shrink-0" />
+                    <span className="text-slate-700 dark:text-slate-300 font-semibold">{pendingQueueCount} en attente</span>
+                  </>
+                ) : (
+                  <span className="text-slate-700 dark:text-slate-300 font-medium">Synchro active</span>
+                )}
+              </div>
 
-            {/* Centre de Notifications */}
+              {/* Bouton Actualisation Rapide */}
+              <button
+                onClick={() => {
+                  setIsSyncing(true);
+                  handleSync();
+                  window.location.reload();
+                }}
+                disabled={isSyncing}
+                className="w-8 h-8 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10 transition-colors cursor-pointer"
+                title="Actualiser les données de l'application (F5)"
+              >
+                {isSyncing ? (
+                  <Loader className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+
+            {/* GROUPE 2: AFFICHAGE (THÈME) & RACCOURCIS */}
+            <div className="flex items-center border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-none overflow-hidden shadow-2xs divide-x divide-slate-200 dark:divide-slate-800 h-8">
+              {/* Bascule Thème Clair / Sombre */}
+              <button
+                onClick={toggleTheme}
+                className="w-8 h-8 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10 transition-colors cursor-pointer"
+                title={isDarkMode ? 'Passer en Mode Clair' : 'Passer en Mode Sombre'}
+              >
+                {isDarkMode ? (
+                  <Sun className="w-3.5 h-3.5 text-amber-400" />
+                ) : (
+                  <Moon className="w-3.5 h-3.5 text-indigo-500" />
+                )}
+              </button>
+
+              {/* Déclencheur Palette de commandes */}
+              <button
+                onClick={() => setIsCommandPaletteOpen(true)}
+                className="w-8 h-8 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10 transition-colors cursor-pointer hidden sm:flex"
+                title="Recherche et actions rapides (Ctrl+K)"
+              >
+                <Command className="w-3.5 h-3.5 text-indigo-500" />
+              </button>
+            </div>
+
+            {/* GROUPE 3: CENTRE DE NOTIFICATIONS */}
             <div className="relative" ref={notifMenuRef}>
               <button
                 onClick={() => {
                   setShowNotifMenu(!showNotifMenu);
                   setShowProfileMenu(false);
                 }}
-                className="toolbar-btn relative"
+                className="w-8 h-8 rounded-none border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-500 transition-colors cursor-pointer relative shadow-2xs"
                 title="Notifications Système"
               >
                 <Bell className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
                 {unreadNotifs.length > 0 && (
                   <span
-                    className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full text-white text-[8px] font-black flex items-center justify-center"
-                    style={{ background: '#ef4444', border: '1.5px solid var(--bg-surface)' }}
+                    className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-none text-white text-[10px] font-bold flex items-center justify-center shadow-xs"
+                    style={{ background: '#ef4444', border: '1px solid var(--bg-surface)' }}
                   >
                     {unreadNotifs.length}
                   </span>
@@ -618,41 +668,39 @@ export const Navbar: React.FC<NavbarProps> = ({
               {/* Popover Notifications */}
               {showNotifMenu && (
                 <div
-                  className="absolute right-0 top-full mt-2 w-80 sm:w-96 rounded-2xl border shadow-2xl z-50 overflow-hidden animate-scale-in"
+                  className="absolute right-0 top-full mt-1.5 w-80 sm:w-96 rounded-none border shadow-xl z-50 overflow-hidden animate-scale-in"
                   style={{
                     background: 'var(--sidebar-popover-bg)',
-                    borderColor: 'var(--sidebar-popover-border)',
-                    backdropFilter: 'blur(16px)',
-                    WebkitBackdropFilter: 'blur(16px)',
+                    borderColor: 'var(--border-strong)',
                   }}
                 >
                   <div
-                    className="p-3.5 border-b flex items-center justify-between"
+                    className="p-2.5 border-b flex items-center justify-between"
                     style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}
                   >
                     <div>
-                      <h3 className="font-black text-xs" style={{ color: 'var(--text-primary)' }}>
+                      <h3 className="font-bold text-sm" style={{ color: 'var(--text-primary)' }}>
                         Notifications Système
                       </h3>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         {unreadNotifs.length} non lue{unreadNotifs.length > 1 ? 's' : ''} sur {notifications.length}
                       </p>
                     </div>
                     {unreadNotifs.length > 0 && (
                       <button
                         onClick={markAllAsRead}
-                        className="text-[10px] font-black px-2 py-1 rounded-md border transition-colors hover:bg-indigo-500/10"
+                        className="text-xs font-semibold px-2.5 py-1 rounded-none border transition-colors hover:bg-indigo-500/10 cursor-pointer"
                         style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                         title="Marquer toutes les notifications comme lues"
                       >
-                        <CheckCircle2 className="w-3 h-3 inline-block mr-1" />
+                        <CheckCircle2 className="w-3.5 h-3.5 inline-block mr-1" />
                         Tout marquer lu
                       </button>
                     )}
                   </div>
 
                   {/* Filtres de notifications */}
-                  <div className="flex items-center gap-1 p-2 border-b" style={{ borderColor: 'var(--border)' }}>
+                  <div className="flex items-center gap-1 p-1.5 border-b" style={{ borderColor: 'var(--border)' }}>
                     {(isFinanceAllowed ? [
                       { key: 'all' as const, label: `Toutes (${notifications.length})` },
                       { key: 'finance' as const, label: `Finance (${financeCount})` },
@@ -665,7 +713,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <button
                         key={t.key}
                         onClick={() => setNotifFilter(t.key)}
-                        className="text-[10px] font-black px-2 py-1 rounded-md transition-colors"
+                        className="text-xs font-semibold px-2.5 py-1 rounded-none transition-colors cursor-pointer"
                         style={{
                           background: notifFilter === t.key ? 'rgba(99,102,241,0.15)' : 'transparent',
                           color: notifFilter === t.key ? '#6366f1' : 'var(--text-muted)',
@@ -703,17 +751,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                             });
                             setShowNotifMenu(false);
                           }}
-                          className="flex items-start gap-3 p-3 hover:bg-indigo-500/10 cursor-pointer transition-colors relative"
+                          className="flex items-start gap-2.5 p-2.5 hover:bg-indigo-500/10 cursor-pointer transition-colors relative"
                         >
                           {isUnread && (
                             <span
-                              className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full"
+                              className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-none"
                               style={{ background: '#ef4444' }}
                               title="Non lue"
                             />
                           )}
                           <div
-                            className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 border"
+                            className="w-6 h-6 rounded-none flex items-center justify-center shrink-0 mt-0.5 border"
                             style={{
                               background: 'rgba(99,102,241,0.1)',
                               borderColor: 'rgba(99,102,241,0.2)',
@@ -722,18 +770,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                             <NotifIcon className="w-3.5 h-3.5" style={{ color: n.iconColor }} />
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-[11.5px] font-extrabold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                            <p className="text-[11px] font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
                               {n.text}
                             </p>
-                            <p className="text-[9.5px] text-slate-500 dark:text-slate-400 font-bold mt-0.5">{n.time}</p>
+                            <p className="text-[9.5px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">{n.time}</p>
                           </div>
                         </div>
                       );
                     })}
                     {filteredNotifs.length === 0 && (
-                      <div className="p-6 text-center">
-                        <CheckCircle2 className="w-6 h-6 mx-auto mb-2 opacity-40" style={{ color: 'var(--text-muted)' }} />
-                        <p className="text-[11px] font-bold" style={{ color: 'var(--text-muted)' }}>
+                      <div className="p-5 text-center">
+                        <CheckCircle2 className="w-5 h-5 mx-auto mb-1.5 opacity-40" style={{ color: 'var(--text-muted)' }} />
+                        <p className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
                           Aucune notification {notifFilter !== 'all' ? `dans ${notifFilter === 'finance' ? 'Finance' : notifFilter === 'pedagogy' ? 'Pédagogie' : 'Système'}` : ''}.
                         </p>
                       </div>
@@ -743,61 +791,64 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </div>
 
-            {/* Menu Profil Utilisateur */}
+            {/* GROUPE 4: PROFIL OPÉRATEUR & SESSION */}
             <div className="relative" ref={profileMenuRef}>
               <button
                 onClick={() => {
                   setShowProfileMenu(!showProfileMenu);
                   setShowNotifMenu(false);
                 }}
-                className="flex items-center gap-2 p-1.5 pr-2.5 rounded-xl border transition-all duration-150 hover:border-indigo-500/40 active:scale-95 shadow-xs cursor-pointer"
+                className="h-8 flex items-center gap-2 pl-1.5 pr-2 rounded-none border transition-colors hover:border-indigo-500/60 cursor-pointer shadow-2xs"
                 style={{
                   background: 'var(--bg-sunken)',
                   borderColor: 'var(--border)',
                 }}
+                title={`Session opérateur : ${userName} (${roleLabels[userRole]})`}
               >
-                <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center font-black text-xs text-white shadow-xs">
+                <div className="w-5.5 h-5.5 rounded-none bg-indigo-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-2xs">
                   {userInitials}
                 </div>
-                <div className="text-left hidden md:block leading-tight">
-                  <p className="text-xs font-black truncate max-w-[120px]" style={{ color: 'var(--text-primary)' }}>
+                <div className="text-left hidden md:block leading-tight max-w-[135px]">
+                  <p className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
                     {userName}
                   </p>
-                  <p className="text-[9px] font-extrabold text-indigo-600 dark:text-indigo-400">{roleLabels[userRole]}</p>
+                  <p className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 truncate">
+                    {roleLabels[userRole]}
+                  </p>
                 </div>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-0.5" />
               </button>
 
               {/* Popover Profil & Actions */}
               {showProfileMenu && (
                 <div
-                  className="absolute right-0 top-full mt-2 w-72 rounded-2xl border shadow-2xl z-50 overflow-hidden animate-scale-in"
+                  className="absolute right-0 top-full mt-1.5 w-72 rounded-none border shadow-xl z-50 overflow-hidden animate-scale-in"
                   style={{
                     background: 'var(--sidebar-popover-bg)',
-                    borderColor: 'var(--sidebar-popover-border)',
+                    borderColor: 'var(--border-strong)',
                   }}
                 >
                   <div
-                    className="p-3.5 border-b space-y-2"
+                    className="p-3 border-b space-y-2"
                     style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-semibold text-white text-sm">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-none bg-indigo-600 flex items-center justify-center font-bold text-white text-xs">
                         {userInitials}
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
+                        <p className="text-sm font-bold truncate" style={{ color: 'var(--text-primary)' }}>
                           {userName}
                         </p>
-                        <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{currentUser?.email || '—'}</p>
-                        <p className="text-[10px] font-medium text-indigo-500 truncate">{roleLabels[userRole]}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{currentUser?.email || '—'}</p>
+                        <p className="text-xs font-semibold text-indigo-500 truncate">{roleLabels[userRole]}</p>
                       </div>
                     </div>
 
                     <div className="pt-2 border-t border-slate-500/10">
                       {currentUser?.role === 'PROMOTEUR_ADMIN' ? (
                         <>
-                          <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                          <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
                             Simulation de Rôle (Admin) :
                           </label>
                           <CustomSelect
@@ -809,11 +860,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                           />
                         </>
                       ) : (
-                        <div className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400">
-                          <span className="text-[10px] font-black uppercase tracking-wide flex items-center gap-1">
-                            <Shield className="w-3 h-3" /> Accès Réel Verrouillé
+                        <div className="flex items-center justify-between px-2.5 py-1.5 rounded-none bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400">
+                          <span className="text-xs font-semibold uppercase tracking-wide flex items-center gap-1.5">
+                            <Shield className="w-3.5 h-3.5" /> Accès Réel Verrouillé
                           </span>
-                          <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-indigo-600 text-white">
+                          <span className="text-xs font-bold px-2 py-0.5 rounded-none bg-indigo-600 text-white">
                             {userRole}
                           </span>
                         </div>
@@ -821,17 +872,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </div>
                   </div>
 
-                  <div className="p-1.5 space-y-0.5 text-[11px] font-medium">
+                  <div className="p-1 space-y-0.5 text-xs font-medium">
                     {hasTabAccess(userRole, 'users') && (
                       <button
                         onClick={() => {
                           onNavigate?.('users');
                           setShowProfileMenu(false);
                         }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-slate-500/10 transition-all text-left cursor-pointer"
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-none hover:bg-slate-500/10 transition-colors text-left cursor-pointer"
                         style={{ color: 'var(--text-primary)' }}
                       >
-                        <User className="w-4 h-4 text-indigo-500" />
+                        <User className="w-3.5 h-3.5 text-indigo-500" />
                         <span>Comptes utilisateurs & accès</span>
                       </button>
                     )}
@@ -842,10 +893,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                           onNavigate?.('audit');
                           setShowProfileMenu(false);
                         }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-slate-500/10 transition-all text-left cursor-pointer"
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-none hover:bg-slate-500/10 transition-colors text-left cursor-pointer"
                         style={{ color: 'var(--text-primary)' }}
                       >
-                        <ShieldCheck className="w-4 h-4 text-violet-500" />
+                        <ShieldCheck className="w-3.5 h-3.5 text-violet-500" />
                         <span>Journal d'audit système</span>
                       </button>
                     )}
@@ -856,10 +907,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                           onNavigate?.('settings');
                           setShowProfileMenu(false);
                         }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-slate-500/10 transition-all text-left cursor-pointer"
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-none hover:bg-slate-500/10 transition-colors text-left cursor-pointer"
                         style={{ color: 'var(--text-primary)' }}
                       >
-                        <Settings className="w-4 h-4 text-slate-500" />
+                        <Settings className="w-3.5 h-3.5 text-slate-500" />
                         <span>Paramètres établissement</span>
                       </button>
                     )}
@@ -870,10 +921,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                           onNavigate?.('license');
                           setShowProfileMenu(false);
                         }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-slate-500/10 transition-all text-left cursor-pointer"
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-none hover:bg-slate-500/10 transition-colors text-left cursor-pointer"
                         style={{ color: 'var(--text-primary)' }}
                       >
-                        <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
                         <span>Licence & synchro offline</span>
                       </button>
                     )}
@@ -883,10 +934,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setShowProfileMenu(false);
                         // TODO: brancher la logique de vérification de mise à jour
                       }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-slate-500/10 transition-all text-left cursor-pointer"
+                      className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-none hover:bg-slate-500/10 transition-colors text-left cursor-pointer"
                       style={{ color: 'var(--text-primary)' }}
                     >
-                      <Download className="w-4 h-4 text-sky-500" />
+                      <Download className="w-3.5 h-3.5 text-sky-500" />
                       <span>Vérifier les mises à jour</span>
                     </button>
 
@@ -898,9 +949,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                           setShowProfileMenu(false);
                           onOpenAccountSwitcher();
                         }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-black text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 transition-all text-left cursor-pointer"
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-none font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 transition-colors text-left cursor-pointer"
                       >
-                        <Users className="w-4 h-4 text-indigo-500" />
+                        <Users className="w-3.5 h-3.5 text-indigo-500" />
                         <span>Changer de Compte</span>
                       </button>
                     )}
@@ -913,9 +964,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                         } catch {}
                         if (onLogout) onLogout();
                       }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-black text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-all text-left cursor-pointer"
+                      className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-none font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors text-left cursor-pointer"
                     >
-                      <LogOut className="w-4 h-4 text-rose-500" />
+                      <LogOut className="w-3.5 h-3.5 text-rose-500" />
                       <span>Verrouiller la Session</span>
                     </button>
                   </div>

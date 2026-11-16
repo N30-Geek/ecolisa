@@ -1,5 +1,6 @@
 import type { ClasseScolaire, Discipline, MembrePersonnel } from '../types';
 import { EPST_SECTIONS_OPTIONS, getCoursesForContext, normalizeNiveau } from '../data/referentielEpstData';
+import type { SelectOption } from '../components/common/CustomSelect';
 
 export const CYCLE_HUMANITES = 'HUMANITES';
 
@@ -392,4 +393,129 @@ export function getMissingEpstCoursesForContext(
   }
 
   return missing;
+}
+
+/**
+ * Regroupe et trie intelligemment les classes scolaires selon l'ordre officiel EPST RDC :
+ * 1. Cycle Maternel (Petite -> Grande Section)
+ * 2. Cycle Primaire (1ère -> 6ème)
+ * 3. Éducation de Base (7ème -> 8ème CTEB)
+ * 4. Humanités par Section / Option (Sciences, Commerciale, Littéraire, Pédagogie, Technique)
+ */
+export function formatClassSelectOptions(classes: ClasseScolaire[]): SelectOption[] {
+  return classes.map(c => {
+    const rawNom = c.nom || '';
+    const cleanNom = rawNom
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+
+    const cycle = getClassCycle(c);
+
+    let group = 'AUTRES CLASSES';
+    let groupOrder = 99;
+    let order = 0;
+
+    // Détermination du groupe canonique et de l'ordre de niveau
+    if (cycle === 'MATERNELLE' || cleanNom.includes('maternelle')) {
+      group = 'CYCLE MATERNEL (Petite Enfance)';
+      groupOrder = 10;
+      if (cleanNom.includes('petite') || cleanNom.includes('1ere') || cleanNom.includes('1e')) order = 1;
+      else if (cleanNom.includes('moyenne') || cleanNom.includes('2eme') || cleanNom.includes('2e')) order = 2;
+      else if (cleanNom.includes('grande') || cleanNom.includes('3eme') || cleanNom.includes('3e')) order = 3;
+      else order = 1;
+    } else if (cycle === 'PRIMAIRE' || cleanNom.includes('primaire')) {
+      group = 'CYCLE PRIMAIRE (1ère à 6ème)';
+      groupOrder = 20;
+      const m = cleanNom.match(/\b([1-6])(?:ere|eme|e)?/);
+      order = m ? parseInt(m[1], 10) : 1;
+    } else if (cycle === 'SECONDAIRE_CTEB' || cleanNom.includes('cteb') || cleanNom.includes('education de base')) {
+      group = 'ÉDUCATION DE BASE (7e & 8e CTEB)';
+      groupOrder = 30;
+      const m = cleanNom.match(/\b([78])(?:eme|e)?/);
+      order = m ? parseInt(m[1], 10) : 7;
+    } else if (cycle === CYCLE_HUMANITES || cleanNom.includes('hum') || cleanNom.includes('secondaire')) {
+      // Sous-catégorisation selon l'option / section EPST
+      if (cleanNom.includes('math') || cleanNom.includes('phys') || cleanNom.includes('bio') || cleanNom.includes('chim')) {
+        group = 'HUMANITÉS · SCIENCES (Math-Phys & Bio-Chimie)';
+        groupOrder = 40;
+      } else if (cleanNom.includes('comm') || cleanNom.includes('gest') || cleanNom.includes('econ')) {
+        group = 'HUMANITÉS · COMMERCIALE & GESTION';
+        groupOrder = 50;
+      } else if (cleanNom.includes('litt') || cleanNom.includes('latin') || cleanNom.includes('philo') || cleanNom.includes('lang')) {
+        group = 'HUMANITÉS · LITTÉRAIRE & LANGUES';
+        groupOrder = 60;
+      } else if (cleanNom.includes('pedag') || cleanNom.includes('normale')) {
+        group = 'HUMANITÉS · PÉDAGOGIE GÉNÉRALE';
+        groupOrder = 70;
+      } else if (cleanNom.includes('tech') || cleanNom.includes('elec') || cleanNom.includes('meca')) {
+        group = 'HUMANITÉS · TECHNIQUE & PROF.';
+        groupOrder = 80;
+      } else {
+        group = 'HUMANITÉS · GÉNÉRAL';
+        groupOrder = 90;
+      }
+
+      // Niveau humanités : 1ère/3e, 2e/4e, 3e/5e, 4e/6e
+      const m = cleanNom.match(/\b([1-6])(?:ere|eme|e)?/);
+      order = m ? parseInt(m[1], 10) : 1;
+    }
+
+    const roomLabel = c.salle ? `Salle ${c.salle}` : undefined;
+    const labelWithRoom = c.salle ? `${c.nom} (${c.salle})` : c.nom;
+
+    return {
+      value: c.id,
+      label: labelWithRoom,
+      group,
+      groupOrder,
+      order,
+      badge: roomLabel,
+      description: c.nombreEleves ? `${c.nombreEleves} élève(s)` : undefined,
+    };
+  });
+}
+
+/**
+ * Regroupe et trie intelligemment les cours/disciplines par domaine de formation
+ */
+export function formatSubjectSelectOptions(subjects: Discipline[]): SelectOption[] {
+  return subjects.map(s => {
+    const rawNom = s.nom || '';
+    const cleanNom = rawNom
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+
+    let group = 'DOMAINES GÉNÉRAUX & FONDAMENTAUX';
+    let groupOrder = 10;
+    let order = 1;
+
+    if (cleanNom.includes('math') || cleanNom.includes('arith') || cleanNom.includes('alge') || cleanNom.includes('geom') || cleanNom.includes('phys') || cleanNom.includes('chim') || cleanNom.includes('bio') || cleanNom.includes('scien')) {
+      group = 'SCIENCES EXACTES & NATURELLES';
+      groupOrder = 20;
+    } else if (cleanNom.includes('franc') || cleanNom.includes('angl') || cleanNom.includes('ling') || cleanNom.includes('swah') || cleanNom.includes('kiko') || cleanNom.includes('tshi') || cleanNom.includes('lang') || cleanNom.includes('litt')) {
+      group = 'LANGUES & COMMUNICATION';
+      groupOrder = 30;
+    } else if (cleanNom.includes('hist') || cleanNom.includes('geog') || cleanNom.includes('civ') || cleanNom.includes('educ') || cleanNom.includes('mor') || cleanNom.includes('relig')) {
+      group = 'SCIENCES HUMAINES & SOCIALES';
+      groupOrder = 40;
+    } else if (cleanNom.includes('compt') || cleanNom.includes('gest') || cleanNom.includes('econ') || cleanNom.includes('fina') || cleanNom.includes('comm') || cleanNom.includes('droit')) {
+      group = 'SCIENCES ÉCONOMIQUES & GESTION';
+      groupOrder = 50;
+    } else if (cleanNom.includes('dess') || cleanNom.includes('art') || cleanNom.includes('musi') || cleanNom.includes('mora') || cleanNom.includes('callig') || cleanNom.includes('trav')) {
+      group = 'ARTS, ÉDUCATION PHYSIQUE & PRATIQUE';
+      groupOrder = 60;
+    }
+
+    return {
+      value: s.id,
+      label: s.nom,
+      group,
+      groupOrder,
+      order,
+      badge: s.code ? s.code : undefined,
+      description: s.maxScore ? `Max: ${s.maxScore} pts (Coef: ${s.coefficient || 1})` : undefined,
+    };
+  });
 }

@@ -16,7 +16,7 @@ import {
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import type { FactureEleve, TransactionPaiement } from '../../types';
-import { convertCurrency, formatCurrency } from '../../utils/currency';
+import { convertCurrency, formatCurrency, roundMoney, convertAndRound, getCurrencyUnit } from '../../utils/currency';
 import { getInvoiceTotal, getInvoicePaid } from '../../utils/financeCalculations';
 import { CustomSelect } from '../common/CustomSelect';
 import { NumberInput } from '../common/NumberInput';
@@ -179,9 +179,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ invoice, onClose, on
     }
     // Double garde cross-devise : le montant encaissé converti dans la devise de la facture
     // ne doit pas dépasser le total de la facture (avec marge d'arrondi).
-    const paymentInInvoiceCurrency = round2(convertCurrency(totalPaidByLines, currency, invoice.devise, exchangeRate));
-    const invoiceTotalInInvoiceCurrency = round2(getInvoiceTotal(invoice, invoice.devise));
-    if (paymentInInvoiceCurrency > invoiceTotalInInvoiceCurrency + 0.01) {
+    const paymentInInvoiceCurrency = convertAndRound(totalPaidByLines, currency, invoice.devise, exchangeRate);
+    const invoiceTotalInInvoiceCurrency = roundMoney(getInvoiceTotal(invoice, invoice.devise), invoice.devise);
+    if (paymentInInvoiceCurrency > invoiceTotalInInvoiceCurrency + getCurrencyUnit(invoice.devise)) {
       setError(`Le montant saisi correspond à ${fmt(paymentInInvoiceCurrency, invoice.devise)} sur un total de ${fmt(invoiceTotalInInvoiceCurrency, invoice.devise)}. Vérifiez la devise de saisie.`);
       return;
     }
@@ -189,18 +189,26 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ invoice, onClose, on
     setLoading(true);
 
     // Les montants saisis sont dans la devise d'affichage (currency).
-    // Pour éviter les arrondis cumulés, on les stocke dans la devise de la facture.
+    // Si la ligne est payée en totalité, on retient le solde natif exact pour éviter tout résidu de conversion.
     const allocations = hasLines
       ? enrichedLines
           .filter(l => (linePayments[l.id] || 0) > 0.001)
-          .map(l => ({
-            feeTypeId: l.feeTypeId,
-            trancheId: l.trancheId,
-            montant: round2(convertCurrency(linePayments[l.id] || 0, currency, invoice.devise, exchangeRate)),
-          }))
-      : [{ feeTypeId: '', montant: round2(convertCurrency(totalPaidByLines, currency, invoice.devise, exchangeRate)) }];
+          .map(l => {
+            const entered = linePayments[l.id] || 0;
+            const isFull = Math.abs(entered - l.montantDu) < getCurrencyUnit(currency) / 2 || entered >= l.montantDu;
+            const lineNativeDevise = l.devise || invoice.devise;
+            const allocMontant = isFull && lineNativeDevise === invoice.devise
+              ? roundMoney(l.montant || 0, invoice.devise)
+              : convertAndRound(entered, currency, invoice.devise, exchangeRate);
+            return {
+              feeTypeId: l.feeTypeId,
+              trancheId: l.trancheId,
+              montant: allocMontant,
+            };
+          })
+      : [{ feeTypeId: '', montant: convertAndRound(totalPaidByLines, currency, invoice.devise, exchangeRate) }];
 
-    const paymentMontant = round2(allocations.reduce((a, alloc) => a + alloc.montant, 0));
+    const paymentMontant = roundMoney(allocations.reduce((a, alloc) => a + alloc.montant, 0), invoice.devise);
 
     const payment: TransactionPaiement = {
       id: uuid(),
@@ -219,6 +227,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ invoice, onClose, on
       nomCaissier: caissier,
       jetonQrCode: `qr-${invoice.studentId}-${Date.now()}`,
       allocations,
+      deviseSaisie: currency,
+      montantSaisi: roundMoney(totalPaidByLines, currency),
+      tauxChange: exchangeRate,
     };
 
     const storedPayment = await LocalDatabaseService.addPayment(payment);
@@ -239,14 +250,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ invoice, onClose, on
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl rounded-2xl border shadow-2xl flex flex-col max-h-[92vh] animate-scale-in"
+        className="w-full max-w-4xl rounded-none border shadow-2xl flex flex-col max-h-[92vh] animate-scale-in"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)', boxShadow: 'var(--shadow-2xl)' }}
       >
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b shrink-0" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+            <div className="p-2.5 rounded-none bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
               <ReceiptText className="w-5 h-5" />
             </div>
             <div>
@@ -260,7 +271,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ invoice, onClose, on
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all"
+            className="p-2 rounded-none hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -469,20 +480,20 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ invoice, onClose, on
         <div className="p-5 border-t shrink-0 flex items-center justify-between gap-3" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
           <button
             onClick={onClose}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl border text-xs font-bold transition-all hover:bg-slate-500/10"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-none border text-xs font-bold transition-colors hover:bg-slate-500/10 cursor-pointer"
             style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
           >
             <X className="w-3.5 h-3.5" />Annuler
           </button>
           <div className="flex items-center gap-3">
             <div className="text-right">
-              <p className="text-[10px] text-slate-400 uppercase font-bold">Total à  encaisser</p>
+              <p className="text-[10px] text-slate-400 uppercase font-bold">Total à encaisser</p>
               <p className="text-lg font-black text-emerald-700 dark:text-emerald-300">{fmt(totalPaidByLines)}</p>
             </div>
             <button
               onClick={handleSubmit}
               disabled={loading || totalPaidByLines <= 0}
-              className="flex items-center gap-2 px-7 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center gap-2 px-7 py-3 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer border border-emerald-700"
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
               {loading ? 'Enregistrement...' : 'Valider & Générer Reçu'}

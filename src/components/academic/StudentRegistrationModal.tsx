@@ -54,6 +54,7 @@ import { formatCurrency, convertCurrency } from '../../utils/currency';
 import { isFraisAnnexeApplicable, isFeeTypeApplicable } from '../../utils/feeFilters';
 import { EPST_SECTIONS_OPTIONS } from '../../data/referentielEpstData';
 import { normalizeOptionCode, getOptionLabel } from '../../utils/options';
+import { formatClassSelectOptions } from '../../utils/academicContext';
 import { getNextUnpaidDueTranche } from '../../utils/feeTranches';
 import { NumberInput } from '../common/NumberInput';
 import { PhoneInput } from '../common/PhoneInput';
@@ -236,6 +237,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
   const [formData, setFormData] = useState({
     // Étape 1 : Identité & Origine RDC
     registrationNumber: initialStudent?.registrationNumber || '',
+    idNational: (initialStudent as any)?.idNational || '',
+    numeroPermanent: (initialStudent as any)?.numeroPermanent || '',
     nom: '',
     postnom: '',
     prenom: '',
@@ -645,6 +648,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
     setFormData(prev => ({
       ...prev,
       registrationNumber: initialStudent.registrationNumber || generatedRegistrationNumber,
+      idNational: (initialStudent as any).idNational || '',
+      numeroPermanent: (initialStudent as any).numeroPermanent || '',
       nom: initialStudent.nom || '',
       postnom: initialStudent.postnom || '',
       prenom: initialStudent.prenom || '',
@@ -765,7 +770,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
   );
 
   const classOptions: SelectOption[] = useMemo(
-    () => filteredClasses.map(c => ({ value: c.id, label: c.nom })),
+    () => formatClassSelectOptions(filteredClasses),
     [filteredClasses]
   );
 
@@ -890,6 +895,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
       const payload: Partial<Eleve> = {
         id: initialStudent?.id || `student_${Date.now()}`,
         registrationNumber: formData.registrationNumber || generatedRegistrationNumber,
+        idNational: formData.idNational ? formData.idNational.trim().toUpperCase() : undefined,
+        numeroPermanent: formData.numeroPermanent ? formData.numeroPermanent.trim().toUpperCase() : undefined,
         nom: formData.nom.toUpperCase(),
         postnom: formData.postnom,
         prenom: formData.prenom,
@@ -1172,7 +1179,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
         <button
           type="button"
           onClick={onBack}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all border shadow-xs cursor-pointer hover:bg-slate-500/10"
+          className="flex items-center gap-2 px-4 py-2 rounded-none text-xs font-bold transition-all border shadow-xs cursor-pointer hover:bg-slate-500/10"
           style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
         >
           <ArrowLeft className="w-4 h-4 text-indigo-500" />
@@ -1185,13 +1192,13 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
               type="button"
               onClick={handleSaveStudent}
               disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-xs shadow-md shadow-emerald-500/25 flex items-center gap-2 transition-all cursor-pointer border border-emerald-500/30"
+              className="px-5 py-2.5 rounded-none bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-xs shadow-md shadow-emerald-500/25 flex items-center gap-2 transition-all cursor-pointer border border-emerald-500/30"
             >
               <CheckCircle2 className="w-4 h-4 text-white" />
               <span>{isSubmitting ? 'Enregistrement...' : 'Enregistrer les modifications'}</span>
             </button>
           )}
-          <div className="px-3.5 py-1.5 rounded-full text-xs font-black bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-2">
+          <div className="px-3.5 py-1.5 rounded-none text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-2">
             <Sparkles className="w-3.5 h-3.5" />
             <span>{isEdit ? "Édition Directe du Dossier Élève" : "Fiche Officielle d'Inscription Élève EPST RDC"}</span>
           </div>
@@ -1203,17 +1210,17 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
         
         {/* COLONNE GAUCHE : Formulaire pas-à-pas en 4 étapes */}
         <div
-          className="p-6 sm:p-8 rounded-2xl border shadow-xs transition-colors"
+          className="p-6 sm:p-8 rounded-none border shadow-xs transition-colors"
           style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
         >
           {/* Titre & Indicateur des 4 étapes */}
           <div className="pb-6 mb-6 border-b" style={{ borderColor: 'var(--border)' }}>
             <div className="flex items-center gap-3 mb-4">
-              <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shrink-0">
+              <div className="p-3 rounded-none bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shrink-0">
                 <CycleIcon className="w-6 h-6" />
               </div>
               <div>
-                <h1 className="text-lg font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                <h1 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                   {isEdit ? `Modification : ${initialStudent?.prenom} ${initialStudent?.nom}` : 'Nouvelle Inscription Élève'}
                 </h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1223,7 +1230,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
             </div>
 
             {/* Barre de navigation des 3 étapes optimisées */}
-            <div className="grid grid-cols-3 gap-2 p-1.5 rounded-xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+            <div className="grid grid-cols-3 gap-2 p-1.5 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
               {[
                 { num: 1, label: 'Identité & Tuteurs', icon: User },
                 { num: 2, label: 'Scolarité & EPST', icon: School },
@@ -1233,13 +1240,13 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                   key={s.num}
                   type="button"
                   onClick={() => setStep(s.num as any)}
-                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-none text-xs font-semibold transition-all cursor-pointer ${
                     step === s.num
                       ? 'bg-indigo-600 text-white shadow-xs'
                       : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <span className="w-4 h-4 rounded-full bg-white/20 flex items-center justify-center text-[10px]">{s.num}</span>
+                  <span className="w-4 h-4 rounded-none bg-white/20 flex items-center justify-center text-[10px]">{s.num}</span>
                   <span className="truncate">{s.label}</span>
                 </button>
               ))}
@@ -1247,7 +1254,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
           </div>
 
           {validationError && (
-            <div className="mb-6 p-4 rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-xs font-bold flex items-center gap-2">
+            <div className="mb-6 p-4 rounded-none bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-xs font-bold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{validationError}</span>
             </div>
@@ -1260,23 +1267,23 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
             {step === 1 && (
               <div className="space-y-6 animate-fadeIn">
                 {/* Photo Studio & Upload */}
-                <div className="flex flex-col sm:flex-row items-center gap-6 p-5 rounded-2xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <div className="flex flex-col sm:flex-row items-center gap-6 p-5 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                   <div className="relative shrink-0">
                     {formData.photoUrl ? (
                       <img
                         src={formData.photoUrl}
                         alt="Photo Élève"
-                        className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border-4 border-indigo-500 shadow-md"
+                        className="w-28 h-28 sm:w-32 sm:h-32 rounded-none object-cover border-4 border-indigo-500 shadow-md"
                       />
                     ) : (
-                      <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-indigo-500/10 border-2 border-dashed border-indigo-500/40 flex items-center justify-center text-indigo-500 font-black text-4xl">
+                      <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-none bg-indigo-500/10 border-2 border-dashed border-indigo-500/40 flex items-center justify-center text-indigo-500 font-semibold text-4xl">
                         {formData.prenom ? formData.prenom[0].toUpperCase() : 'E'}
                       </div>
                     )}
                   </div>
 
                   <div className="space-y-2.5 flex-1 text-center sm:text-left">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                       Photo Officielle d'Identité Élève
                     </h4>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1286,12 +1293,12 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                       <button
                         type="button"
                         onClick={() => setIsWebcamOpen(true)}
-                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
                       >
                         <Camera className="w-3.5 h-3.5" />
                         <span>Prendre par WebCam</span>
                       </button>
-                      <label className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-bold transition-all cursor-pointer hover:bg-slate-500/10" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
+                      <label className="flex items-center gap-1.5 px-3.5 py-2 rounded-none border text-xs font-bold transition-all cursor-pointer hover:bg-slate-500/10" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
                         <Upload className="w-3.5 h-3.5 text-indigo-500" />
                         <span>Importer Image</span>
                         <input
@@ -1308,25 +1315,63 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
 
                 {/* Section Identité Civique */}
                 <div className="space-y-4">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
                     <User className="w-4 h-4 text-indigo-500" />
                     <span>1. Identité Civique & Matricule EPST</span>
                   </h3>
 
-                  <div className="p-3.5 rounded-xl border flex items-center gap-3" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                    <FileText className="w-4 h-4 text-indigo-500 shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                        N° PERMANENT EPST / Matricule Officiel Élève
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.registrationNumber}
-                        onChange={(e) => setFormData({ ...formData, registrationNumber: e.target.value })}
-                        placeholder="Ex: 2026-EPST-8492-KIN"
-                        className="w-full bg-transparent text-xs font-mono font-bold focus:outline-none"
-                        style={{ color: 'var(--text-primary)' }}
-                      />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="p-3 rounded-none border flex items-center gap-2.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                      <FileText className="w-4 h-4 text-indigo-500 shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                          Matricule Interne École <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.registrationNumber}
+                          onChange={(e) => setFormData({ ...formData, registrationNumber: e.target.value })}
+                          placeholder="Ex: 2026-EPST-8492-KIN"
+                          className="w-full bg-transparent text-xs font-mono font-bold focus:outline-none"
+                          style={{ color: 'var(--text-primary)' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-none border flex items-center gap-2.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                      <FileText className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                          N° ID. National (24 cases - Optionnel)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={24}
+                          value={formData.idNational}
+                          onChange={(e) => setFormData({ ...formData, idNational: e.target.value.toUpperCase() })}
+                          placeholder="Laisser vide si non attribué"
+                          className="w-full bg-transparent text-xs font-mono font-bold focus:outline-none"
+                          style={{ color: 'var(--text-primary)' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-none border flex items-center gap-2.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                      <FileText className="w-4 h-4 text-amber-500 shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                          N° PERM. Écolier (12 cases - Optionnel)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={12}
+                          value={formData.numeroPermanent}
+                          onChange={(e) => setFormData({ ...formData, numeroPermanent: e.target.value.toUpperCase() })}
+                          placeholder="Laisser vide si non attribué"
+                          className="w-full bg-transparent text-xs font-mono font-bold focus:outline-none"
+                          style={{ color: 'var(--text-primary)' }}
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -1341,7 +1386,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.prenom}
                         onChange={(e) => setFormData({ ...formData, prenom: e.target.value })}
                         placeholder="Prénom de l'élève"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1356,7 +1401,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.nom}
                         onChange={(e) => setFormData({ ...formData, nom: e.target.value.toUpperCase() })}
                         placeholder="NOM DE FAMILLE"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-bold border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-bold border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1370,7 +1415,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.postnom}
                         onChange={(e) => setFormData({ ...formData, postnom: e.target.value })}
                         placeholder="Postnom"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1407,7 +1452,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.lieuNaissance}
                         onChange={(e) => setFormData({ ...formData, lieuNaissance: e.target.value })}
                         placeholder="Kinshasa"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1446,7 +1491,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                       value={formData.adressePhysique}
                       onChange={(e) => setFormData({ ...formData, adressePhysique: e.target.value, adresse: e.target.value })}
                       placeholder="Avenue, N°, Quartier, Commune"
-                      className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                     />
                   </div>
@@ -1461,7 +1506,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.territoireCommune}
                         onChange={(e) => setFormData({ ...formData, territoireCommune: e.target.value })}
                         placeholder="Ex: Lukunga"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1475,7 +1520,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.chefferieSecteur}
                         onChange={(e) => setFormData({ ...formData, chefferieSecteur: e.target.value })}
                         placeholder="Ex: Kintambo"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1489,7 +1534,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.groupement}
                         onChange={(e) => setFormData({ ...formData, groupement: e.target.value })}
                         placeholder="Ex: Kintambo"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1503,7 +1548,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.village}
                         onChange={(e) => setFormData({ ...formData, village: e.target.value })}
                         placeholder="Ex: Kintambo"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1511,9 +1556,9 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                 </div>
 
                 {/* Section Intégrée : Parents, Tuteurs Légaux & Contacts Urgence */}
-                <div className="p-5 rounded-2xl border space-y-4" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <div className="p-5 rounded-none border space-y-4" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                   <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--border)' }}>
-                    <h3 className="text-xs font-black uppercase tracking-wider text-purple-600 dark:text-purple-400 flex items-center gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-purple-600 dark:text-purple-400 flex items-center gap-2">
                       <UsersIcon className="w-4 h-4" />
                       <span>2. Parents, Tuteurs Légaux & Contacts Famille</span>
                     </h3>
@@ -1533,7 +1578,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                             }));
                           }
                         }}
-                        className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20 cursor-pointer transition-all"
+                        className="px-2.5 py-1 rounded-none text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20 cursor-pointer transition-all"
                       >
                         Copier Père comme Tuteur
                       </button>
@@ -1550,7 +1595,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                             }));
                           }
                         }}
-                        className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 hover:bg-purple-500/20 cursor-pointer transition-all"
+                        className="px-2.5 py-1 rounded-none text-[10px] font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 hover:bg-purple-500/20 cursor-pointer transition-all"
                       >
                         Copier Mère comme Tuteur
                       </button>
@@ -1568,7 +1613,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.nomPere}
                         onChange={(e) => setFormData({ ...formData, nomPere: e.target.value })}
                         placeholder="Nom complet du père"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1593,7 +1638,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.professionPere}
                         onChange={(e) => setFormData({ ...formData, professionPere: e.target.value })}
                         placeholder="Ex: Ingénieur"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1610,7 +1655,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.nomMere}
                         onChange={(e) => setFormData({ ...formData, nomMere: e.target.value })}
                         placeholder="Nom complet de la mère"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1635,7 +1680,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.professionMere}
                         onChange={(e) => setFormData({ ...formData, professionMere: e.target.value })}
                         placeholder="Ex: Enseignante"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1653,7 +1698,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                           value={formData.nomTuteur}
                           onChange={(e) => setFormData({ ...formData, nomTuteur: e.target.value })}
                           placeholder="Nom complet"
-                          className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                           style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                         />
                       </div>
@@ -1689,7 +1734,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                           value={formData.professionTuteur}
                           onChange={(e) => setFormData({ ...formData, professionTuteur: e.target.value })}
                           placeholder="Ex: Commerçant"
-                          className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                           style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                         />
                       </div>
@@ -1704,7 +1749,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.adresseTuteur}
                         onChange={(e) => setFormData({ ...formData, adresseTuteur: e.target.value })}
                         placeholder="Avenue, N°, Quartier, Commune"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1719,7 +1764,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                           value={formData.nomReferentUrgence}
                           onChange={(e) => setFormData({ ...formData, nomReferentUrgence: e.target.value })}
                           placeholder="Nom de la personne à contacter"
-                          className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                           style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                         />
                       </div>
@@ -1752,8 +1797,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                 </div>
 
                 {/* Section Confession Religieuse & Santé / Infirmerie */}
-                <div className="p-5 rounded-2xl border space-y-4" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                  <h3 className="text-xs font-black uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-2">
+                <div className="p-5 rounded-none border space-y-4" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-2">
                     <Heart className="w-4 h-4" />
                     <span>3. Confession Religieuse & Fiche Médicale Infirmerie</span>
                   </h3>
@@ -1783,7 +1828,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                           value={formData.religionAutre || ''}
                           onChange={(e) => setFormData({ ...formData, religionAutre: e.target.value })}
                           placeholder="Entrez la confession religieuse..."
-                          className="w-full px-3.5 py-2 rounded-lg text-xs font-bold border border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full px-3.5 py-2 rounded-none text-xs font-bold border border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                           style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
                         />
                       </div>
@@ -1822,7 +1867,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.allergies}
                         onChange={(e) => setFormData({ ...formData, allergies: e.target.value })}
                         placeholder="Ex: Poussière, lactose..."
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1836,7 +1881,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.handicap}
                         onChange={(e) => setFormData({ ...formData, handicap: e.target.value })}
                         placeholder="Ex: Aucun / Dyslexie / Sportif"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1850,7 +1895,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.aptitudes}
                         onChange={(e) => setFormData({ ...formData, aptitudes: e.target.value })}
                         placeholder="Ex: Musique, dessin, informatique..."
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1864,7 +1909,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.vaccinations}
                         onChange={(e) => setFormData({ ...formData, vaccinations: e.target.value })}
                         placeholder="Ex: BCG, Polio, Rougeole..."
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1880,7 +1925,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.numeroActeNaissance}
                         onChange={(e) => setFormData({ ...formData, numeroActeNaissance: e.target.value })}
                         placeholder="Ex: 001245/2026/KIN"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1894,7 +1939,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.medecinTraitant}
                         onChange={(e) => setFormData({ ...formData, medecinTraitant: e.target.value })}
                         placeholder="Nom du médecin / infirmerie"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1908,7 +1953,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.assuranceSante}
                         onChange={(e) => setFormData({ ...formData, assuranceSante: e.target.value })}
                         placeholder="Ex: CNSS / Mutuelle"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1922,7 +1967,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.numeroCarteSante}
                         onChange={(e) => setFormData({ ...formData, numeroCarteSante: e.target.value })}
                         placeholder="Ex: 123456789"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -1937,7 +1982,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                       value={formData.informationsMedicales}
                       onChange={(e) => setFormData({ ...formData, informationsMedicales: e.target.value })}
                       placeholder="Précisez si affection particulière"
-                      className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                     />
                   </div>
@@ -1947,7 +1992,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                   <button
                     type="button"
                     onClick={handleStepNext}
-                    className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition-all cursor-pointer"
+                    className="flex items-center gap-2 px-6 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
                   >
                     <span>Passer à l’Étape 2 (Scolarité & EPST)</span>
                     <ChevronRight className="w-4 h-4" />
@@ -1960,7 +2005,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
             {step === 2 && (
               <div className="space-y-6 animate-fadeIn">
                 <div className="space-y-4">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
                     <School className="w-4 h-4 text-indigo-500" />
                     <span>Affectation Scolaire EPST RDC</span>
                   </h3>
@@ -2117,8 +2162,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                 </div>
 
                 {/* Section Parcours & Transport */}
-                <div className="p-4 rounded-xl border space-y-4" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                  <h3 className="text-xs font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-2">
+                <div className="p-4 rounded-none border space-y-4" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-2">
                     <School className="w-4 h-4" />
                     <span>Parcours, Transport & Internat</span>
                   </h3>
@@ -2144,7 +2189,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.anneePrecedente}
                         onChange={(e) => setFormData({ ...formData, anneePrecedente: e.target.value })}
                         placeholder="Ex: 2024-2025"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -2158,7 +2203,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.ecoleOrigine}
                         onChange={(e) => setFormData({ ...formData, ecoleOrigine: e.target.value })}
                         placeholder="Nom école précédente"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -2175,7 +2220,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         value={formData.moyenneAnneePrecedente}
                         onChange={(e) => setFormData({ ...formData, moyenneAnneePrecedente: Number(e.target.value) })}
                         placeholder="Ex: 72.50"
-                        className="w-full px-3.5 py-2 rounded-lg text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-none text-xs font-medium border transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     </div>
@@ -2188,7 +2233,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                       { key: 'boursier', label: 'Boursier' },
                       { key: 'aideSociale', label: 'Aide Sociale' },
                     ].map((t) => (
-                      <label key={t.key} className="flex items-center gap-2 cursor-pointer p-2.5 rounded-xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                      <label key={t.key} className="flex items-center gap-2 cursor-pointer p-2.5 rounded-none border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
                         <input
                           type="checkbox"
                           checked={!!(formData as any)[t.key]}
@@ -2205,7 +2250,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                   <button
                     type="button"
                     onClick={() => setStep(1)}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl border text-xs font-bold transition-all hover:bg-slate-500/10"
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-none border text-xs font-bold transition-all hover:bg-slate-500/10"
                     style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -2215,7 +2260,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                   <button
                     type="button"
                     onClick={handleStepNext}
-                    className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs transition-all cursor-pointer"
+                    className="flex items-center gap-2 px-6 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
                   >
                     <span>Passer à l’Étape 3 (Frais & Paiement)</span>
                     <ChevronRight className="w-4 h-4" />
@@ -2227,9 +2272,9 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
             {/* ÉTAPE 3 : FRAIS SCOLAIRES, SIGNALEMENT DE PRIORITÉ & RÉPARTITION DU PAIEMENT */}
             {step === 3 && (
               <div className="space-y-6 animate-fadeIn">
-                <div className="p-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 space-y-5">
+                <div className="p-5 rounded-none border border-emerald-500/30 bg-emerald-500/5 space-y-5">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
                       <Wallet className="w-4 h-4" />
                       <span>3. Frais Scolaires & Facturation Priorisée</span>
                     </h3>
@@ -2237,7 +2282,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                     {/* Total facture global */}
                     <div className="text-right">
                       <p className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Total Facture Inscription</p>
-                      <p className="text-base font-black text-emerald-700 dark:text-emerald-300">
+                      <p className="text-base font-semibold text-emerald-700 dark:text-emerald-300">
                         {formatCurrency(totalFacture, formData.devise, formData.devise, exchangeRate)}
                       </p>
                     </div>
@@ -2248,7 +2293,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                     <button
                       type="button"
                       onClick={() => setFormData(prev => ({ ...prev, payerMaintenant: true, montantInscription: prev.montantInscription || totalFacture }))}
-                      className={`flex items-center gap-2 p-3.5 rounded-xl border text-xs font-black transition-all cursor-pointer ${
+                      className={`flex items-center gap-2 p-3.5 rounded-none border text-xs font-semibold transition-all cursor-pointer ${
                         formData.payerMaintenant
                           ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
                           : 'bg-slate-500/5 text-slate-700 dark:text-slate-300 hover:bg-emerald-500/10'
@@ -2261,7 +2306,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                     <button
                       type="button"
                       onClick={() => setFormData(prev => ({ ...prev, payerMaintenant: false, montantInscription: 0 }))}
-                      className={`flex items-center gap-2 p-3.5 rounded-xl border text-xs font-black transition-all cursor-pointer ${
+                      className={`flex items-center gap-2 p-3.5 rounded-none border text-xs font-semibold transition-all cursor-pointer ${
                         !formData.payerMaintenant
                           ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
                           : 'bg-slate-500/5 text-slate-700 dark:text-slate-300 hover:bg-amber-500/10'
@@ -2275,13 +2320,13 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                   {/* Sélection des frais applicables définis pour la classe sélectionnée */}
                   {applicableFees.length > 0 && (
                     <div className="space-y-3 pt-2">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-none border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-black uppercase text-slate-800 dark:text-slate-200">
+                            <span className="text-xs font-semibold uppercase text-slate-800 dark:text-slate-200">
                               Grille Tarifaire Définie pour :
                             </span>
-                            <span className="px-2 py-0.5 rounded-md text-xs font-black bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
+                            <span className="px-2 py-0.5 rounded-none text-xs font-semibold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
                               {formData.nomClasse || 'Classe Sélectionnée'}
                             </span>
                           </div>
@@ -2295,14 +2340,14 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                           <button
                             type="button"
                             onClick={() => setSelectedFeeIds(applicableFees.map(f => f.id))}
-                            className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 transition-all cursor-pointer"
+                            className="px-2.5 py-1 rounded-none text-[10px] font-extrabold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 transition-all cursor-pointer"
                           >
                             Tout Sélectionner
                           </button>
                           <button
                             type="button"
                             onClick={() => setSelectedFeeIds(applicableFees.filter(f => f.obligatoire || f.payeALInscription).map(f => f.id))}
-                            className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 transition-all cursor-pointer"
+                            className="px-2.5 py-1 rounded-none text-[10px] font-extrabold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 transition-all cursor-pointer"
                           >
                             Obligatoires Seuls
                           </button>
@@ -2317,7 +2362,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                             <div
                               key={ft.id}
                               onClick={() => toggleFeeSelection(ft.id)}
-                              className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
+                              className={`p-3 rounded-none border flex items-center justify-between cursor-pointer transition-all ${
                                 isChecked
                                   ? 'bg-emerald-500/10 border-emerald-500/60 shadow-xs ring-1 ring-emerald-500/30'
                                   : 'bg-slate-500/5 border-slate-200 dark:border-slate-800 text-slate-500 hover:border-slate-400'
@@ -2332,12 +2377,12 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                                 />
                                 <div className="truncate">
                                   <span className="text-xs font-bold text-slate-900 dark:text-slate-100 block truncate">{ft.nom}</span>
-                                  <span className={`inline-block mt-0.5 text-[9px] font-black px-2 py-0.5 rounded-md border ${prio.badgeBg}`}>
+                                  <span className={`inline-block mt-0.5 text-[9px] font-semibold px-2 py-0.5 rounded-none border ${prio.badgeBg}`}>
                                     {prio.code} • {prio.label.split('·')[1]?.trim() || prio.label}
                                   </span>
                                 </div>
                               </div>
-                              <span className="text-xs font-black shrink-0 ml-2 text-emerald-700 dark:text-emerald-300">
+                              <span className="text-xs font-semibold shrink-0 ml-2 text-emerald-700 dark:text-emerald-300">
                                 {formatCurrency(ft.montant, formData.devise, ft.devise || systemCurrency, exchangeRate)}
                               </span>
                             </div>
@@ -2349,9 +2394,9 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
 
                   {/* Tableau de Saisie Séparée des Paiements par Type de Frais */}
                   {formData.payerMaintenant && allocatedFeeLines.length > 0 && (
-                    <div className="p-4 rounded-xl border space-y-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                    <div className="p-4 rounded-none border space-y-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
                           <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                           <span>Saisie Séparée des Montants Encaissements par Frais</span>
                         </h4>
@@ -2363,7 +2408,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                               allocatedFeeLines.forEach(l => { full[l.feeTypeId] = l.montant; });
                               setCustomFeePayments(prev => ({ ...prev, ...full }));
                             }}
-                            className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 transition-all cursor-pointer"
+                            className="px-2.5 py-1 rounded-none text-[10px] font-extrabold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 transition-all cursor-pointer"
                           >
                             Payer Tout en Intégralité
                           </button>
@@ -2376,7 +2421,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                               });
                               setCustomFeePayments(prev => ({ ...prev, ...p1Only }));
                             }}
-                            className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 transition-all cursor-pointer"
+                            className="px-2.5 py-1 rounded-none text-[10px] font-extrabold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 transition-all cursor-pointer"
                           >
                             Obligatoires Seuls (P1)
                           </button>
@@ -2386,7 +2431,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                       <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs border-collapse">
                           <thead>
-                            <tr className="border-b text-[10px] font-black text-slate-400 uppercase" style={{ borderColor: 'var(--border)' }}>
+                            <tr className="border-b text-[10px] font-semibold text-slate-400 uppercase" style={{ borderColor: 'var(--border)' }}>
                               <th className="py-2 px-2">Priorité</th>
                               <th className="py-2 px-2">Type de Frais</th>
                               <th className="py-2 px-2 text-right">Montant Dû</th>
@@ -2399,7 +2444,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                             {allocatedFeeLines.map((ligne) => (
                               <tr key={ligne.id} className="font-medium text-xs">
                                 <td className="py-2 px-2 whitespace-nowrap">
-                                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-md border ${ligne.prioInfo.badgeBg}`}>
+                                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-none border ${ligne.prioInfo.badgeBg}`}>
                                     {ligne.prioInfo.code}
                                   </span>
                                 </td>
@@ -2418,7 +2463,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                                       max={ligne.montant}
                                       integer
                                       placeholder="0"
-                                      className="w-24 px-2 py-1 text-right text-xs font-mono font-black border rounded-lg"
+                                      className="w-24 px-2 py-1 text-right text-xs font-mono font-semibold border rounded-none"
                                       style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                                     />
                                     <button
@@ -2443,7 +2488,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                                   {formatCurrency(ligne.soldeRestant, ligne.devise, ligne.devise, exchangeRate)}
                                 </td>
                                 <td className="py-2 px-2 text-center whitespace-nowrap">
-                                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-none border ${
                                     ligne.isCovered
                                       ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
                                       : ligne.isPartial
@@ -2463,8 +2508,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
 
                   {/* Mode de paiement & Référence + Récap Total */}
                   {formData.payerMaintenant && (
-                    <div className="p-4 rounded-xl border space-y-4" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                    <div className="p-4 rounded-none border space-y-4" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
                         <CreditCard className="w-4 h-4 text-emerald-500" />
                         <span>Mode de Règlement & Référence Transaction</span>
                       </h4>
@@ -2490,7 +2535,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                             value={formData.referencePaiement}
                             onChange={(e) => setFormData({ ...formData, referencePaiement: e.target.value })}
                             placeholder="N° Bordereau / Mobile Money / Référence"
-                            className="w-full px-3.5 py-2 rounded-lg text-xs font-mono font-bold border transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            className="w-full px-3.5 py-2 rounded-none text-xs font-mono font-bold border transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500"
                             style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                           />
                         </div>
@@ -2498,23 +2543,23 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
 
                       {/* Récapitulatif Caisse : Total Facturé vs Total Encaissé vs Solde Restant */}
                       <div className="grid grid-cols-3 gap-3 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
-                        <div className="p-3 rounded-xl border bg-slate-500/5" style={{ borderColor: 'var(--border)' }}>
+                        <div className="p-3 rounded-none border bg-slate-500/5" style={{ borderColor: 'var(--border)' }}>
                           <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Total Facturé</p>
-                          <p className="text-sm font-black text-slate-900 dark:text-slate-100">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {formatCurrency(totalFacture, formData.devise, formData.devise, exchangeRate)}
                           </p>
                         </div>
-                        <div className="p-3 rounded-xl border bg-emerald-500/5 border-emerald-500/20">
+                        <div className="p-3 rounded-none border bg-emerald-500/5 border-emerald-500/20">
                           <p className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 mb-1">Encaissé Séparément</p>
-                          <p className="text-sm font-black text-emerald-700 dark:text-emerald-300">
+                          <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
                             {formatCurrency(totalPaidCalculated, formData.devise, formData.devise, exchangeRate)}
                           </p>
                         </div>
-                        <div className={`p-3 rounded-xl border ${totalFacture - totalPaidCalculated > 0.001 ? 'bg-rose-500/5 border-rose-500/20' : 'bg-emerald-500/5 border-emerald-500/20'}`}>
+                        <div className={`p-3 rounded-none border ${totalFacture - totalPaidCalculated > 0.001 ? 'bg-rose-500/5 border-rose-500/20' : 'bg-emerald-500/5 border-emerald-500/20'}`}>
                           <p className={`text-[10px] font-bold uppercase mb-1 ${totalFacture - totalPaidCalculated > 0.001 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                             Solde Restant
                           </p>
-                          <p className={`text-sm font-black ${totalFacture - totalPaidCalculated > 0.001 ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'}`}>
+                          <p className={`text-sm font-semibold ${totalFacture - totalPaidCalculated > 0.001 ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'}`}>
                             {formatCurrency(Math.max(0, totalFacture - totalPaidCalculated), formData.devise, formData.devise, exchangeRate)}
                           </p>
                         </div>
@@ -2524,7 +2569,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
 
                   {/* Alerte Dérogation si frais obligatoires (P1) non totalement soldés */}
                   {formData.payerMaintenant && !mandatoryFeesCovered && (
-                    <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 space-y-3 animate-fade-in">
+                    <div className="p-4 rounded-none border border-amber-500/40 bg-amber-500/10 space-y-3 animate-fade-in">
                       <div className="flex items-start gap-3">
                         <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                         <div className="space-y-1 text-xs">
@@ -2538,14 +2583,14 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         </div>
                       </div>
 
-                      <label className="flex items-center gap-3 p-3 rounded-xl border border-amber-500/40 bg-amber-500/15 cursor-pointer">
+                      <label className="flex items-center gap-3 p-3 rounded-none border border-amber-500/40 bg-amber-500/15 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={formData.derogationActive}
                           onChange={e => setFormData({ ...formData, derogationActive: e.target.checked })}
                           className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500"
                         />
-                        <span className="text-xs font-black text-amber-900 dark:text-amber-100">
+                        <span className="text-xs font-semibold text-amber-900 dark:text-amber-100">
                           Activer la Dérogation / Inscription Temporaire (Règlement partiel accordé)
                         </span>
                       </label>
@@ -2556,7 +2601,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                           value={formData.derogationMotif}
                           onChange={e => setFormData({ ...formData, derogationMotif: e.target.value })}
                           placeholder="Motif de dérogation (ex: Motard a versé 50$, solde d'ici le 15 du mois)"
-                          className="w-full px-3.5 py-2 rounded-lg text-xs border border-amber-500/40 font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          className="w-full px-3.5 py-2 rounded-none text-xs border border-amber-500/40 font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
                           style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
                         />
                       )}
@@ -2569,7 +2614,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                   <button
                     type="button"
                     onClick={() => setStep(2)}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl border text-xs font-bold transition-all hover:bg-slate-500/10"
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-none border text-xs font-bold transition-all hover:bg-slate-500/10"
                     style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -2579,7 +2624,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="flex items-center gap-2 px-8 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md transition-all cursor-pointer disabled:opacity-50"
+                    className="flex items-center gap-2 px-8 py-3 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-md transition-all cursor-pointer disabled:opacity-50"
                   >
                     <Check className="w-4 h-4" />
                     <span>{isSubmitting ? 'Enregistrement en cours...' : (isEdit ? 'Mettre à jour le Dossier' : 'Valider l’Inscription et Générer la Carte')}</span>
@@ -2593,33 +2638,32 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
         {/* COLONNE DROITE : Panneau de Prévisualisation en Temps Réel (Live Badge Sticky) */}
         <div className="lg:sticky lg:top-6 space-y-4">
           <div
-            className="p-5 rounded-2xl border shadow-sm transition-colors overflow-hidden"
+            className="p-5 rounded-none border shadow-sm transition-colors overflow-hidden"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
           >
             {/* Header de la carte de prévisualisation */}
             <div className="flex items-center justify-between pb-3 mb-4 border-b" style={{ borderColor: 'var(--border)' }}>
               <div className="flex items-center gap-2">
-                <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                  Affichage en Direct (Live)
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                  Prévisualisation du Dossier
                 </span>
               </div>
-              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 {completionPercentage}% Complété
               </span>
             </div>
 
             {/* Barre de complétude */}
-            <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 mb-4 overflow-hidden">
+            <div className="w-full h-1.5 rounded-none bg-slate-200 dark:bg-slate-800 mb-4 overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-300 rounded-full"
+                className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-300 rounded-none"
                 style={{ width: `${completionPercentage}%` }}
               />
             </div>
 
             {/* SYNTHÈSE RAPIDE DU DOSSIER */}
-            <div className="p-3 rounded-xl border space-y-2 mb-4" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-              <div className="flex items-center justify-between text-[11px] font-black uppercase text-slate-500">
+            <div className="p-3 rounded-none border space-y-2 mb-4" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-slate-500">
                 <span className="flex items-center gap-1.5"><User className="w-3.5 h-3.5 text-indigo-500" /> Synthèse du dossier</span>
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">Live</span>
               </div>
@@ -2646,7 +2690,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                 </div>
                 <div>
                   <span className="text-slate-400 block">Groupe Sanguin</span>
-                  <span className="font-black text-rose-600 dark:text-rose-400">{formData.groupeSanguin || '—'}</span>
+                  <span className="font-semibold text-rose-600 dark:text-rose-400">{formData.groupeSanguin || '—'}</span>
                 </div>
                 <div>
                   <span className="text-slate-400 block">Transport</span>
@@ -2678,11 +2722,11 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
             </div>
 
             {/* Onglets d'aperçu */}
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl mb-4 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-none mb-4 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
               <button
                 type="button"
                 onClick={() => setPreviewTab('BADGE')}
-                className={`py-1.5 px-3 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                className={`py-1.5 px-3 rounded-none text-[11px] font-semibold transition-all cursor-pointer ${
                   previewTab === 'BADGE'
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
@@ -2693,7 +2737,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
               <button
                 type="button"
                 onClick={() => setPreviewTab('SYNTHESE')}
-                className={`py-1.5 px-3 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                className={`py-1.5 px-3 rounded-none text-[11px] font-semibold transition-all cursor-pointer ${
                   previewTab === 'SYNTHESE'
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
@@ -2705,16 +2749,16 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
 
             {/* VUE 1 : CARTE D'ÉLÈVE OFFICIELLE */}
             {previewTab === 'BADGE' && (
-              <div className="p-4 rounded-xl border bg-gradient-to-b from-indigo-900/10 via-slate-900/5 to-transparent space-y-4" style={{ borderColor: 'var(--border)' }}>
+              <div className="p-4 rounded-none border bg-gradient-to-b from-indigo-900/10 via-slate-900/5 to-transparent space-y-4" style={{ borderColor: 'var(--border)' }}>
                 {/* Filigrane Écolisa / EPST */}
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200/50 dark:border-slate-800">
                   <div className="flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    <span className="text-[11px] font-black tracking-wider text-slate-800 dark:text-slate-200 uppercase">
+                    <span className="text-[11px] font-semibold tracking-wider text-slate-800 dark:text-slate-200 uppercase">
                       Écolisa RDC • Carte Élève
                     </span>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
+                  <span className="px-2 py-0.5 rounded-none text-[10px] font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
                     {CYCLE_LABELS[formData.cycleId] || 'CYCLE'}
                   </span>
                 </div>
@@ -2726,18 +2770,17 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                       <img
                         src={formData.photoUrl}
                         alt="Photo Preview"
-                        className="w-20 h-20 rounded-xl object-cover border-2 border-indigo-500 shadow-xs"
+                        className="w-20 h-20 rounded-none object-cover border-2 border-indigo-500 shadow-xs"
                       />
                     ) : (
-                      <div className="w-20 h-20 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-500 font-black text-2xl">
+                      <div className="w-20 h-20 rounded-none bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-500 font-semibold text-2xl">
                         {formData.prenom ? formData.prenom[0].toUpperCase() : 'E'}
                       </div>
                     )}
-                    <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900" />
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <h3 className="text-sm font-black text-slate-900 dark:text-white truncate">
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                       {formData.prenom || formData.nom
                         ? `${formData.prenom} ${formData.nom} ${formData.postnom || ''}`
                         : 'Prénom NOM de l’Élève'}
@@ -2746,7 +2789,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                       {formData.nomClasse || 'Classe non assignée'} {hasOptions ? `— ${formData.optionEPST}` : ''}
                     </p>
                     <div className="flex items-center gap-2 pt-1.5">
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                      <span className="px-2 py-0.5 rounded-none text-[10px] font-mono font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
                         {formData.registrationNumber || generatedRegistrationNumber}
                       </span>
                     </div>
@@ -2754,7 +2797,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                 </div>
 
                 {/* QR Code & Régime */}
-                <div className="p-3 rounded-lg border flex items-center justify-between" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <div className="p-3 rounded-none border flex items-center justify-between" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                   <div className="space-y-1 text-[11px]">
                     <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-semibold">
                       <MapPin className="w-3.5 h-3.5 text-indigo-500" />
@@ -2766,7 +2809,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                     </div>
                   </div>
 
-                  <div className="p-1.5 rounded-md bg-white border border-slate-200 shrink-0">
+                  <div className="p-1.5 rounded-none bg-white border border-slate-200 shrink-0">
                     <QrCode className="w-9 h-9 text-slate-950" />
                   </div>
                 </div>
@@ -2777,8 +2820,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
             {previewTab === 'SYNTHESE' && (
               <div className="space-y-3 text-xs">
                 {/* Bloc 1 : Civilité & Origine */}
-                <div className="p-3 rounded-xl border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                  <div className="flex items-center justify-between text-[11px] font-black uppercase text-indigo-600 dark:text-indigo-400">
+                <div className="p-3 rounded-none border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-indigo-600 dark:text-indigo-400">
                     <span>Identité & Origine RDC</span>
                     <User className="w-3.5 h-3.5" />
                   </div>
@@ -2803,7 +2846,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                     </div>
                     <div>
                       <span className="text-slate-400 block">Groupe Sanguin:</span>
-                      <span className="font-black text-rose-600 dark:text-rose-400">
+                      <span className="font-semibold text-rose-600 dark:text-rose-400">
                         {formData.groupeSanguin || 'O+'}
                       </span>
                     </div>
@@ -2811,8 +2854,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                 </div>
 
                 {/* Bloc 2 : Parents & Tuteurs */}
-                <div className="p-3 rounded-xl border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                  <div className="flex items-center justify-between text-[11px] font-black uppercase text-purple-600 dark:text-purple-400">
+                <div className="p-3 rounded-none border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-purple-600 dark:text-purple-400">
                     <span>Parents & Tuteurs</span>
                     <UsersIcon className="w-3.5 h-3.5" />
                   </div>
@@ -2831,8 +2874,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                 </div>
 
                 {/* Bloc 3 : Inscription & Paie */}
-                <div className="p-3 rounded-xl border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                  <div className="flex items-center justify-between text-[11px] font-black uppercase text-emerald-600 dark:text-emerald-400">
+                <div className="p-3 rounded-none border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-emerald-600 dark:text-emerald-400">
                     <span>Facturation & Frais</span>
                     <DollarSign className="w-3.5 h-3.5" />
                   </div>
@@ -2845,7 +2888,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                     </div>
                     <div>
                       <span className="text-slate-400 block">Acompte / Payé:</span>
-                      <span className="font-black text-emerald-600 dark:text-emerald-400">
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                         {formData.payerMaintenant ? formatCurrency(Number(formData.montantInscription) || 0, systemCurrency, formData.devise, exchangeRate) : formatCurrency(0, systemCurrency)}
                       </span>
                     </div>
@@ -2857,7 +2900,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                     </div>
                     <div>
                       <span className="text-slate-400 block">Statut:</span>
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-black border ${
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
                         (formData.payerMaintenant ? (Number(formData.montantInscription) || 0) : 0) >= totalFacture - 0.001
                           ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
                           : (formData.payerMaintenant ? (Number(formData.montantInscription) || 0) : 0) > 0
@@ -2875,8 +2918,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                 </div>
 
                 {/* Bloc 4 : Dossier Médical & Social */}
-                <div className="p-3 rounded-xl border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                  <div className="flex items-center justify-between text-[11px] font-black uppercase text-rose-600 dark:text-rose-400">
+                <div className="p-3 rounded-none border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-rose-600 dark:text-rose-400">
                     <span>Médical & Social</span>
                     <Heart className="w-3.5 h-3.5" />
                   </div>
@@ -2909,8 +2952,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                 </div>
 
                 {/* Bloc 5 : Tuteur, Urgence & Transport */}
-                <div className="p-3 rounded-xl border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                  <div className="flex items-center justify-between text-[11px] font-black uppercase text-amber-600 dark:text-amber-400">
+                <div className="p-3 rounded-none border space-y-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-amber-600 dark:text-amber-400">
                     <span>Tuteur, Urgence & Transport</span>
                     <Phone className="w-3.5 h-3.5" />
                   </div>
@@ -2969,15 +3012,15 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
       {showPrintPrompt && lastSavedPayment && createPortal(
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200 select-none">
           <div
-            className="w-full max-w-sm p-6 sm:p-8 rounded-2xl border shadow-2xl space-y-6 text-center animate-in zoom-in-95 duration-200"
+            className="w-full max-w-md p-6 sm:p-8 rounded-none border shadow-2xl space-y-6 text-center animate-in zoom-in-95 duration-200"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
           >
-            <div className="mx-auto w-16 h-16 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center justify-center shadow-lg shadow-emerald-500/10">
-              <Printer className="w-9 h-9 text-emerald-500" />
+            <div className="mx-auto w-14 h-14 rounded-none bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
+              <Printer className="w-8 h-8 text-emerald-500" />
             </div>
 
             <div className="space-y-1.5">
-              <h3 className="text-xl font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              <h3 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                 Paiement Enregistré !
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
@@ -2992,7 +3035,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
               <button
                 type="button"
                 onClick={handleConfirmPrintReceipt}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-black text-xs shadow-md shadow-emerald-500/25 flex items-center justify-center gap-2 transition-all cursor-pointer border border-emerald-500/40"
+                className="w-full py-3 px-4 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer border border-emerald-500/40"
               >
                 <Printer className="w-4 h-4 text-white" />
                 <span>Oui, imprimer le reçu</span>
@@ -3001,7 +3044,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
               <button
                 type="button"
                 onClick={handleSkipPrintReceipt}
-                className="w-full py-3 px-4 rounded-xl border font-bold text-xs hover:bg-slate-500/10 active:scale-[0.98] flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="w-full py-3 px-4 rounded-none border font-bold text-xs hover:bg-slate-500/10 flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               >
                 <FileText className="w-4 h-4 text-slate-500" />
@@ -3017,15 +3060,15 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
       {showSuccessPrompt && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200 select-none">
           <div
-            className="w-full max-w-md p-6 sm:p-8 rounded-2xl border shadow-2xl space-y-6 text-center animate-in zoom-in-95 duration-200"
+            className="w-full max-w-xl p-6 sm:p-8 rounded-none border shadow-2xl space-y-6 text-center animate-in zoom-in-95 duration-200"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
           >
-            <div className="mx-auto w-16 h-16 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center justify-center shadow-lg shadow-emerald-500/10">
-              <CheckCircle2 className="w-9 h-9 text-emerald-500" />
+            <div className="mx-auto w-14 h-14 rounded-none bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
+              <CheckCircle2 className="w-8 h-8 text-emerald-500" />
             </div>
 
             <div className="space-y-1.5">
-              <h3 className="text-xl font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              <h3 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                 Inscription Réussie !
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
@@ -3035,14 +3078,14 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
 
             {justRegisteredStudent && (
               <div
-                className="p-4 rounded-xl border text-left space-y-1.5 text-xs"
+                className="p-4 rounded-none border text-left space-y-1.5 text-xs"
                 style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
               >
                 <div className="flex items-center justify-between">
                   <span className="font-extrabold text-sm" style={{ color: 'var(--text-primary)' }}>
                     {justRegisteredStudent.prenom} {justRegisteredStudent.nom} {justRegisteredStudent.postnom || ''}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full font-black text-[10px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                  <span className="px-2.5 py-0.5 rounded-none font-semibold text-[10px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                     {justRegisteredStudent.sexe === 'F' ? 'Fille' : 'Garçon'}
                   </span>
                 </div>
@@ -3059,7 +3102,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
               <button
                 type="button"
                 onClick={handleContinueNewRegistration}
-                className="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-black text-xs shadow-md shadow-indigo-500/25 flex items-center justify-center gap-2.5 transition-all cursor-pointer border border-indigo-500/40"
+                className="w-full py-3 px-4 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-semibold text-xs shadow-md shadow-indigo-500/25 flex items-center justify-center gap-2.5 transition-all cursor-pointer border border-indigo-500/40"
               >
                 <UserPlus className="w-4.5 h-4.5 text-white" />
                 <span>Poursuivre l'inscription</span>
@@ -3068,7 +3111,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
               <button
                 type="button"
                 onClick={handleFinishRegistration}
-                className="w-full py-3 px-4 rounded-xl border font-bold text-xs hover:bg-slate-500/10 active:scale-[0.98] flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+                className="w-full py-3 px-4 rounded-none border font-bold text-xs hover:bg-slate-500/10 active:scale-[0.98] flex items-center justify-center gap-2.5 transition-all cursor-pointer"
                 style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               >
                 <ArrowLeft className="w-4 h-4 text-indigo-500" />

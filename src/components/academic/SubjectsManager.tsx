@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import type { Discipline, MembrePersonnel, GroupeActiviteMaternelle, ClasseScolaire } from '../../types';
+import { formatClassSelectOptions } from '../../utils/academicContext';
 import { CustomSelect } from '../common/CustomSelect';
 import { NumberInput } from '../common/NumberInput';
 import { Pagination } from '../common/Pagination';
@@ -480,15 +481,13 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
               <BookOpen className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
               Programme & Barèmes — EPST RDC
             </span>
-            <span className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
               Référentiel Actif
             </span>
           </div>
 
           <h1 className="text-xl md:text-2xl font-extrabold tracking-tight flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
             <span>Gestion des Cours & Activités Scolaires</span>
-            <Sparkles className="w-5 h-5 text-amber-500 shrink-0" />
           </h1>
 
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
@@ -603,7 +602,7 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
               }}
               options={[
                 { value: 'ALL', label: 'Toutes les Classes' },
-                ...classes.map((c) => ({ value: c.id, label: c.nom })).sort((a, b) => a.label.localeCompare(b.label)),
+                ...formatClassSelectOptions(classes),
               ]}
               placeholder="Filtrer par classe..."
             />
@@ -657,7 +656,7 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
               placeholder="Rechercher matière, code..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 rounded-lg border text-xs focus:outline-none focus:border-indigo-500 font-medium transition-all"
+              className="w-full pl-9 pr-8 py-2 rounded-none border text-xs focus:outline-none focus:border-indigo-500 font-medium transition-all"
               style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
             />
             {search && (

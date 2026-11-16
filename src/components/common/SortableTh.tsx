@@ -35,9 +35,9 @@ export const SortableTh: React.FC<SortableThProps> = ({
           align === 'right' ? 'justify-end w-full' : align === 'center' ? 'justify-center w-full' : 'justify-start'
         }`}
       >
-        <span className={isSorted ? 'text-indigo-600 dark:text-indigo-400 font-black' : ''}>{label}</span>
+        <span className={isSorted ? 'text-indigo-600 dark:text-indigo-400 font-bold' : ''}>{label}</span>
         <span
-          className={`w-4 h-4 rounded flex items-center justify-center transition-all ${
+          className={`w-4 h-4 rounded-none flex items-center justify-center transition-colors ${
             isSorted
               ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/15'
               : 'text-slate-400 opacity-40 group-hover:opacity-100 group-hover:text-indigo-500'

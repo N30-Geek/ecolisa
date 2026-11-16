@@ -1,23 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Minus, Square, Copy, X, Cpu, Command } from 'lucide-react';
-
-declare global {
-  interface Window {
-    electronAPI?: {
-      getHwid: () => Promise<string>;
-      minimize: () => void;
-      maximize: () => void;
-      close: () => void;
-      isMaximized: () => Promise<boolean>;
-      setZoomFactor?: (factor: number) => Promise<number>;
-      getZoomFactor?: () => Promise<number>;
-      dbLoad?: () => Promise<any>;
-      dbSave?: (state: any) => Promise<{ success: boolean; error?: string }>;
-      platform?: string;
-      isElectron?: boolean;
-    };
-  }
-}
+import { Minus, Square, Copy, X } from 'lucide-react';
 
 interface TitleBarProps {
   isOnline: boolean;
@@ -46,7 +28,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isOnline }) => {
 
   return (
     <div
-      className="h-8 flex items-center justify-between px-3 select-none z-50 shrink-0 border-b transition-colors duration-200"
+      className="h-8 flex items-center justify-between pl-3 pr-0 select-none z-50 shrink-0 border-b transition-colors duration-150"
       style={{
         ...dragStyle,
         background: 'var(--titlebar-bg)',
@@ -54,76 +36,65 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isOnline }) => {
         borderColor: 'var(--titlebar-border)',
       }}
     >
-      {/* ── Left: Branding + Status ── */}
+      {/* ── Left: Branding + Status Pill ── */}
       <div className="flex items-center gap-2.5 min-w-0" style={noDragStyle}>
-        {/* Logo cohérent avec la Sidebar */}
-        <div className="logo-gradient-bg w-4 h-4 rounded-md flex items-center justify-center shrink-0">
-          <span className="text-white text-[9px] font-black leading-none">E</span>
+        <div className="w-4 h-4 rounded-none bg-indigo-600 flex items-center justify-center shrink-0">
+          <span className="text-white text-[10px] font-bold leading-none">E</span>
         </div>
 
-        <span className="font-black text-[11px] tracking-tight" style={{ color: 'var(--titlebar-text)' }}>
+        <span className="font-semibold text-xs tracking-wider" style={{ color: 'var(--titlebar-text)' }}>
           ECOLISA
         </span>
         <span
-          className="text-[9px] font-semibold uppercase tracking-widest hidden sm:inline opacity-40"
-          style={{ color: 'var(--titlebar-text)' }}
+          className="text-[10px] font-medium uppercase tracking-wider hidden sm:inline opacity-70 border-l pl-2"
+          style={{ borderColor: 'var(--titlebar-border)', color: 'var(--titlebar-text)' }}
         >
-          ERP EPST RDC
+          ERP Scolaire · EPST RDC
         </span>
 
-        {/* Pill statut online/offline */}
-        <div className={`titlebar-status-pill ${isOnline ? 'online' : 'offline'} hidden md:inline-flex`}>
-          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${isOnline ? 'bg-emerald-500 dot-pulse' : 'bg-amber-500'}`} />
-          {isOnline ? 'EN LIGNE' : 'HORS-LIGNE'}
-        </div>
+        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
+          isOnline
+            ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+            : 'bg-slate-500/15 text-slate-400 border border-slate-500/30'
+        }`}>
+          <span className={`w-1.5 h-1.5 rounded-none ${isOnline ? 'bg-emerald-400' : 'bg-slate-400'}`} />
+          {isOnline ? 'En ligne' : 'Hors-ligne'}
+        </span>
       </div>
 
-      {/* ── Center: Performance hint ── */}
+      {/* ── Center: Document Title (Drag Area) ── */}
       <div
-        className="hidden lg:flex items-center gap-2.5 text-[9.5px] font-semibold"
-        style={{ ...dragStyle, opacity: 0.42, color: 'var(--titlebar-text)' }}
+        className="hidden md:flex items-center justify-center text-[11px] font-medium tracking-wide opacity-60 truncate px-4 pointer-events-none"
+        style={dragStyle}
       >
-        <div className="flex items-center gap-1.5">
-          <Cpu className="w-3 h-3 text-indigo-400" />
-          <span>Moteur P2P Local · 0.4ms</span>
-        </div>
-        <span className="w-1 h-1 rounded-full bg-current opacity-30" />
-        <div className="flex items-center gap-1">
-          <Command className="w-3 h-3 text-indigo-400" />
-          <span>
-            <kbd
-              className="font-mono text-indigo-400 font-bold px-1 rounded"
-              style={{ background: 'rgba(99,102,241,0.12)' }}
-            >Ctrl+K</kbd> pour la recherche
-          </span>
-        </div>
+        Ecolisa - Système de Gestion Scolaire Offline-First (RDC & Intl)
       </div>
 
-      {/* ── Right: Window Controls ── */}
-      <div className="flex items-center gap-1.5 -mr-1" style={noDragStyle}>
+      {/* ── Right: Native-Style Window Controls (Flush, Height 32px) ── */}
+      <div className="flex items-center h-8" style={noDragStyle}>
         <button
           onClick={handleMinimize}
-          className="w-7 h-6 flex items-center justify-center rounded hover:bg-slate-500/15 active:scale-90 transition-all cursor-pointer"
-          style={{ color: 'var(--titlebar-text)', opacity: 0.65 }}
+          className="w-11 h-8 flex items-center justify-center hover:bg-slate-500/20 active:bg-slate-500/30 transition-colors cursor-pointer"
+          style={{ color: 'var(--titlebar-text)' }}
           title="Réduire"
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={handleMaximize}
-          className="w-7 h-6 flex items-center justify-center rounded hover:bg-slate-500/15 active:scale-90 transition-all cursor-pointer"
-          style={{ color: 'var(--titlebar-text)', opacity: 0.65 }}
-          title={isMaximized ? 'Réduire la taille' : 'Agrandir'}
+          className="w-11 h-8 flex items-center justify-center hover:bg-slate-500/20 active:bg-slate-500/30 transition-colors cursor-pointer"
+          style={{ color: 'var(--titlebar-text)' }}
+          title={isMaximized ? 'Niveau inférieur' : 'Agrandir'}
         >
           {isMaximized ? <Copy className="w-3 h-3 rotate-180" /> : <Square className="w-3 h-3" />}
         </button>
         <button
           onClick={handleClose}
-          className="w-7 h-6 flex items-center justify-center rounded hover:bg-red-500 hover:opacity-100 active:scale-90 transition-all cursor-pointer group"
-          style={{ color: 'var(--titlebar-text)', opacity: 0.65 }}
+          className="w-12 h-8 flex items-center justify-center hover:bg-[#e81123] hover:text-white active:bg-[#c4101f] transition-colors cursor-pointer group"
+          style={{ color: 'var(--titlebar-text)' }}
           title="Fermer"
         >
-          <X className="w-3.5 h-3.5 group-hover:text-white transition-colors" />
+          <X className="w-4 h-4" />
         </button>
       </div>
     </div>

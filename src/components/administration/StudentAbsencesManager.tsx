@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { Eleve, ClasseScolaire, Presence } from '../../types';
+import { formatClassSelectOptions } from '../../utils/academicContext';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
 import { CustomDatePicker } from '../common/CustomDatePicker';
 import { DocumentScanTool } from '../common/DocumentScanTool';
@@ -92,7 +93,7 @@ export const StudentAbsencesManager: React.FC<StudentAbsencesManagerProps> = ({ 
 
   const classFilterOptions: SelectOption[] = useMemo(() => [
     { value: 'ALL', label: 'Toutes les Classes' },
-    ...classes.map(c => ({ value: c.id, label: c.nom })),
+    ...formatClassSelectOptions(classes),
   ], [classes]);
 
   const handleCreateAbsence = async (e: React.FormEvent) => {

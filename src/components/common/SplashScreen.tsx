@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { School } from 'lucide-react';
 import type { SchoolConfig } from '../onboarding/OnboardingWizard';
 
@@ -17,13 +17,24 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   const [isFinishing, setIsFinishing] = useState<boolean>(false);
   const [statusText, setStatusText] = useState<string>('Préparation de votre espace…');
 
+  const onLoadedRef = useRef(onLoaded);
+  useEffect(() => {
+    onLoadedRef.current = onLoaded;
+  }, [onLoaded]);
+
   const steps = [
-    { at: 15, text: 'Vérification du stockage local…' },
-    { at: 40, text: 'Chargement des référentiels EPST…' },
-    { at: 65, text: 'Synchronisation comptes et caisse…' },
-    { at: 85, text: 'Initialisation du portail…' },
+    { at: 20, text: 'Vérification du stockage local…' },
+    { at: 45, text: 'Chargement des référentiels…' },
+    { at: 75, text: 'Initialisation du portail…' },
     { at: 100, text: 'Prêt' },
   ];
+
+  const handleDismiss = () => {
+    setIsFinishing(true);
+    setTimeout(() => {
+      onLoadedRef.current?.();
+    }, 150);
+  };
 
   useEffect(() => {
     let stepIdx = 0;
@@ -36,13 +47,33 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         clearInterval(progressInterval);
         setIsFinishing(true);
         setTimeout(() => {
-          if (onLoaded) onLoaded();
-        }, 350);
+          onLoadedRef.current?.();
+        }, 100);
       }
-    }, 520);
+    }, 150);
 
-    return () => clearInterval(progressInterval);
-  }, [onLoaded]);
+    // Sécurité absolue : débloque automatiquement après 900ms max
+    const safetyTimeout = setTimeout(() => {
+      clearInterval(progressInterval);
+      setIsFinishing(true);
+      setTimeout(() => {
+        onLoadedRef.current?.();
+      }, 50);
+    }, 900);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') {
+        handleDismiss();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      clearInterval(progressInterval);
+      clearTimeout(safetyTimeout);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
 
   const schoolName = schoolConfig?.schoolName || 'ECOLISA';
   const subtitle = schoolConfig?.secopeCode
@@ -51,8 +82,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center transition-all duration-500 ${
-        isFinishing ? 'opacity-0' : 'opacity-100'
+      onClick={handleDismiss}
+      className={`fixed inset-0 z-50 flex items-center justify-center transition-all duration-500 cursor-pointer ${
+        isFinishing ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       style={{ background: isDarkMode ? '#f8fafc' : '#ffffff' }}
     >
@@ -129,6 +161,18 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         >
           {statusText}
         </p>
+
+        {/* Bouton d'accès immédiat anti-blocage */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleDismiss();
+          }}
+          className="mt-4 px-3 py-1 text-[11px] font-semibold text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer border border-transparent hover:border-slate-300 dark:hover:border-slate-700"
+        >
+          Accéder immédiatement →
+        </button>
       </div>
 
       {/* Petit crédit discret en bas */}

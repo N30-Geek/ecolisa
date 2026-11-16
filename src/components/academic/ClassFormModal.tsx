@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, BookOpen, School, UserCheck, Users, Sparkles, AlertCircle } from 'lucide-react';
+import { X, BookOpen, School, UserCheck, Users, Save, AlertCircle } from 'lucide-react';
 import { ClasseScolaire, SalleConfig, MembrePersonnel, AnneeScolaireConfig } from '../../types';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
 import { NumberInput } from '../common/NumberInput';
@@ -149,17 +149,17 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-2xl border-0 shadow-2xl shadow-slate-950/60 overflow-hidden flex flex-col max-h-[90vh] transition-all duration-300"
-        style={{ background: 'var(--bg-surface)' }}
+        className="w-full max-w-3xl rounded-none border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-all duration-200"
+        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
-          className="p-5 border-0 shadow-xs flex items-center justify-between gap-3 shrink-0"
-          style={{ background: 'var(--bg-sunken)' }}
+          className="p-5 border-b shadow-xs flex items-center justify-between gap-3 shrink-0"
+          style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
         >
           <div className="flex items-center gap-3">
-            <div className="p-3 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 shadow-xs">
+            <div className="p-2.5 rounded-none bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
               <BookOpen className="w-5 h-5" />
             </div>
             <div>
@@ -173,16 +173,16 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
+            className="p-2 rounded-none border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body Form */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1 sidebar-scroll">
+        <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto flex-1 sidebar-scroll">
           {error && (
-            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-2">
+            <div className="p-3 rounded-none bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
               <span>{error}</span>
             </div>
@@ -292,11 +292,11 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
           </div>
 
           {/* Footer Actions */}
-          <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800/40 flex items-center justify-end gap-3">
+          <div className="pt-4 mt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl font-bold text-xs hover:bg-slate-500/10 active:scale-[0.97] cursor-pointer transition-all duration-200 shadow-xs"
+              className="px-4 py-2.5 rounded-none font-bold text-xs hover:bg-slate-500/10 cursor-pointer transition-colors shadow-2xs border border-slate-300 dark:border-slate-700"
               style={{ color: 'var(--text-primary)' }}
             >
               Annuler
@@ -305,9 +305,9 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-md shadow-indigo-500/25 hover:shadow-lg hover:shadow-indigo-500/35 flex items-center gap-2 transition-all duration-200 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 border border-indigo-700"
             >
-              <Sparkles className="w-4 h-4 text-amber-300 icon-animated" />
+              <Save className="w-4 h-4 text-emerald-300" />
               <span>{loading ? 'Sauvegarde...' : initialData ? 'Enregistrer les Modifications' : 'Créer la Classe'}</span>
             </button>
           </div>

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Save, Tag, Calculator, Calendar, Trash2, Plus, AlertTriangle, Wallet } from 'lucide-react';
+import { X, Save, Tag, Calculator, Calendar, Trash2, Plus, AlertTriangle, Wallet, Receipt } from 'lucide-react';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
+import { LocalDatabaseService } from '../../services/localDatabase';
 import { CustomSelect } from '../common/CustomSelect';
 import { NumberInput } from '../common/NumberInput';
 import { CustomDatePicker } from '../common/CustomDatePicker';
@@ -49,6 +50,18 @@ export const FeeTypeFormModal: React.FC<FeeTypeFormModalProps> = ({
   });
   const [mode, setMode] = useState<ModePaiementFrais>(fee.modePaiement || 'UNIQUE');
   const [nombreTranches, setNombreTranches] = useState(fee.nombreTranches || 1);
+  const [syncInvoices, setSyncInvoices] = useState<boolean>(true);
+  const [invoiceImpact, setInvoiceImpact] = useState<{ total: number; unpaid: number; paid: number } | null>(null);
+
+  useEffect(() => {
+    if (!fee.id) return;
+    LocalDatabaseService.getInvoices().then(invs => {
+      const related = invs.filter(i => i.lignes?.some(l => l.feeTypeId === fee.id));
+      const paid = related.filter(i => (i.montantPaye || 0) >= (i.montantTotal || 0) - 0.001).length;
+      const unpaid = related.length - paid;
+      setInvoiceImpact({ total: related.length, unpaid, paid });
+    }).catch(() => {});
+  }, [fee.id]);
 
   const activeYear = useMemo(() => {
     return years.find(y => y.id === form.schoolYearId || y.id === form.anneeScolaireId)
@@ -272,7 +285,7 @@ export const FeeTypeFormModal: React.FC<FeeTypeFormModalProps> = ({
     }
 
     // Si les tranches ne correspondent pas au total, on ajuste le montant total
-    const saved: TypeFraisScolaire = {
+    const saved: TypeFraisScolaire & { _syncInvoices?: boolean } = {
       ...form,
       montant: totalTranches || montant,
       modePaiement: mode,
@@ -282,6 +295,7 @@ export const FeeTypeFormModal: React.FC<FeeTypeFormModalProps> = ({
       schoolYearId: form.schoolYearId || activeYear?.id,
       anneeScolaireId: form.anneeScolaireId || activeYear?.id,
       portee: buildPortee,
+      _syncInvoices: syncInvoices,
     };
     onSave(saved);
   };
@@ -292,26 +306,75 @@ export const FeeTypeFormModal: React.FC<FeeTypeFormModalProps> = ({
   return createPortal(
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
       <div
-        className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border shadow-2xl animate-scale-in"
+        className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-none border shadow-2xl animate-scale-in"
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
       >
         {/* Header */}
-        <div className="p-6 border-b flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
+        <div className="p-5 border-b flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/25">
+            <div className="p-2.5 rounded-none bg-emerald-700 text-white shadow-xs">
               <Tag className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>{form.id ? 'Modifier le type de frais' : 'Nouveau type de frais'}</h3>
-              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Configurez le montant, les tranches et la cible.</p>
+              <h3 className="text-base font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                {form.id ? 'Modifier le barème de frais scolaire' : 'Nouveau barème de frais scolaire'}
+              </h3>
+              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                Définition tarifaire officielle, tranches d'exigibilité et synchronisation comptable.
+              </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all">
+          <button onClick={onClose} className="p-2 rounded-none hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-6 space-y-6">
+          {/* ── Impact sur la facturation & la trésorerie scolaire (si modification d'un frais existant) ── */}
+          {form.id && invoiceImpact && invoiceImpact.total > 0 && (
+            <div className="p-4 rounded-none border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  <h5 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                    Impact sur la facturation & les fonds scolaires
+                  </h5>
+                </div>
+                <span className="text-[10px] font-mono font-black px-2 py-0.5 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+                  {invoiceImpact.total} dossier(s) concerné(s)
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-2.5 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 block">Factures soldées (scellées)</span>
+                  <span className="text-sm font-black text-emerald-600">{invoiceImpact.paid} quittance(s)</span>
+                  <p className="text-[10px] text-slate-400 mt-0.5">Titre libératoire juridique scellé, non modifié.</p>
+                </div>
+                <div className="p-2.5 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 block">Factures en attente / partielles</span>
+                  <span className="text-sm font-black text-amber-600">{invoiceImpact.unpaid} facture(s)</span>
+                  <p className="text-[10px] text-slate-400 mt-0.5">Échéanciers ouverts réajustés au nouveau barème.</p>
+                </div>
+              </div>
+              <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={syncInvoices}
+                  onChange={e => setSyncInvoices(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded-none border-slate-400 text-indigo-600 focus:ring-0"
+                />
+                <div className="text-xs">
+                  <span className="font-bold text-slate-800 dark:text-slate-200">
+                    Répercuter automatiquement la modification sur les {invoiceImpact.unpaid} facture(s) non soldées
+                  </span>
+                  <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                    Les factures impayées et les tranches futures seront réévaluées au nouveau montant tarifaire. Les règlements déjà encaissés par la caisse restent préservés et le grand livre comptable sera réaligné sans rupture d'intégrité.
+                  </p>
+                </div>
+              </label>
+            </div>
+          )}
+
           {/* ── Identification ── */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="md:col-span-2">
@@ -517,13 +580,13 @@ export const FeeTypeFormModal: React.FC<FeeTypeFormModalProps> = ({
           </div>
 
           {/* ── Options ── */}
-          <div className="flex flex-wrap items-center gap-6 p-4 rounded-2xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+          <div className="flex flex-wrap items-center gap-6 p-4 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
             <label className="flex items-center gap-2 cursor-pointer" title="Ce frais doit être payé par tous les élèves concernés et sera facturé automatiquement.">
               <input
                 type="checkbox"
                 checked={form.obligatoire}
                 onChange={e => handleChange('obligatoire', e.target.checked)}
-                className="w-4 h-4 rounded border accent-indigo-500 cursor-pointer"
+                className="w-4 h-4 rounded-none border accent-indigo-500 cursor-pointer"
               />
               <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Obligatoire</span>
             </label>
@@ -532,7 +595,7 @@ export const FeeTypeFormModal: React.FC<FeeTypeFormModalProps> = ({
                 type="checkbox"
                 checked={form.payeALInscription !== false}
                 onChange={e => handleChange('payeALInscription', e.target.checked)}
-                className="w-4 h-4 rounded border accent-amber-500 cursor-pointer"
+                className="w-4 h-4 rounded-none border accent-amber-500 cursor-pointer"
               />
               <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Payable à l'inscription</span>
             </label>
@@ -541,7 +604,7 @@ export const FeeTypeFormModal: React.FC<FeeTypeFormModalProps> = ({
                 type="checkbox"
                 checked={form.acceptePartialite !== false}
                 onChange={e => handleChange('acceptePartialite', e.target.checked)}
-                className="w-4 h-4 rounded border accent-cyan-500 cursor-pointer"
+                className="w-4 h-4 rounded-none border accent-cyan-500 cursor-pointer"
               />
               <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Accepte les paiements partiels</span>
             </label>
@@ -550,7 +613,7 @@ export const FeeTypeFormModal: React.FC<FeeTypeFormModalProps> = ({
                 type="checkbox"
                 checked={form.actif !== false}
                 onChange={e => handleChange('actif', e.target.checked)}
-                className="w-4 h-4 rounded border accent-emerald-500 cursor-pointer"
+                className="w-4 h-4 rounded-none border accent-emerald-500 cursor-pointer"
               />
               <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Actif</span>
             </label>
@@ -559,10 +622,10 @@ export const FeeTypeFormModal: React.FC<FeeTypeFormModalProps> = ({
           <button
             onClick={handleSave}
             disabled={!form.nom.trim()}
-            className="w-full rounded-xl py-3.5 text-sm font-black flex items-center justify-center gap-2 transition-all hover:opacity-90 disabled:opacity-50"
-            style={{ background: '#6366f1', color: 'white' }}
+            className="w-full rounded-none py-3.5 text-sm font-black flex items-center justify-center gap-2 transition-all hover:opacity-90 disabled:opacity-50 cursor-pointer"
+            style={{ background: '#4f46e5', color: 'white' }}
           >
-            <Save className="w-4 h-4" /> Enregistrer le type de frais
+            <Save className="w-4 h-4" /> Enregistrer et valider le barème tarifaire
           </button>
         </div>
       </div>

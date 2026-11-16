@@ -21,6 +21,17 @@ import {
   CreditCard,
   Send,
   MessageCircle,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Banknote,
+  Building2,
+  Smartphone,
+  Wallet,
+  Maximize2,
+  Minimize2,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { LocalDatabaseService } from '../../services/localDatabase';
@@ -70,12 +81,27 @@ const uuid = () => {
 
 const invoiceStatusBadge = (statut: string) => {
   if (statut === 'PAYE') {
-    return <span className="chip-tonal chip-tonal-emerald">✓ Soldé</span>;
+    return (
+      <span className="chip-tonal chip-tonal-emerald flex items-center gap-1 font-bold">
+        <CheckCircle2 className="w-3 h-3" />
+        <span>Soldé</span>
+      </span>
+    );
   }
   if (statut === 'PARTIEL') {
-    return <span className="chip-tonal chip-tonal-amber">◑ Partiel</span>;
+    return (
+      <span className="chip-tonal chip-tonal-amber flex items-center gap-1 font-bold">
+        <Clock className="w-3 h-3" />
+        <span>Partiel</span>
+      </span>
+    );
   }
-  return <span className="chip-tonal chip-tonal-rose">✗ Impayé</span>;
+  return (
+    <span className="chip-tonal chip-tonal-rose flex items-center gap-1 font-bold">
+      <AlertCircle className="w-3 h-3" />
+      <span>Impayé</span>
+    </span>
+  );
 };
 
 interface InvoiceTabProps {
@@ -124,6 +150,27 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
   const [paySearch, setPaySearch] = useState('');
   const [payMethodFilter, setPayMethodFilter] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Espaces et Plein Écran
+  const [isFilterCollapsed, setIsFilterCollapsed] = useState(false);
+  const [isTableFullscreen, setIsTableFullscreen] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isTableFullscreen) {
+        setIsTableFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isTableFullscreen]);
+
+  useEffect(() => {
+    if (!isTableFullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [isTableFullscreen]);
 
   const handleSort = (field: string) => {
     if (sortBy === field) {
@@ -329,6 +376,83 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
     return { totalBilled, totalPaid, totalUnpaid, count: filteredInvoices.length, recoveryRate, byStatus, avgInvoice, topUnpaid };
   }, [filteredInvoices, payments, currency, exchangeRate]);
 
+  const renderInvoiceTable = (invoicesList: FactureEleve[], isFullscreen: boolean = false) => (
+    <div className={`modern-table-container ${isFullscreen ? 'flex-1 h-full overflow-auto' : ''}`}>
+      <table className="modern-table w-full">
+        <thead className={isFullscreen ? 'sticky top-0 z-20 shadow-xs' : ''}>
+          <tr className="table-sticky-header">
+            <SortableTh label="N° Facture" field="numeroFacture" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+            <SortableTh label="Élève & Matricule" field="nomEleve" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+            <SortableTh label="Classe" field="nomClasse" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+            <SortableTh label="Montant Total" field="montantTotal" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+            <SortableTh label="Montant Payé" field="montantPaye" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+            <SortableTh label="Reste Dû" field="resteDu" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+            <SortableTh label="Statut" field="statut" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+            <SortableTh label="Échéance" field="dateEcheance" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+            <th className="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {invoicesList.map(inv => {
+            const invTotal = getInvoiceTotal(inv, currency);
+            const invPaid = getInvoicePaid(inv, payments, currency);
+            const remaining = Math.max(0, invTotal - invPaid);
+            const invStatus = getInvoiceStatus(inv, payments, currency);
+            return (
+              <tr key={inv.id} className="group">
+                <td>
+                  <span className="font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-none border border-indigo-500/20">{inv.numeroFacture}</span>
+                </td>
+                <td>
+                  <p className="font-bold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" style={{ color: 'var(--text-primary)' }}>{inv.nomEleve}</p>
+                </td>
+                <td className="text-xs font-semibold text-slate-600 dark:text-slate-300">{inv.nomClasse}</td>
+                <td className="font-semibold text-xs" style={{ color: 'var(--text-primary)' }}>{fmt(invTotal)}</td>
+                <td className="font-bold text-xs text-emerald-600 dark:text-emerald-400">{fmt(invPaid)}</td>
+                <td className="font-semibold text-xs" style={{ color: remaining > 0 ? '#ef4444' : '#10b981' }}>{fmt(remaining)}</td>
+                <td>{invoiceStatusBadge(invStatus)}</td>
+                <td className="text-[11px] font-mono text-slate-400">{inv.dateEcheance?.split('T')[0] || '—'}</td>
+                <td className="text-right">
+                  <ActionMenu
+                    items={[
+                      { label: 'Voir détails', icon: Eye, onClick: () => setViewInvoice(inv) },
+                      ...(invStatus !== 'PAYE' ? [{ label: 'Encaisser', icon: CreditCard, onClick: () => setPayInvoice(inv) }] : []),
+                      {
+                        label: 'Voir reçu',
+                        icon: FileText,
+                        onClick: () => {
+                          const invPayments = payments.filter(p => p.invoiceId === inv.id);
+                          if (invPayments.length > 0) setViewReceipt(invPayments[invPayments.length - 1]);
+                        },
+                      },
+                      { label: 'Imprimer la facture', icon: Printer, onClick: () => setViewInvoice(inv) },
+                      { label: 'Envoyer / Partager', icon: Send, onClick: () => setSendInvoice(inv) },
+                      { label: 'Supprimer', icon: Trash2, onClick: () => handleDelete(inv.id), danger: true, separatorBefore: true },
+                    ]}
+                  />
+                </td>
+              </tr>
+            );
+          })}
+          {invoicesList.length === 0 && !loading && (
+            <tr>
+              <td colSpan={9} className="text-center py-10 text-xs font-semibold text-slate-400">
+                Aucune facture trouvée pour ces critères.
+              </td>
+            </tr>
+          )}
+          {loading && (
+            <tr>
+              <td colSpan={9} className="text-center py-10">
+                <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-500" />
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+
   const analytics = useMemo(() => {
     const byClass = new Map<string, { total: number; paid: number; count: number }>();
     filteredInvoices.forEach(inv => {
@@ -443,7 +567,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-3">
         {[
           { label: 'Factures', val: String(stats.count), color: '#6366f1', icon: Receipt },
           { label: 'Total facturé', val: fmt(stats.totalBilled), color: '#3b82f6', icon: Eye },
@@ -451,54 +575,54 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
           { label: 'Reste à recouvrer', val: fmt(stats.totalUnpaid), color: stats.totalUnpaid > 0 ? '#ef4444' : '#10b981', icon: TrendingDown },
           { label: 'Taux recouvrement', val: `${stats.recoveryRate}%`, color: stats.recoveryRate >= 80 ? '#10b981' : stats.recoveryRate >= 50 ? '#f59e0b' : '#ef4444', icon: Filter },
         ].map(s => (
-          <div key={s.label} className="p-4 rounded-xl flex items-center gap-3" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: `${s.color}12` }}>
-              <s.icon className="w-5 h-5" style={{ color: s.color }} />
+          <div key={s.label} className="p-3 rounded-none flex items-center gap-2.5 border shadow-2xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div className="w-8 h-8 rounded-none flex items-center justify-center shrink-0 border" style={{ background: `${s.color}15`, borderColor: `${s.color}30` }}>
+              <s.icon className="w-4 h-4" style={{ color: s.color }} />
             </div>
-            <div>
-              <p className="text-[18px] font-black" style={{ color: 'var(--text-primary)' }}>{s.val}</p>
-              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{s.label}</p>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{s.val}</p>
+              <p className="text-[10.5px] font-medium truncate" style={{ color: 'var(--text-muted)' }}>{s.label}</p>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <div className="p-3 rounded-xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-          <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Soldées</p>
-          <p className="text-xl font-black text-emerald-600">{stats.byStatus.PAYE}</p>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-4">
+        <div className="p-2.5 rounded-none border shadow-2xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Soldées</p>
+          <p className="text-base font-bold text-emerald-600">{stats.byStatus.PAYE}</p>
         </div>
-        <div className="p-3 rounded-xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-          <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Partielles</p>
-          <p className="text-xl font-black text-amber-600">{stats.byStatus.PARTIEL}</p>
+        <div className="p-2.5 rounded-none border shadow-2xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Partielles</p>
+          <p className="text-base font-bold text-amber-600">{stats.byStatus.PARTIEL}</p>
         </div>
-        <div className="p-3 rounded-xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-          <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Impayées</p>
-          <p className="text-xl font-black text-rose-600">{stats.byStatus.NON_PAYE}</p>
+        <div className="p-2.5 rounded-none border shadow-2xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Impayées</p>
+          <p className="text-base font-bold text-rose-600">{stats.byStatus.NON_PAYE}</p>
         </div>
-        <div className="p-3 rounded-xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-          <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Moyenne / facture</p>
-          <p className="text-xl font-black text-indigo-600">{fmt(stats.avgInvoice)}</p>
+        <div className="p-2.5 rounded-none border shadow-2xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Moyenne / facture</p>
+          <p className="text-base font-bold text-indigo-600">{fmt(stats.avgInvoice)}</p>
           {stats.topUnpaid && (
-            <p className="text-[10px] text-slate-500 mt-1 truncate" title={stats.topUnpaid.nomEleve}>Max impayé: {fmt(stats.topUnpaid.remaining)}</p>
+            <p className="text-[10px] text-slate-500 mt-0.5 truncate" title={stats.topUnpaid.nomEleve}>Max impayé: {fmt(stats.topUnpaid.remaining)}</p>
           )}
         </div>
       </div>
 
       {filteredInvoices.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
           {/* Graphique barres - Recouvrement par classe */}
-          <div className="p-5 rounded-2xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-            <div className="flex items-center gap-2 mb-4">
-              <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600">
-                <Filter className="w-4 h-4" />
+          <div className="p-3.5 rounded-none border shadow-2xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div className="flex items-center gap-2 mb-3">
+              <div className="w-7 h-7 rounded-none bg-indigo-500/10 text-indigo-600 flex items-center justify-center border border-indigo-500/20">
+                <Filter className="w-3.5 h-3.5" />
               </div>
               <div>
-                <h3 className="text-sm font-black" style={{ color: 'var(--text-primary)' }}>Recouvrement par classe</h3>
-                <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Facturé vs Payé</p>
+                <h3 className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>Recouvrement par classe</h3>
+                <p className="text-[10px] text-slate-400">Facturé vs Payé</p>
               </div>
             </div>
-            <div className="h-[240px]">
+            <div className="h-[220px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={analytics.byClass.slice(0, 8)} margin={{ top: 12, right: 12, left: 8, bottom: 8 }}>
                   <CartesianGrid strokeDasharray="4 4" stroke="var(--border)" opacity={0.4} vertical={false} />
@@ -523,40 +647,40 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                     contentStyle={{
                       background: 'var(--bg-surface)',
                       border: '1px solid var(--border)',
-                      borderRadius: '12px',
-                      fontSize: '12px',
-                      boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
+                      borderRadius: '0px',
+                      fontSize: '11px',
+                      boxShadow: 'var(--shadow-sm)',
                       color: 'var(--text-primary)',
                     }}
                     formatter={(v: number) => [fmt(v), '']}
-                    labelStyle={{ color: 'var(--text-primary)', fontWeight: 700, marginBottom: '4px' }}
+                    labelStyle={{ color: 'var(--text-primary)', fontWeight: 600, marginBottom: '2px' }}
                   />
                   <Legend
-                    wrapperStyle={{ fontSize: 11, paddingTop: '8px' }}
-                    iconType="circle"
+                    wrapperStyle={{ fontSize: 11, paddingTop: '4px' }}
+                    iconType="rect"
                     verticalAlign="top"
                     align="right"
                     height={24}
                   />
-                  <Bar dataKey="total" name="Facturé" fill="#6366f1" radius={[6, 6, 0, 0]} maxBarSize={40} barSize={24} />
-                  <Bar dataKey="paid" name="Payé" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={40} barSize={24} />
+                  <Bar dataKey="total" name="Facturé" fill="#6366f1" radius={[0, 0, 0, 0]} maxBarSize={40} barSize={24} />
+                  <Bar dataKey="paid" name="Payé" fill="#10b981" radius={[0, 0, 0, 0]} maxBarSize={40} barSize={24} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
 
           {/* Graphique donut - Répartition par statut */}
-          <div className="p-5 rounded-2xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-            <div className="flex items-center gap-2 mb-4">
-              <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600">
-                <Eye className="w-4 h-4" />
+          <div className="p-3.5 rounded-none border shadow-2xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div className="flex items-center gap-2 mb-3">
+              <div className="w-7 h-7 rounded-none bg-amber-500/10 text-amber-600 flex items-center justify-center border border-amber-500/20">
+                <Eye className="w-3.5 h-3.5" />
               </div>
               <div>
-                <h3 className="text-sm font-black" style={{ color: 'var(--text-primary)' }}>Répartition par statut</h3>
-                <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{filteredInvoices.length} factures au total</p>
+                <h3 className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>Répartition par statut</h3>
+                <p className="text-[10px] text-slate-400">{filteredInvoices.length} factures au total</p>
               </div>
             </div>
-            <div className="h-[240px]">
+            <div className="h-[220px]">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
@@ -571,10 +695,10 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                     cy="45%"
                     innerRadius={52}
                     outerRadius={78}
-                    cornerRadius={8}
-                    paddingAngle={4}
+                    cornerRadius={0}
+                    paddingAngle={2}
                     stroke="var(--bg-surface)"
-                    strokeWidth={3}
+                    strokeWidth={2}
                   >
                     {[
                       { name: 'Soldée', value: stats.byStatus.PAYE, color: '#10b981' },
@@ -588,16 +712,16 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                     contentStyle={{
                       background: 'var(--bg-surface)',
                       border: '1px solid var(--border)',
-                      borderRadius: '12px',
-                      fontSize: '12px',
-                      boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
+                      borderRadius: '0px',
+                      fontSize: '11px',
+                      boxShadow: 'var(--shadow-sm)',
                       color: 'var(--text-primary)',
                     }}
                     formatter={(v: number, n: string, p: any) => [
                       `${v} (${filteredInvoices.length > 0 ? Math.round((v / filteredInvoices.length) * 100) : 0}%)`,
                       n,
                     ]}
-                    labelStyle={{ color: 'var(--text-primary)', fontWeight: 700, marginBottom: '4px' }}
+                    labelStyle={{ color: 'var(--text-primary)', fontWeight: 600, marginBottom: '2px' }}
                   />
                 </PieChart>
               </ResponsiveContainer>
@@ -610,10 +734,10 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                 { label: 'Partielle', value: stats.byStatus.PARTIEL, color: '#f59e0b', bg: 'bg-amber-500/10', text: 'text-amber-600' },
                 { label: 'Impayée', value: stats.byStatus.NON_PAYE, color: '#ef4444', bg: 'bg-rose-500/10', text: 'text-rose-600' },
               ].map(s => (
-                <div key={s.label} className={`p-2.5 rounded-xl border ${s.bg} flex flex-col items-center gap-1`} style={{ borderColor: `${s.color}30` }}>
-                  <span className={`text-xs font-black ${s.text}`}>{s.value}</span>
+                <div key={s.label} className={`p-2.5 rounded-none border ${s.bg} flex flex-col items-center gap-1`} style={{ borderColor: `${s.color}30` }}>
+                  <span className={`text-xs font-semibold ${s.text}`}>{s.value}</span>
                   <span className="text-[10px] font-bold" style={{ color: 'var(--text-muted)' }}>{s.label}</span>
-                  <span className="text-[10px] font-black" style={{ color: s.color }}>
+                  <span className="text-[10px] font-semibold" style={{ color: s.color }}>
                     {filteredInvoices.length > 0 ? Math.round((s.value / filteredInvoices.length) * 100) : 0}%
                   </span>
                 </div>
@@ -624,153 +748,113 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
       )}
 
       <div className="section-card">
-        <div className="p-4 border-b flex flex-wrap items-center gap-3" style={{ borderColor: 'var(--border)' }}>
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'var(--text-muted)' }} />
-            <input
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Rechercher une facture, un eleve..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl border text-sm outline-none"
-              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-            />
-          </div>
-          <CustomSelect
-            options={[{ value: '', label: 'Tous statuts' }, { value: 'NON_PAYE', label: 'Impayé' }, { value: 'PARTIEL', label: 'Partiel' }, { value: 'PAYE', label: 'Soldé' }]}
-            value={statusFilter}
-            onChange={setStatusFilter}
-            className="w-36"
-          />
-          <CustomSelect
-            options={[{ value: '', label: 'Toutes années' }, ...years.map(y => ({ value: y.id, label: y.nom }))]}
-            value={yearFilter}
-            onChange={setYearFilter}
-            className="w-40"
-          />
-          <CustomSelect
-            options={[{ value: '', label: 'Toutes classes' }, ...Array.from(new Set(invoices.map(i => i.nomClasse).filter(Boolean))).sort().map(c => ({ value: c, label: c }))]}
-            value={classFilter}
-            onChange={setClassFilter}
-            className="w-40"
-          />
-          <CustomSelect
-            options={[{ value: '', label: 'Toutes options' }, ...Array.from(new Set(students.map(s => getStudentOption(s, classes)).filter(Boolean))).sort().map(o => ({ value: o, label: getOptionLabel(o) }))]}
-            value={optionFilter}
-            onChange={setOptionFilter}
-            className="w-36"
-          />
-          <CustomSelect
-            options={[{ value: '', label: 'Toutes devises' }, ...currencies.map(c => ({ value: c.code, label: `${c.code} (${c.symbol || c.code})` }))]}
-            value={deviseFilter}
-            onChange={setDeviseFilter}
-            className="w-36"
-          />
-          <CustomSelect
-            options={[
-              { value: 'dateEcheance', label: 'Tri : Échéance' },
-              { value: 'dernierEncaissement', label: 'Tri : Dernier encaissement' },
-              { value: 'montantTotal', label: 'Tri : Montant total' },
-              { value: 'resteDu', label: 'Tri : Reste dû' },
-              { value: 'nomEleve', label: 'Tri : Élève' },
-            ]}
-            value={sortBy}
-            onChange={setSortBy}
-            className="w-44"
-          />
+        {/* EN-TÊTE DE LA BARRE D'OUTILS ET FILTRES */}
+        <div className="p-4 border-b flex flex-wrap items-center justify-between gap-3" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-2">
-            <DatePicker value={dateFrom} onChange={setDateFrom} className="w-36" />
-            <span className="text-xs text-slate-400">-</span>
-            <DatePicker value={dateTo} onChange={setDateTo} className="w-36" />
-          </div>
-          <div className="flex items-center gap-2">
-            <NumberInput value={amountMin} onChange={setAmountMin} min={0} placeholder="Min" className="input text-xs py-2 w-24" />
-            <span className="text-xs text-slate-400">-</span>
-            <NumberInput value={amountMax} onChange={setAmountMax} min={0} placeholder="Max" className="input text-xs py-2 w-24" />
-          </div>
-          {(classFilter || optionFilter || statusFilter || yearFilter || search || deviseFilter || dateFrom || dateTo || amountMin || amountMax) && (
             <button
-              onClick={() => { setClassFilter(''); setOptionFilter(''); setStatusFilter(''); setSearch(''); setYearFilter(activeSchoolYear || ''); setDeviseFilter(''); setDateFrom(''); setDateTo(''); setAmountMin(0); setAmountMax(0); }}
-              className="px-3 py-1.5 rounded-xl text-[11px] font-bold border border-rose-500/30 bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 transition-all"
+              onClick={() => setIsFilterCollapsed(!isFilterCollapsed)}
+              className="px-3 py-1.5 rounded-none border text-xs font-semibold hover:bg-slate-500/10 flex items-center gap-1.5 transition-all cursor-pointer"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              title={isFilterCollapsed ? "Déployer les filtres avancés" : "Réduire les filtres pour agrandir la vue tableau"}
             >
-              Effacer filtres
+              {isFilterCollapsed ? <ChevronDown className="w-3.5 h-3.5 text-indigo-500" /> : <ChevronUp className="w-3.5 h-3.5 text-indigo-500" />}
+              <span>{isFilterCollapsed ? 'Afficher Filtres' : 'Réduire Filtres'}</span>
             </button>
-          )}
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-none bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">
+              {filteredInvoices.length} facture{filteredInvoices.length > 1 ? 's' : ''}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsTableFullscreen(true)}
+              className="px-2.5 py-1.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+              title="Afficher la table de facturation en plein écran (Focus Table)"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>Plein Écran Table</span>
+            </button>
+          </div>
         </div>
 
-        <div className="modern-table-container">
-          <table className="modern-table w-full">
-            <thead>
-              <tr className="table-sticky-header">
-                <SortableTh label="N° Facture" field="numeroFacture" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <SortableTh label="Élève & Matricule" field="nomEleve" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <SortableTh label="Classe" field="nomClasse" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <SortableTh label="Montant Total" field="montantTotal" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <SortableTh label="Montant Payé" field="montantPaye" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <SortableTh label="Reste Dû" field="resteDu" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <SortableTh label="Statut" field="statut" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <SortableTh label="Échéance" field="dateEcheance" currentSortField={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <th className="text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {paginatedInvoices.map(inv => {
-                const invTotal = getInvoiceTotal(inv, currency);
-                const invPaid = getInvoicePaid(inv, payments, currency);
-                const remaining = Math.max(0, invTotal - invPaid);
-                const invStatus = getInvoiceStatus(inv, payments, currency);
-                return (
-                  <tr key={inv.id} className="group">
-                    <td>
-                      <span className="font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-md border border-indigo-500/20">{inv.numeroFacture}</span>
-                    </td>
-                    <td>
-                      <p className="font-bold text-xs group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" style={{ color: 'var(--text-primary)' }}>{inv.nomEleve}</p>
-                    </td>
-                    <td className="text-xs font-semibold text-slate-600 dark:text-slate-300">{inv.nomClasse}</td>
-                    <td className="font-black text-xs" style={{ color: 'var(--text-primary)' }}>{fmt(invTotal)}</td>
-                    <td className="font-bold text-xs text-emerald-600 dark:text-emerald-400">{fmt(invPaid)}</td>
-                    <td className="font-black text-xs" style={{ color: remaining > 0 ? '#ef4444' : '#10b981' }}>{fmt(remaining)}</td>
-                    <td>{invoiceStatusBadge(invStatus)}</td>
-                    <td className="text-[11px] font-mono text-slate-400">{inv.dateEcheance?.split('T')[0] || '—'}</td>
-                    <td className="text-right">
-                      <ActionMenu
-                        items={[
-                          { label: 'Voir détails', icon: Eye, onClick: () => setViewInvoice(inv) },
-                          ...(invStatus !== 'PAYE' ? [{ label: 'Encaisser', icon: CreditCard, onClick: () => setPayInvoice(inv) }] : []),
-                          {
-                            label: 'Voir reçu',
-                            icon: FileText,
-                            onClick: () => {
-                              const invPayments = payments.filter(p => p.invoiceId === inv.id);
-                              if (invPayments.length > 0) setViewReceipt(invPayments[invPayments.length - 1]);
-                            },
-                          },
-                          { label: 'Imprimer la facture', icon: Printer, onClick: () => setViewInvoice(inv) },
-                          { label: 'Envoyer / Partager', icon: Send, onClick: () => setSendInvoice(inv) },
-                          { label: 'Supprimer', icon: Trash2, onClick: () => handleDelete(inv.id), danger: true, separatorBefore: true },
-                        ]}
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-              {filteredInvoices.length === 0 && !loading && (
-                <tr>
-                  <td colSpan={9} className="text-center py-10 text-xs font-semibold text-slate-400">
-                    Aucune facture trouvée pour ces critères.
-                  </td>
-                </tr>
-              )}
-              {loading && (
-                <tr>
-                  <td colSpan={9} className="text-center py-10">
-                    <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-500" />
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        {/* FILTRES AVANCÉS */}
+        {!isFilterCollapsed && (
+          <div className="p-4 border-b flex flex-wrap items-center gap-3 bg-slate-50/50 dark:bg-slate-900/30" style={{ borderColor: 'var(--border)' }}>
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'var(--text-muted)' }} />
+              <input
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Rechercher une facture, un eleve..."
+                className="w-full pl-9 pr-3 py-2 rounded-none border text-sm outline-none"
+                style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              />
+            </div>
+            <CustomSelect
+              options={[{ value: '', label: 'Tous statuts' }, { value: 'NON_PAYE', label: 'Impayé' }, { value: 'PARTIEL', label: 'Partiel' }, { value: 'PAYE', label: 'Soldé' }]}
+              value={statusFilter}
+              onChange={setStatusFilter}
+              className="w-36"
+            />
+            <CustomSelect
+              options={[{ value: '', label: 'Toutes années' }, ...years.map(y => ({ value: y.id, label: y.nom }))]}
+              value={yearFilter}
+              onChange={setYearFilter}
+              className="w-40"
+            />
+            <CustomSelect
+              options={[{ value: '', label: 'Toutes classes' }, ...Array.from(new Set(invoices.map(i => i.nomClasse).filter(Boolean))).sort().map(c => ({ value: c, label: c }))]}
+              value={classFilter}
+              onChange={setClassFilter}
+              className="w-40"
+            />
+            <CustomSelect
+              options={[{ value: '', label: 'Toutes options' }, ...Array.from(new Set(students.map(s => getStudentOption(s, classes)).filter(Boolean))).sort().map(o => ({ value: o, label: getOptionLabel(o) }))]}
+              value={optionFilter}
+              onChange={setOptionFilter}
+              className="w-36"
+            />
+            <CustomSelect
+              options={[{ value: '', label: 'Toutes devises' }, ...currencies.map(c => ({ value: c.code, label: `${c.code} (${c.symbol || c.code})` }))]}
+              value={deviseFilter}
+              onChange={setDeviseFilter}
+              className="w-36"
+            />
+            <CustomSelect
+              options={[
+                { value: 'dateEcheance', label: 'Tri : Échéance' },
+                { value: 'dernierEncaissement', label: 'Tri : Dernier encaissement' },
+                { value: 'montantTotal', label: 'Tri : Montant total' },
+                { value: 'resteDu', label: 'Tri : Reste dû' },
+                { value: 'nomEleve', label: 'Tri : Élève' },
+              ]}
+              value={sortBy}
+              onChange={setSortBy}
+              className="w-44"
+            />
+            <div className="flex items-center gap-2">
+              <DatePicker value={dateFrom} onChange={setDateFrom} className="w-36" />
+              <span className="text-xs text-slate-400">-</span>
+              <DatePicker value={dateTo} onChange={setDateTo} className="w-36" />
+            </div>
+            <div className="flex items-center gap-2">
+              <NumberInput value={amountMin} onChange={setAmountMin} min={0} placeholder="Min" className="input text-xs py-2 w-24" />
+              <span className="text-xs text-slate-400">-</span>
+              <NumberInput value={amountMax} onChange={setAmountMax} min={0} placeholder="Max" className="input text-xs py-2 w-24" />
+            </div>
+            {(classFilter || optionFilter || statusFilter || yearFilter || search || deviseFilter || dateFrom || dateTo || amountMin || amountMax) && (
+              <button
+                onClick={() => { setClassFilter(''); setOptionFilter(''); setStatusFilter(''); setSearch(''); setYearFilter(activeSchoolYear || ''); setDeviseFilter(''); setDateFrom(''); setDateTo(''); setAmountMin(0); setAmountMax(0); }}
+                className="px-3 py-1.5 rounded-none text-[11px] font-bold border border-rose-500/30 bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 transition-all cursor-pointer"
+              >
+                Effacer filtres
+              </button>
+            )}
+          </div>
+        )}
+
+        {renderInvoiceTable(paginatedInvoices, false)}
         {filteredInvoices.length > 0 && (
           <PaginationBar
             totalItems={filteredInvoices.length}
@@ -783,20 +867,20 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
       </div>
 
       {/* ── HISTORIQUE DES ENCAISSEMENTS ── */}
-      <div className="rounded-2xl border shadow-xs transition-colors overflow-hidden mt-6" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+      <div className="rounded-none border shadow-xs transition-colors overflow-hidden mt-5" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
 
         {/* En-tête avec KPIs de synthèse */}
-        <div className="p-4 sm:p-5 border-b" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                <Receipt className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+        <div className="p-3 sm:p-3.5 border-b" style={{ borderColor: 'var(--border)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-none bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
+                <Receipt className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               </div>
               <div>
-                <h3 className="font-black text-sm" style={{ color: 'var(--text-primary)' }}>Encaissements Effectués</h3>
-                <p className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>Journal complet des paiements reçus</p>
+                <h3 className="font-semibold text-xs" style={{ color: 'var(--text-primary)' }}>Encaissements Effectués</h3>
+                <p className="text-[10px] text-slate-400">Journal complet des paiements reçus</p>
               </div>
-              <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-none bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
                 {payments.length} reçus
               </span>
             </div>
@@ -825,11 +909,11 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                   bg: 'bg-violet-500/8 border-violet-500/20',
                 },
               ].map(kpi => (
-                <div key={kpi.label} className={`px-3 py-1.5 rounded-xl border text-center ${kpi.bg}`} style={{ borderColor: 'var(--border)' }}>
-                  <p className={`text-sm font-black ${kpi.color}`}>
+                <div key={kpi.label} className={`px-2.5 py-1 rounded-none border text-center ${kpi.bg}`} style={{ borderColor: 'var(--border)' }}>
+                  <p className={`text-xs font-semibold ${kpi.color}`}>
                     {kpi.value}{kpi.suffix ? ` ${kpi.suffix}` : ''}
                   </p>
-                  <p className="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">{kpi.label}</p>
+                  <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">{kpi.label}</p>
                 </div>
               ))}
             </div>
@@ -838,10 +922,10 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
           {/* Barre de recherche + tri dédiés à la liste des encaissements */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[200px]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
               <input
                 placeholder="Rechercher un reçu, élève, caissier..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl border text-xs outline-none transition-all"
+                className="w-full h-8 pl-8 pr-3 rounded-none border text-xs outline-none transition-colors"
                 style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                 value={paySearch}
                 onChange={e => {
@@ -853,12 +937,12 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
             <CustomSelect
               options={[
                 { value: '', label: 'Tous les modes' },
-                { value: 'CASH', label: '💵 Espèces' },
-                { value: 'BANK', label: '🏦 Virement' },
-                { value: 'FLEXPAY_MPESA', label: '📱 M-Pesa' },
-                { value: 'FLEXPAY_ORANGE', label: '📱 Orange Money' },
-                { value: 'FLEXPAY_AIRTEL', label: '📱 Airtel Money' },
-                { value: 'FLUTTERWAVE_CARTE', label: '💳 Carte' },
+                { value: 'CASH', label: 'Espèces' },
+                { value: 'BANK', label: 'Virement bancaire' },
+                { value: 'FLEXPAY_MPESA', label: 'Vodacom M-Pesa' },
+                { value: 'FLEXPAY_ORANGE', label: 'Orange Money' },
+                { value: 'FLEXPAY_AIRTEL', label: 'Airtel Money' },
+                { value: 'FLUTTERWAVE_CARTE', label: 'Carte bancaire' },
               ]}
               value={payMethodFilter}
               onChange={v => { setPayMethodFilter(v); setPayPage(1); }}
@@ -873,7 +957,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
         <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
           {paginatedPayments.length === 0 && (
             <div className="flex flex-col items-center justify-center py-16 gap-3">
-              <div className="p-4 rounded-2xl bg-slate-500/8 border border-slate-500/15">
+              <div className="p-4 rounded-none bg-slate-500/8 border border-slate-500/15">
                 <Receipt className="w-8 h-8 text-slate-400" />
               </div>
               <p className="text-sm font-bold text-slate-400">Aucun encaissement enregistré</p>
@@ -882,87 +966,112 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
           )}
 
           {paginatedPayments.map((p, idx) => {
-            const amount = getPaymentAmount(p, currency);
-            const methodMeta: Record<string, { icon: string; label: string; color: string; bg: string }> = {
-              CASH:              { icon: '💵', label: 'Espèces',       color: 'text-amber-700 dark:text-amber-300',   bg: 'bg-amber-500/10 border-amber-500/20' },
-              BANK:              { icon: '🏦', label: 'Virement',      color: 'text-blue-700 dark:text-blue-300',     bg: 'bg-blue-500/10 border-blue-500/20' },
-              FLEXPAY_MPESA:     { icon: '📱', label: 'M-Pesa',        color: 'text-rose-700 dark:text-rose-300',     bg: 'bg-rose-500/10 border-rose-500/20' },
-              FLEXPAY_ORANGE:    { icon: '📱', label: 'Orange Money',  color: 'text-orange-700 dark:text-orange-300', bg: 'bg-orange-500/10 border-orange-500/20' },
-              FLEXPAY_AIRTEL:    { icon: '📱', label: 'Airtel Money',  color: 'text-red-700 dark:text-red-300',       bg: 'bg-red-500/10 border-red-500/20' },
-              FLUTTERWAVE_CARTE: { icon: '💳', label: 'Carte bancaire',color: 'text-violet-700 dark:text-violet-300', bg: 'bg-violet-500/10 border-violet-500/20' },
+            const amount = p.devise === currency ? p.montantPaye : getPaymentAmount(p, currency);
+            const methodMeta: Record<string, { Icon: any; label: string; color: string; bg: string }> = {
+              CASH:              { Icon: Banknote,   label: 'Espèces',         color: 'text-amber-700 dark:text-amber-300',   bg: 'bg-amber-500/10 border-amber-500/20' },
+              BANK:              { Icon: Building2,  label: 'Virement',        color: 'text-blue-700 dark:text-blue-300',     bg: 'bg-blue-500/10 border-blue-500/20' },
+              FLEXPAY_MPESA:     { Icon: Smartphone, label: 'M-Pesa',          color: 'text-rose-700 dark:text-rose-300',     bg: 'bg-rose-500/10 border-rose-500/20' },
+              FLEXPAY_ORANGE:    { Icon: Smartphone, label: 'Orange Money',    color: 'text-orange-700 dark:text-orange-300', bg: 'bg-orange-500/10 border-orange-500/20' },
+              FLEXPAY_AIRTEL:    { Icon: Smartphone, label: 'Airtel Money',    color: 'text-red-700 dark:text-red-300',       bg: 'bg-red-500/10 border-red-500/20' },
+              FLUTTERWAVE_CARTE: { Icon: CreditCard, label: 'Carte bancaire',  color: 'text-violet-700 dark:text-violet-300', bg: 'bg-violet-500/10 border-violet-500/20' },
             };
-            const meta = methodMeta[p.moyenPaiement] || { icon: '💰', label: p.moyenPaiement, color: 'text-slate-600', bg: 'bg-slate-500/10 border-slate-500/20' };
-            const initials = (p.nomCaissier || 'CA').split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase();
-            const dateStr = p.dateCreation ? new Date(p.dateCreation).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+            const meta = methodMeta[p.moyenPaiement] || { Icon: Wallet, label: p.moyenPaiement, color: 'text-slate-600', bg: 'bg-slate-500/10 border-slate-500/20' };
+            const cashierName = p.nomCaissier || (p as any).encaissePar || (p as any).encaisse_par || 'Caissier';
+            const initials = cashierName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase();
+            const rawDate = p.dateCreation || (p as any).datePaiement || (p as any).date_paiement;
+            const dateStr = rawDate ? new Date(rawDate).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+            
+            // Résolution automatique du nom d'élève pour garantir 0 ligne avec « — » vide
+            const invMatch = invoices.find(i => i.id === p.invoiceId);
+            const stuMatch = students.find(s => s.id === (p.eleveId || invMatch?.eleveId));
+            const studentDisplayName = p.nomEleve && p.nomEleve !== '—'
+              ? p.nomEleve
+              : invMatch?.nomEleve && invMatch.nomEleve !== '—'
+                ? invMatch.nomEleve
+                : stuMatch
+                  ? `${stuMatch.prenom} ${stuMatch.nom}`
+                  : (p.registrationNumber ? `Élève (${p.registrationNumber})` : 'Élève Établissement');
+            const studentMatricule = (p.registrationNumber && p.registrationNumber !== '—')
+              ? p.registrationNumber
+              : (invMatch as any)?.registrationNumber || (invMatch as any)?.matriculeEleve || stuMatch?.registrationNumber || '';
 
             return (
               <div
                 key={p.id}
-                className="group flex items-center gap-4 px-4 sm:px-5 py-3.5 hover:bg-slate-500/4 transition-colors cursor-default"
-                style={{ animationDelay: `${idx * 20}ms` }}
+                className="group flex items-center gap-2.5 px-3 py-1.5 hover:bg-slate-500/5 transition-colors cursor-default border-b border-slate-100 dark:border-slate-800/60"
+                style={{ animationDelay: `${idx * 15}ms` }}
               >
-                {/* Numéro d'ordre & icône de méthode */}
-                <div className="flex flex-col items-center gap-1 min-w-[28px]">
-                  <span className="text-[9.5px] font-black text-slate-400 tabular-nums">#{(payPage - 1) * payPageSize + idx + 1}</span>
-                  <span className="text-base">{meta.icon}</span>
+                {/* Numéro d'ordre & icône de méthode compacte */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[10px] font-mono text-slate-400 tabular-nums w-6 text-right">#{(payPage - 1) * payPageSize + idx + 1}</span>
+                  <div className={`p-1 rounded-none border ${meta.bg}`}>
+                    <meta.Icon className={`w-3 h-3 ${meta.color}`} />
+                  </div>
                 </div>
 
                 {/* Numéro de reçu */}
-                <div className="min-w-[130px] hidden sm:block">
-                  <span className="font-mono text-[10.5px] font-black text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-lg border border-emerald-500/25 inline-block">
+                <div className="min-w-[110px] hidden sm:block shrink-0">
+                  <span className="font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded-none border border-emerald-500/25 inline-block">
                     {p.numeroRecu}
                   </span>
                 </div>
 
-                {/* Élève */}
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-xs truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" style={{ color: 'var(--text-primary)' }}>
-                    {p.nomEleve}
+                {/* Élève & Matricule alignés */}
+                <div className="flex-1 min-w-0 flex items-center gap-2">
+                  <p className="font-semibold text-xs truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" style={{ color: 'var(--text-primary)' }}>
+                    {studentDisplayName}
                   </p>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-[10px] font-mono text-slate-400">{p.registrationNumber || '—'}</span>
-                    {p.reference && (
-                      <span className="text-[9.5px] font-bold text-slate-400 bg-slate-500/10 px-1.5 py-0.5 rounded border border-slate-500/20">
-                        Réf: {p.reference}
-                      </span>
-                    )}
-                  </div>
+                  {studentMatricule && (
+                    <span className="text-[10px] font-mono text-slate-400 shrink-0">{studentMatricule}</span>
+                  )}
+                  {p.reference && (
+                    <span className="text-[9px] text-slate-400 bg-slate-500/10 px-1 py-0.2 rounded-none border border-slate-500/20 shrink-0 hidden xl:inline-block">
+                      Réf: {p.reference}
+                    </span>
+                  )}
                 </div>
 
                 {/* Badge mode de paiement */}
-                <div className="hidden md:flex">
-                  <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10.5px] font-black ${meta.color} ${meta.bg}`}>
-                    <span className="text-sm leading-none">{meta.icon}</span>
-                    {meta.label}
+                <div className="hidden md:flex shrink-0">
+                  <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-none border text-[10px] font-medium ${meta.color} ${meta.bg}`}>
+                    <meta.Icon className="w-3 h-3" />
+                    <span>{meta.label}</span>
                   </span>
                 </div>
 
                 {/* Avatar caissier */}
-                <div className="hidden lg:flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center">
-                    <span className="text-[9px] font-black text-indigo-600 dark:text-indigo-400">{initials}</span>
+                <div className="hidden lg:flex items-center gap-1.5 shrink-0 min-w-[110px]">
+                  <div className="w-5 h-5 rounded-none bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center">
+                    <span className="text-[8.5px] font-bold text-indigo-600 dark:text-indigo-400">{initials}</span>
                   </div>
-                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 max-w-[90px] truncate">{p.nomCaissier}</span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[90px] truncate">{cashierName}</span>
                 </div>
 
                 {/* Montant — ancré à droite */}
-                <div className="text-right min-w-[90px]">
-                  <p className="text-sm font-black text-emerald-600 dark:text-emerald-400 tabular-nums">{fmt(amount, currency)}</p>
-                  <p className="text-[9.5px] font-mono text-slate-400 mt-0.5">{dateStr}</p>
+                <div className="text-right min-w-[95px] shrink-0">
+                  <div className="flex items-center justify-end gap-1.5">
+                    <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">{fmt(amount, currency)}</span>
+                    {p.devise && p.devise !== currency && (
+                      <span className="text-[9px] text-slate-400 tabular-nums">
+                        (Orig. {formatCurrency(p.montantPaye, p.devise, p.devise, exchangeRate)})
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[9.5px] font-mono text-slate-400 leading-none">{dateStr}</p>
                 </div>
 
-                {/* Actions rapides : toujours visibles sur hover */}
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-1">
+                {/* Actions rapides */}
+                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity ml-1 shrink-0">
                   <button
                     onClick={() => setViewReceipt(p)}
-                    className="p-1.5 rounded-lg hover:bg-indigo-500/10 text-indigo-500 hover:text-indigo-600 transition-colors cursor-pointer"
+                    className="p-1 rounded-none hover:bg-indigo-500/10 text-indigo-500 hover:text-indigo-600 transition-colors cursor-pointer"
                     title="Voir & Imprimer le reçu"
                   >
                     <Printer className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={() => setViewReceipt(p)}
-                    className="p-1.5 rounded-lg hover:bg-emerald-500/10 text-emerald-500 hover:text-emerald-600 transition-colors cursor-pointer"
+                    className="p-1 rounded-none hover:bg-emerald-500/10 text-emerald-500 hover:text-emerald-600 transition-colors cursor-pointer"
                     title="Aperçu du ticket"
                   >
                     <FileText className="w-3.5 h-3.5" />
@@ -1044,6 +1153,128 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
           classes={classes}
           onClose={() => setShowExportModal(false)}
         />
+      )}
+
+      {/* ================= MODALE SOUS-FENÊTRE PLEIN ÉCRAN FACTURATION ================= */}
+      {isTableFullscreen && createPortal(
+        <div
+          className="fixed inset-0 z-[99999] flex flex-col font-sans animate-fade-in"
+          style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+        >
+          {/* LIGNE 1 : EN-TÊTE NAVIGATION PLEIN ÉCRAN */}
+          <div
+            className="h-12 px-4 border-b flex items-center justify-between gap-3 shrink-0 shadow-xs"
+            style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+          >
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="w-7 h-7 rounded-none bg-indigo-600 text-white flex items-center justify-center font-semibold shrink-0">
+                <Receipt className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-xs sm:text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+                  Facturation & Écolages · Plein Écran
+                </h2>
+                <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  {filteredInvoices.length} factures · Facturé: <strong className="font-mono" style={{ color: 'var(--text-primary)' }}>{fmt(stats.totalBilled)}</strong> · Recouvré: <strong className="text-emerald-500 font-mono">{fmt(stats.totalPaid)}</strong> · Reste: <strong className="text-rose-500 font-mono">{fmt(stats.totalUnpaid)}</strong>
+                </p>
+              </div>
+            </div>
+
+            {/* Quick search (fluide plein conteneur) & Filters */}
+            <div className="flex items-center gap-2 flex-1 justify-end max-w-3xl">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Rechercher facture, élève..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1 rounded-none border text-xs focus:outline-none focus:border-indigo-500 font-medium transition-colors"
+                  style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                />
+                {search && (
+                  <button
+                    onClick={() => setSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              {/* Statut filter */}
+              <div className="flex items-center border px-2 py-0.5 rounded-none shrink-0" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <option value="" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Tous statuts</option>
+                  <option value="NON_PAYE" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Impayé ({stats.byStatus.NON_PAYE})</option>
+                  <option value="PARTIEL" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Partiel ({stats.byStatus.PARTIEL})</option>
+                  <option value="PAYE" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Soldé ({stats.byStatus.PAYE})</option>
+                </select>
+              </div>
+
+              {/* Classe filter */}
+              <div className="flex items-center border px-2 py-0.5 rounded-none shrink-0" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                <select
+                  value={classFilter}
+                  onChange={(e) => setClassFilter(e.target.value)}
+                  className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer max-w-[130px] truncate"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <option value="" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Toutes classes</option>
+                  {Array.from(new Set(invoices.map(i => i.nomClasse).filter(Boolean))).sort().map(c => (
+                    <option key={c} value={c} style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>{c}</option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                onClick={() => setShowExportModal(true)}
+                className="px-2.5 py-1 rounded-none border text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 hover:bg-slate-500/10 transition-colors"
+                style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              >
+                <Download className="w-3.5 h-3.5" /> Exporter
+              </button>
+
+              <button
+                onClick={() => setIsTableFullscreen(false)}
+                className="px-3 py-1 rounded-none border font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 hover:bg-rose-500/10 hover:text-rose-600 hover:border-rose-500/30"
+                style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                title="Fermer la sous-fenêtre plein écran (Échap)"
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Quitter (Échap)</span>
+              </button>
+            </div>
+          </div>
+
+          {/* TABLE PLEIN ÉCRAN */}
+          <div className="flex-1 overflow-auto p-2" style={{ background: 'var(--bg-surface)' }}>
+            {renderInvoiceTable(paginatedInvoices, true)}
+          </div>
+
+          {/* PAGINATION EN PLEIN ÉCRAN */}
+          <div
+            className="px-4 py-2 border-t flex items-center justify-between shrink-0"
+            style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+          >
+            <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
+              Page {invPage} sur {Math.ceil(filteredInvoices.length / invPageSize) || 1} · {filteredInvoices.length} factures
+            </span>
+            <PaginationBar
+              currentPage={invPage}
+              pageSize={invPageSize}
+              totalItems={filteredInvoices.length}
+              onPageChange={setInvPage}
+              onPageSizeChange={setInvPageSize}
+            />
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -1140,23 +1371,23 @@ const InvoiceExportModal: React.FC<{
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in">
-      <div className="w-full max-w-4xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[92vh]" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
+      <div className="w-full max-w-4xl rounded-none border shadow-2xl overflow-hidden flex flex-col max-h-[92vh]" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
         <div className="p-4 border-b flex items-center justify-between shrink-0" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+            <div className="p-2 rounded-none bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
               <Download className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-black" style={{ color: 'var(--text-primary)' }}>Exportation Intelligente des Factures en PDF</h3>
+              <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Exportation Intelligente des Factures en PDF</h3>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Filtrez les données avant la génération du document officiel de recouvrement</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={handleDownloadPDF} disabled={isExporting || filtered.length === 0} className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs flex items-center gap-2 shadow-md transition-all cursor-pointer">
+            <button onClick={handleDownloadPDF} disabled={isExporting || filtered.length === 0} className="px-4 py-2 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center gap-2 shadow-md transition-all cursor-pointer">
               {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
               <span>Télécharger le Rapport PDF ({filtered.length})</span>
             </button>
-            <button onClick={onClose} className="p-2 rounded-xl hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all">
+            <button onClick={onClose} className="p-2 rounded-none hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -1164,7 +1395,7 @@ const InvoiceExportModal: React.FC<{
 
         <div className="p-4 border-b grid grid-cols-1 sm:grid-cols-4 gap-3 shrink-0" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
           <div>
-            <label className="text-[10px] font-black uppercase text-slate-500 block mb-1">Statut de Paiement</label>
+            <label className="text-[10px] font-semibold uppercase text-slate-500 block mb-1">Statut de Paiement</label>
             <CustomSelect
               options={[
                 { value: '', label: 'Toutes les factures' },
@@ -1178,7 +1409,7 @@ const InvoiceExportModal: React.FC<{
           </div>
 
           <div>
-            <label className="text-[10px] font-black uppercase text-slate-500 block mb-1">Classe / Niveau</label>
+            <label className="text-[10px] font-semibold uppercase text-slate-500 block mb-1">Classe / Niveau</label>
             <CustomSelect
               options={[
                 { value: '', label: 'Toutes les classes' },
@@ -1190,12 +1421,12 @@ const InvoiceExportModal: React.FC<{
           </div>
 
           <div>
-            <label className="text-[10px] font-black uppercase text-slate-500 block mb-1">Date de début</label>
+            <label className="text-[10px] font-semibold uppercase text-slate-500 block mb-1">Date de début</label>
             <DatePicker value={filterDateFrom} onChange={setFilterDateFrom} placeholder="Du..." />
           </div>
 
           <div>
-            <label className="text-[10px] font-black uppercase text-slate-500 block mb-1">Date de fin</label>
+            <label className="text-[10px] font-semibold uppercase text-slate-500 block mb-1">Date de fin</label>
             <DatePicker value={filterDateTo} onChange={setFilterDateTo} placeholder="Au..." />
           </div>
         </div>
@@ -1204,12 +1435,12 @@ const InvoiceExportModal: React.FC<{
           <div ref={printRef} className="bg-white text-black p-8 shadow-2xl rounded-sm w-full max-w-[210mm] min-h-[297mm] font-sans text-xs">
             <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4 mb-6">
               <div>
-                <h1 className="text-base font-black uppercase tracking-wider text-slate-900">{config?.schoolName || 'ÉCOLISA ENTERPRISE'}</h1>
+                <h1 className="text-base font-semibold uppercase tracking-wider text-slate-900">{config?.schoolName || 'ÉCOLISA ENTERPRISE'}</h1>
                 <p className="text-[10px] text-slate-600 font-semibold">{[config?.address, config?.subDivision, config?.province].filter(Boolean).join(', ')}</p>
                 <p className="text-[10px] text-slate-600 font-semibold">Tél: {config?.phone || '—'} | Email: {config?.email || '—'}</p>
               </div>
               <div className="text-right">
-                <span className="inline-block px-3 py-1 bg-slate-900 text-white text-[10px] font-black uppercase tracking-widest rounded-sm mb-1">RAPPORT DE RECOUVREMENT</span>
+                <span className="inline-block px-3 py-1 bg-slate-900 text-white text-[10px] font-semibold uppercase tracking-widest rounded-sm mb-1">RAPPORT DE RECOUVREMENT</span>
                 <p className="text-[10px] font-mono font-bold text-slate-700">Date: {new Date().toLocaleDateString('fr-FR')}</p>
                 <p className="text-[10px] text-slate-600 font-semibold">Filtre: {filterStatus ? filterStatus : 'Toutes'} | Classe: {filterClass || 'Toutes'}</p>
               </div>
@@ -1217,22 +1448,22 @@ const InvoiceExportModal: React.FC<{
 
             <div className="grid grid-cols-3 gap-4 mb-6">
               <div className="p-3 bg-slate-100 rounded-sm border border-slate-300">
-                <p className="text-[9px] font-black text-slate-500 uppercase">TOTAL FACTURÉ</p>
-                <p className="text-sm font-black text-slate-900 font-mono">{fmt(totals.billed)}</p>
+                <p className="text-[9px] font-semibold text-slate-500 uppercase">TOTAL FACTURÉ</p>
+                <p className="text-sm font-semibold text-slate-900 font-mono">{fmt(totals.billed)}</p>
               </div>
               <div className="p-3 bg-emerald-50 rounded-sm border border-emerald-300">
-                <p className="text-[9px] font-black text-emerald-700 uppercase">DÉJÀ PAYÉ</p>
-                <p className="text-sm font-black text-emerald-800 font-mono">{fmt(totals.paid)}</p>
+                <p className="text-[9px] font-semibold text-emerald-700 uppercase">DÉJÀ PAYÉ</p>
+                <p className="text-sm font-semibold text-emerald-800 font-mono">{fmt(totals.paid)}</p>
               </div>
               <div className="p-3 bg-rose-50 rounded-sm border border-rose-300">
-                <p className="text-[9px] font-black text-rose-700 uppercase">RESTE À RECOUVRER</p>
-                <p className="text-sm font-black text-rose-800 font-mono">{fmt(totals.remaining)}</p>
+                <p className="text-[9px] font-semibold text-rose-700 uppercase">RESTE À RECOUVRER</p>
+                <p className="text-sm font-semibold text-rose-800 font-mono">{fmt(totals.remaining)}</p>
               </div>
             </div>
 
             <table className="w-full border-collapse text-[10px] mb-8">
               <thead>
-                <tr className="bg-slate-900 text-white font-black uppercase">
+                <tr className="bg-slate-900 text-white font-semibold uppercase">
                   <th className="p-2 text-left">N° Facture</th>
                   <th className="p-2 text-left">Élève</th>
                   <th className="p-2 text-left">Classe</th>
@@ -1255,7 +1486,7 @@ const InvoiceExportModal: React.FC<{
                       <td className="p-2">{inv.nomClasse}</td>
                       <td className="p-2 text-right font-mono font-bold">{fmt(t)}</td>
                       <td className="p-2 text-right font-mono text-emerald-700 font-bold">{fmt(p)}</td>
-                      <td className="p-2 text-right font-mono font-black" style={{ color: r > 0 ? '#b91c1c' : '#047857' }}>{fmt(r)}</td>
+                      <td className="p-2 text-right font-mono font-semibold" style={{ color: r > 0 ? '#b91c1c' : '#047857' }}>{fmt(r)}</td>
                       <td className="p-2 text-center font-bold">{invStatus === 'PAYE' ? 'SOLDÉ' : invStatus === 'PARTIEL' ? 'PARTIEL' : 'IMPAYÉ'}</td>
                     </tr>
                   );
@@ -1381,18 +1612,18 @@ const CreateInvoiceModal: React.FC<{
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in">
-      <div className="w-full max-w-2xl rounded-2xl border shadow-2xl p-6 max-h-[92vh] overflow-y-auto animate-scale-in" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)', boxShadow: 'var(--shadow-2xl)' }}>
+      <div className="w-full max-w-2xl rounded-none border shadow-2xl p-6 max-h-[92vh] overflow-y-auto animate-scale-in" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)', boxShadow: 'var(--shadow-2xl)' }}>
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-indigo-500/15 text-indigo-600">
+            <div className="p-2.5 rounded-none bg-indigo-500/15 text-indigo-600">
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>Nouvelle facture</h3>
+              <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Nouvelle facture</h3>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Sélectionnez l'élève, l'année et les frais à facturer.</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all">
+          <button onClick={onClose} className="p-2 rounded-none hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1400,22 +1631,22 @@ const CreateInvoiceModal: React.FC<{
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-1.5" style={{ color: 'var(--text-muted)' }}>Élève</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1.5" style={{ color: 'var(--text-muted)' }}>Élève</label>
               <CustomSelect options={studentOptions} value={studentId} onChange={setStudentId} searchable />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase tracking-wider mb-1.5" style={{ color: 'var(--text-muted)' }}>Année scolaire</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider mb-1.5" style={{ color: 'var(--text-muted)' }}>Année scolaire</label>
               <CustomSelect options={yearOptions} value={yearId} onChange={setYearId} />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-black uppercase tracking-wider mb-1.5" style={{ color: 'var(--text-muted)' }}>Date d'échéance</label>
+            <label className="block text-xs font-semibold uppercase tracking-wider mb-1.5" style={{ color: 'var(--text-muted)' }}>Date d'échéance</label>
             <DatePicker value={dueDate} onChange={setDueDate} />
           </div>
 
           <div>
-            <label className="block text-xs font-black uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Types de frais</label>
+            <label className="block text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Types de frais</label>
             <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
               {applicableFeeTypes.map(ft => {
                 const selected = lines.find(l => l.feeTypeId === ft.id);
@@ -1423,7 +1654,7 @@ const CreateInvoiceModal: React.FC<{
                   <button
                     key={ft.id}
                     onClick={() => toggleFee(ft)}
-                    className="p-3 rounded-xl border text-left transition-all hover:border-indigo-500/30"
+                    className="p-3 rounded-none border text-left transition-all hover:border-indigo-500/30"
                     style={{
                       borderColor: selected ? '#6366f1' : 'var(--border)',
                       background: selected ? 'rgba(99,102,241,0.10)' : 'var(--bg-surface)',
@@ -1439,7 +1670,7 @@ const CreateInvoiceModal: React.FC<{
                         onClick={e => (e.target as HTMLInputElement).focus()}
                         min={0}
                         placeholder="Montant"
-                        className="mt-2 w-full text-sm rounded-lg border px-2 py-1.5"
+                        className="mt-2 w-full text-sm rounded-none border px-2 py-1.5"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                       />
                     )}
@@ -1449,15 +1680,15 @@ const CreateInvoiceModal: React.FC<{
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl flex items-center justify-between" style={{ background: 'var(--bg-sunken)', border: '1px solid var(--border)' }}>
+          <div className="p-4 rounded-none flex items-center justify-between" style={{ background: 'var(--bg-sunken)', border: '1px solid var(--border)' }}>
             <span className="text-sm font-bold" style={{ color: 'var(--text-muted)' }}>Total facture</span>
-            <span className="text-xl font-black" style={{ color: 'var(--text-primary)' }}>{fmt(total)}</span>
+            <span className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>{fmt(total)}</span>
           </div>
 
           <button
             onClick={handleSubmit}
             disabled={loading || !studentId || lines.length === 0}
-            className="w-full rounded-xl py-3.5 text-sm font-black flex items-center justify-center gap-2 transition-all hover:opacity-90"
+            className="w-full rounded-none py-3.5 text-sm font-semibold flex items-center justify-center gap-2 transition-all hover:opacity-90"
             style={{ background: '#6366f1', color: 'white', opacity: loading || !studentId || lines.length === 0 ? 0.5 : 1 }}
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
@@ -1518,14 +1749,14 @@ export const InvoiceDetailModal: React.FC<{
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in">
-      <div className="w-full max-w-2xl rounded-2xl border shadow-2xl max-h-[92vh] overflow-y-auto animate-scale-in relative" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
+      <div className="w-full max-w-2xl rounded-none border shadow-2xl max-h-[92vh] overflow-y-auto animate-scale-in relative" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
         <div className="flex items-center justify-between p-5 border-b" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-indigo-500/15 text-indigo-600">
+            <div className="p-2.5 rounded-none bg-indigo-500/15 text-indigo-600">
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-black">Facture {invoice.numeroFacture}</h3>
+              <h3 className="text-base font-semibold">Facture {invoice.numeroFacture}</h3>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{invoice.nomEleve} · {invoice.nomClasse}</p>
             </div>
           </div>
@@ -1533,12 +1764,12 @@ export const InvoiceDetailModal: React.FC<{
             <button
               onClick={handlePrintInvoice}
               disabled={isPrinting}
-              className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
+              className="px-3 py-1.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
             >
               {isPrinting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
               <span>Imprimer / PDF</span>
             </button>
-            <button onClick={onClose} className="p-2 rounded-xl hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all">
+            <button onClick={onClose} className="p-2 rounded-none hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -1547,31 +1778,31 @@ export const InvoiceDetailModal: React.FC<{
         <div className="p-5 space-y-4">
           {/* Statut + montants */}
           <div className="grid grid-cols-3 gap-3">
-            <div className="p-3 rounded-xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-              <p className="text-[10px] font-black uppercase text-slate-500">Total</p>
-              <p className="text-lg font-black" style={{ color: 'var(--text-primary)' }}>{format(invTotal, currency)}</p>
+            <div className="p-3 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <p className="text-[10px] font-semibold uppercase text-slate-500">Total</p>
+              <p className="text-lg font-semibold" style={{ color: 'var(--text-primary)' }}>{format(invTotal, currency)}</p>
             </div>
-            <div className="p-3 rounded-xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-              <p className="text-[10px] font-black uppercase text-slate-500">Payé</p>
-              <p className="text-lg font-black text-emerald-600">{format(invPaid, currency)}</p>
+            <div className="p-3 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <p className="text-[10px] font-semibold uppercase text-slate-500">Payé</p>
+              <p className="text-lg font-semibold text-emerald-600">{format(invPaid, currency)}</p>
             </div>
-            <div className="p-3 rounded-xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-              <p className="text-[10px] font-black uppercase text-slate-500">Reste</p>
-              <p className="text-lg font-black" style={{ color: remaining > 0 ? '#ef4444' : '#10b981' }}>{format(remaining, currency)}</p>
+            <div className="p-3 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <p className="text-[10px] font-semibold uppercase text-slate-500">Reste</p>
+              <p className="text-lg font-semibold" style={{ color: remaining > 0 ? '#ef4444' : '#10b981' }}>{format(remaining, currency)}</p>
             </div>
           </div>
 
           {/* Lignes de facture */}
           <div>
-            <h4 className="text-xs font-black uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Lignes de facturation</h4>
-            <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
+            <h4 className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Lignes de facturation</h4>
+            <div className="rounded-none border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
               {(invoice.lignes || []).map((l, idx) => (
                 <div key={idx} className="flex items-center justify-between p-3 text-sm" style={{ background: idx % 2 ? 'var(--bg-sunken)' : 'transparent' }}>
                   <div>
                     <p className="font-bold" style={{ color: 'var(--text-primary)' }}>{l.nom}</p>
                     <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{l.categorie?.replace(/_/g, ' ')}</p>
                   </div>
-                  <span className="font-black" style={{ color: 'var(--text-primary)' }}>{format(l.montant, l.devise || invoice.devise)}</span>
+                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{format(l.montant, l.devise || invoice.devise)}</span>
                 </div>
               ))}
               {(!invoice.lignes || invoice.lignes.length === 0) && (
@@ -1582,15 +1813,15 @@ export const InvoiceDetailModal: React.FC<{
 
           {/* Paiements reçus */}
           <div>
-            <h4 className="text-xs font-black uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Paiements reçus ({payments.length})</h4>
-            <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
+            <h4 className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Paiements reçus ({payments.length})</h4>
+            <div className="rounded-none border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
               {payments.map((p, idx) => (
                 <div key={p.id} className="flex items-center justify-between p-3 text-sm" style={{ background: idx % 2 ? 'var(--bg-sunken)' : 'transparent' }}>
                   <div>
                     <p className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{p.numeroRecu}</p>
                     <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{p.moyenPaiement} · {p.dateCreation?.split('T')[0]}</p>
                   </div>
-                  <span className="font-black text-emerald-600">{format(getPaymentAmount(p, currency), currency)}</span>
+                  <span className="font-semibold text-emerald-600">{format(getPaymentAmount(p, currency), currency)}</span>
                 </div>
               ))}
               {payments.length === 0 && (
@@ -1601,19 +1832,19 @@ export const InvoiceDetailModal: React.FC<{
 
           {/* Actions */}
           <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
-            <button onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-black" style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
+            <button onClick={onClose} className="px-4 py-2 rounded-none border text-xs font-semibold" style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
               Fermer
             </button>
             <button
               onClick={handlePrintInvoice}
               disabled={isPrinting}
-              className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black flex items-center gap-1.5 hover:bg-indigo-700 transition-all cursor-pointer"
+              className="px-4 py-2 rounded-none bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-indigo-700 transition-all cursor-pointer"
             >
               {isPrinting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
               <span>Imprimer la Facture</span>
             </button>
             {remaining > 0 && (
-              <button onClick={onPay} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black flex items-center gap-1.5 hover:bg-emerald-700 transition-all">
+              <button onClick={onPay} className="px-4 py-2 rounded-none bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-emerald-700 transition-all">
                 <CreditCard className="w-3.5 h-3.5" /> Encaisser le reste
               </button>
             )}
@@ -1638,27 +1869,27 @@ export const InvoiceDetailModal: React.FC<{
                     <img src={config.logoUrl} alt="Logo Établissement" className="h-14 max-w-[160px] object-contain" />
                   ) : null}
                   <div>
-                    <h1 className="text-lg font-black uppercase tracking-wider text-slate-900">{config?.schoolName || 'ÉCOLISA ENTERPRISE'}</h1>
+                    <h1 className="text-lg font-semibold uppercase tracking-wider text-slate-900">{config?.schoolName || 'ÉCOLISA ENTERPRISE'}</h1>
                     <p className="text-[10px] text-slate-600 font-semibold">{[config?.address, config?.subDivision, config?.province].filter(Boolean).join(', ')}</p>
                     <p className="text-[10px] text-slate-600 font-semibold">Tél: {config?.phone || '—'} | Email: {config?.email || '—'}</p>
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className="inline-block px-3 py-1 bg-slate-900 text-white text-[10px] font-black uppercase tracking-widest rounded-md mb-1.5 shadow-sm">FACTURE ÉLÈVE</span>
-                  <p className="text-[11px] font-mono font-black text-slate-900">N° {invoice.numeroFacture}</p>
+                  <span className="inline-block px-3 py-1 bg-slate-900 text-white text-[10px] font-semibold uppercase tracking-widest rounded-none mb-1.5 shadow-sm">FACTURE ÉLÈVE</span>
+                  <p className="text-[11px] font-mono font-semibold text-slate-900">N° {invoice.numeroFacture}</p>
                   <p className="text-[10px] text-slate-500 font-bold">Échéance : {invoice.dateEcheance?.split('T')[0] || '—'}</p>
                 </div>
               </div>
 
               {/* PETIT TABLEAU PROPRE ET PRO DE SYNTHÈSE ÉLÈVE & FACTURE */}
-              <div className="rounded-xl border border-slate-300 overflow-hidden shadow-xs">
+              <div className="rounded-none border border-slate-300 overflow-hidden shadow-xs">
                 <table className="w-full text-[10.5px]">
                   <tbody>
                     <tr className="border-b border-slate-200 bg-slate-50">
                       <td className="p-2.5 font-extrabold uppercase text-slate-500 w-1/4">Nom de l'Élève :</td>
-                      <td className="p-2.5 font-black text-slate-900 text-sm w-1/4">{invoice.nomEleve}</td>
+                      <td className="p-2.5 font-semibold text-slate-900 text-sm w-1/4">{invoice.nomEleve}</td>
                       <td className="p-2.5 font-extrabold uppercase text-slate-500 w-1/4 border-l border-slate-200">Matricule :</td>
-                      <td className="p-2.5 font-mono font-black text-indigo-700 w-1/4">{invoice.studentId || '—'}</td>
+                      <td className="p-2.5 font-mono font-semibold text-indigo-700 w-1/4">{invoice.studentId || '—'}</td>
                     </tr>
                     <tr>
                       <td className="p-2.5 font-extrabold uppercase text-slate-500">Classe :</td>
@@ -1672,10 +1903,10 @@ export const InvoiceDetailModal: React.FC<{
 
               {/* TABLEAU DES LIGNES DE FACTURATION */}
               <div>
-                <h4 className="text-[10.5px] font-black uppercase text-slate-700 tracking-wider mb-2">Détail des lignes de frais</h4>
+                <h4 className="text-[10.5px] font-semibold uppercase text-slate-700 tracking-wider mb-2">Détail des lignes de frais</h4>
                 <table className="w-full border-collapse text-[10.5px]">
                   <thead>
-                    <tr className="bg-slate-900 text-white font-black uppercase tracking-wider">
+                    <tr className="bg-slate-900 text-white font-semibold uppercase tracking-wider">
                       <th className="p-2.5 text-left rounded-tl-md">Désignation des frais</th>
                       <th className="p-2.5 text-left">Catégorie</th>
                       <th className="p-2.5 text-right rounded-tr-md">Montant</th>
@@ -1686,7 +1917,7 @@ export const InvoiceDetailModal: React.FC<{
                       <tr key={idx} className="even:bg-slate-50">
                         <td className="p-2.5 font-bold text-slate-900">{l.nom}</td>
                         <td className="p-2.5 text-slate-600 font-medium">{l.categorie?.replace(/_/g, ' ')}</td>
-                        <td className="p-2.5 text-right font-mono font-black text-slate-900">{format(l.montant, l.devise || invoice.devise)}</td>
+                        <td className="p-2.5 text-right font-mono font-semibold text-slate-900">{format(l.montant, l.devise || invoice.devise)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1695,16 +1926,16 @@ export const InvoiceDetailModal: React.FC<{
 
               {/* SYNTHÈSE FINANCIÈRE */}
               <div className="flex justify-end pt-2">
-                <div className="w-72 space-y-1.5 text-[11px] p-3.5 rounded-xl bg-slate-50 border border-slate-300">
+                <div className="w-72 space-y-1.5 text-[11px] p-3.5 rounded-none bg-slate-50 border border-slate-300">
                   <div className="flex justify-between border-b border-slate-200 pb-1.5 font-bold text-slate-700">
                     <span>TOTAL FACTURÉ :</span>
-                    <span className="font-mono font-black text-slate-900">{format(invTotal, currency)}</span>
+                    <span className="font-mono font-semibold text-slate-900">{format(invTotal, currency)}</span>
                   </div>
                   <div className="flex justify-between border-b border-slate-200 pb-1.5 font-bold text-emerald-700">
                     <span>TOTAL ENCAISSÉ :</span>
-                    <span className="font-mono font-black text-emerald-700">{format(invPaid, currency)}</span>
+                    <span className="font-mono font-semibold text-emerald-700">{format(invPaid, currency)}</span>
                   </div>
-                  <div className="flex justify-between py-1 font-black text-xs" style={{ color: remaining > 0 ? '#b91c1c' : '#047857' }}>
+                  <div className="flex justify-between py-1 font-semibold text-xs" style={{ color: remaining > 0 ? '#b91c1c' : '#047857' }}>
                     <span>SOLDE RESTANT :</span>
                     <span className="font-mono text-sm">{format(remaining, currency)}</span>
                   </div>
@@ -1714,7 +1945,7 @@ export const InvoiceDetailModal: React.FC<{
               {/* CODE BARRE COMPACT RECULÉ ET SIGNATURES */}
               <div className="pt-8 border-t border-slate-300 flex items-end justify-between text-[10px] font-bold text-slate-700">
                 <div>
-                  <p className="font-black text-slate-900">Le Service de Comptabilité</p>
+                  <p className="font-semibold text-slate-900">Le Service de Comptabilité</p>
                   <div className="h-12" />
                   <p className="text-slate-500 font-normal">Sceau & Signature</p>
                 </div>
@@ -1725,7 +1956,7 @@ export const InvoiceDetailModal: React.FC<{
                 </div>
 
                 <div className="text-right">
-                  <p className="font-black text-slate-900">Pour la Direction de l'Établissement</p>
+                  <p className="font-semibold text-slate-900">Pour la Direction de l'Établissement</p>
                   <div className="h-12" />
                   <p className="text-slate-500 font-normal">Sceau & Signature</p>
                 </div>

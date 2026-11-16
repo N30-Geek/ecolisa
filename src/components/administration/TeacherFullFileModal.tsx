@@ -136,11 +136,11 @@ export const TeacherFullFileModal: React.FC<TeacherFullFileModalProps> = ({
         }
       `}</style>
 
-      <div className="w-full max-w-5xl max-h-[94vh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-scale-in">
+      <div className="w-full max-w-6xl max-h-[94vh] flex flex-col bg-white dark:bg-slate-900 rounded-none shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-scale-in">
         {/* BARRE D'ACTIONS DU HAUT (NO PRINT) */}
         <div className="px-6 py-3.5 bg-slate-100 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between no-print shrink-0 font-sans">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+            <div className="p-2 rounded-none bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
               <FileText className="w-5 h-5" />
             </div>
             <div>
@@ -477,7 +477,7 @@ export const TeacherFullFileModal: React.FC<TeacherFullFileModalProps> = ({
                 <tr>
                   <td className="bg-slate-100 font-bold p-2 border border-slate-300 text-slate-800">Canal de Versement :</td>
                   <td className="font-bold p-2 border border-slate-300 text-slate-900">
-                    {teacher.modeVersementSalaire === 'MOBILE_MONEY' ? '📱 Mobile Money' : teacher.modeVersementSalaire === 'BANQUE' ? '🏦 Virement Bancaire' : '💵 Caisse Établissement'}
+                    {teacher.modeVersementSalaire === 'MOBILE_MONEY' ? 'Mobile Money' : teacher.modeVersementSalaire === 'BANQUE' ? 'Virement Bancaire' : 'Caisse Établissement'}
                   </td>
                   <td className="bg-slate-100 font-bold p-2 border border-slate-300 text-slate-800">
                     {teacher.modeVersementSalaire === 'MOBILE_MONEY' ? 'Opérateur & N° Mobile :' : 'Banque & N° Compte (RIB) :'}

@@ -44,11 +44,11 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
 
   return (
     <div
-      className="p-3 border-t flex flex-col sm:flex-row items-center justify-between gap-3 text-xs"
+      className="px-3 py-2 border-t flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs select-none"
       style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}
     >
       <div className="flex items-center gap-2">
-        <span className="font-medium" style={{ color: 'var(--text-muted)' }}>Afficher :</span>
+        <span className="font-normal" style={{ color: 'var(--text-muted)' }}>Afficher :</span>
         <CustomSelect
           options={pageSizeOptions}
           value={String(pageSize)}
@@ -58,7 +58,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
           }}
           className="w-28"
         />
-        <span className="font-semibold text-slate-500 dark:text-slate-400">
+        <span className="font-medium text-slate-500 dark:text-slate-400">
           {startItem}–{endItem} sur {totalItems}
         </span>
       </div>
@@ -67,7 +67,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
         <button
           disabled={currentPage === 1}
           onClick={() => onPageChange(currentPage - 1)}
-          className="p-1.5 rounded-lg border transition-all disabled:opacity-30 disabled:cursor-not-allowed hover:bg-indigo-500/15 cursor-pointer"
+          className="w-7 h-7 flex items-center justify-center rounded-none border transition-colors disabled:opacity-30 disabled:cursor-not-allowed hover:bg-indigo-500/15 cursor-pointer"
           style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
         >
           <ChevronLeft className="w-3.5 h-3.5" />
@@ -78,9 +78,9 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
             <button
               key={`page-${pn}`}
               onClick={() => onPageChange(pn)}
-              className={`min-w-[28px] h-7 px-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+              className={`min-w-[28px] h-7 px-1.5 rounded-none text-[11px] font-semibold transition-colors cursor-pointer ${
                 pn === currentPage
-                  ? 'bg-indigo-600 text-white shadow-xs'
+                  ? 'bg-indigo-600 text-white border border-indigo-700 shadow-2xs'
                   : 'border hover:bg-indigo-500/15'
               }`}
               style={pn === currentPage ? undefined : { borderColor: 'var(--border)', color: 'var(--text-primary)' }}
@@ -88,14 +88,14 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
               {pn}
             </button>
           ) : (
-            <span key={`ellipsis-${idx}`} className="px-1 text-slate-400">…</span>
+            <span key={`ellipsis-${idx}`} className="px-1 text-slate-400 font-medium">…</span>
           )
         )}
 
         <button
           disabled={currentPage >= totalPages}
           onClick={() => onPageChange(currentPage + 1)}
-          className="p-1.5 rounded-lg border transition-all disabled:opacity-30 disabled:cursor-not-allowed hover:bg-indigo-500/15 cursor-pointer"
+          className="w-7 h-7 flex items-center justify-center rounded-none border transition-colors disabled:opacity-30 disabled:cursor-not-allowed hover:bg-indigo-500/15 cursor-pointer"
           style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
         >
           <ChevronRight className="w-3.5 h-3.5" />

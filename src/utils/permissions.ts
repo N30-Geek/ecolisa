@@ -221,30 +221,60 @@ export function isLeadershipRole(role: RôleSystème | undefined | null): boolea
 /** Détermine si un rôle peut voir les deux cycles Maternelle + Primaire comme un seul bloc. */
 export function canAccessMaternelleAndPrimaire(role: RôleSystème | undefined | null): boolean {
   if (!role) return false;
-  return role === 'PROMOTEUR_ADMIN' || role === 'DIRECTEUR_ECOLE';
+  return role === 'PROMOTEUR_ADMIN';
 }
 
 /**
  * Étend la liste de cycles autorisés pour fusionner Maternelle / Primaire quand le rôle le permet.
  */
 export function expandMaternellePrimaireScope(cycles: string[]): string[] {
-  const expanded = new Set<string>(cycles);
-  if (cycles.some(c => c === 'MATERNELLE' || c === 'PRIMAIRE')) {
-    expanded.add('MATERNELLE');
-    expanded.add('PRIMAIRE');
-  }
-  return Array.from(expanded);
+  return cycles;
 }
 
 /**
  * Vérifie si le rôle a accès à un onglet donné.
  */
 export function normalizeAccessCycle(value: string | undefined | null): 'MATERNELLE' | 'PRIMAIRE' | 'SECONDAIRE' | '' {
+  if (!value) return '';
   const code = String(value || '').toUpperCase().trim();
-  if (code === 'MATERNELLE' || code === 'PRESCHOOL') return 'MATERNELLE';
-  if (code === 'PRIMAIRE') return 'PRIMAIRE';
-  if (code === 'SECONDAIRE' || code === 'CTEB' || code === 'SECONDAIRE_CTEB' || code === 'HUMANITES') return 'SECONDAIRE';
+  if (code.includes('MATERNEL') || code === 'PRESCHOOL') return 'MATERNELLE';
+  if (code.includes('PRIMAIRE')) return 'PRIMAIRE';
+  if (code.includes('SECONDAIRE') || code.includes('CTEB') || code.includes('HUMANIT')) return 'SECONDAIRE';
   return '';
+}
+
+/**
+ * Retourne le cycle institutionnel strict pour un rôle donné.
+ * - PREFET_DIRECTEUR, DIRECTEUR_ETUDES, CENSEUR, DIRECTEUR_DISCIPLINE -> 'SECONDAIRE'
+ * - DIRECTEUR_ECOLE -> 'MATERNELLE' ou 'PRIMAIRE' (jamais SECONDAIRE)
+ * - PROMOTEUR_ADMIN -> null (tous les cycles)
+ */
+export function getCanonicalCycleForRole(
+  role: RôleSystème | string | undefined | null,
+  userCycle?: string,
+  userEmailOrName?: string
+): 'MATERNELLE' | 'PRIMAIRE' | 'SECONDAIRE' | null {
+  if (!role || role === 'PROMOTEUR_ADMIN') return null;
+
+  if (
+    role === 'PREFET_DIRECTEUR' ||
+    role === 'DIRECTEUR_ETUDES' ||
+    role === 'CENSEUR' ||
+    role === 'DIRECTEUR_DISCIPLINE'
+  ) {
+    return 'SECONDAIRE';
+  }
+
+  if (role === 'DIRECTEUR_ECOLE') {
+    const norm = normalizeAccessCycle(userCycle);
+    const text = `${userCycle || ''} ${userEmailOrName || ''}`.toLowerCase();
+    if (norm === 'MATERNELLE' || text.includes('maternelle')) {
+      return 'MATERNELLE';
+    }
+    return 'PRIMAIRE';
+  }
+
+  return normalizeAccessCycle(userCycle) || null;
 }
 
 export function hasTabAccess(role: RôleSystème, tabId: string): boolean {

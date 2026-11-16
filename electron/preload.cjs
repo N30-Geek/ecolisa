@@ -9,6 +9,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   isMaximized: ()  => ipcRenderer.invoke('window-is-maximized'),
   setZoomFactor: (f) => ipcRenderer.invoke('set-zoom-factor', f),
   getZoomFactor: ()  => ipcRenderer.invoke('get-zoom-factor'),
+  getDisplayInfo: () => ipcRenderer.invoke('get-display-info'),
+  autoAdaptResolution: () => ipcRenderer.invoke('auto-adapt-resolution'),
+  onResolutionChange: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('resolution:changed', handler);
+    return () => ipcRenderer.removeListener('resolution:changed', handler);
+  },
   platform:    process.platform,
   isElectron:  true,
 

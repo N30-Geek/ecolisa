@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Printer, Download, CheckCircle2, Copy, Scissors, Settings, Check, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { formatCurrency } from '../../utils/currency';
+import { formatAmountInFrenchWords } from '../../utils/numberWords';
 import { getPaymentAmount, getInvoiceTotal, getInvoicePaid, getInvoiceStatus, getPaymentAllocationsSummary } from '../../utils/financeCalculations';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
@@ -328,20 +329,27 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   const TicketContent = ({ copy }: { copy?: 'etablissement' | 'parent' }) => (
     <div
-      className="receipt-ticket bg-white text-black"
+      className="receipt-ticket quittance-sheet document-sheet-sans bg-white text-black"
       style={{
         width: '100%',
         maxWidth: '76mm',
         margin: '0 auto',
-        fontFamily: 'Arial, "Helvetica Neue", Helvetica, "Segoe UI", sans-serif',
+        fontFamily: 'Calibri, Arial, "Helvetica Neue", "Segoe UI", sans-serif',
         fontSize: '11px',
-        lineHeight: '1.45',
+        lineHeight: '1.4',
         color: '#000000',
         padding: '0mm 1mm 1mm 1mm',
       }}
     >
       {/* EN-TÊTE ÉTABLISSEMENT AVEC GRAND LOGO PROPRE EN HAUT */}
       <div style={{ textAlign: 'center', paddingBottom: '6px', borderBottom: '2px solid #000000', marginBottom: '6px' }}>
+        <div style={{ fontSize: '9px', fontWeight: 900, textTransform: 'uppercase', color: '#000000', letterSpacing: '0.8px', marginBottom: '1px' }}>
+          RÉPUBLIQUE DÉMOCRATIQUE DU CONGO
+        </div>
+        <div style={{ fontSize: '8px', fontWeight: 700, textTransform: 'uppercase', color: '#000000', marginBottom: '4px' }}>
+          MINISTÈRE DE L'ÉDUCATION NATIONALE ET NOUVELLE CITOYENNETÉ
+        </div>
+
         {config?.logoUrl ? (
           <img
             src={config.logoUrl}
@@ -371,7 +379,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       <div style={{ textAlign: 'center', marginBottom: '6px' }}>
         <div style={{
           display: 'inline-block',
-          padding: '3px 10px',
+          padding: '4px 10px',
           border: '1.5px solid #000000',
           fontSize: '11px',
           fontWeight: 900,
@@ -379,22 +387,22 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           letterSpacing: '0.5px',
           color: '#000000',
           background: '#ffffff',
-          borderRadius: '3px',
+          borderRadius: '0px',
         }}>
-          {isSolde ? '★ REÇU DE PAIEMENT — FACTURE SOLDÉE ★' : '★ REÇU DE PAIEMENT — FACTURE PARTIELLE ★'}
+          {isSolde ? 'QUITTANCE DE PAIEMENT LIBÉRATOIRE' : 'REÇU D\'ACOMPTE SUR FRAIS SCOLAIRES'}
         </div>
 
         {copy && (
           <div style={{ marginTop: '3px', fontSize: '9px', fontWeight: 900, color: '#000000', textTransform: 'uppercase' }}>
-            — EXEMPLAIRE {copy === 'etablissement' ? 'ÉTABLISSEMENT' : 'PARENT'} —
+            — EXEMPLAIRE {copy === 'etablissement' ? 'ÉTABLISSEMENT' : 'PARENT / ÉLÈVE'} —
           </div>
         )}
 
         <div style={{ fontSize: '11.5px', fontWeight: 900, color: '#000000', marginTop: '4px', letterSpacing: '0.3px' }}>
-          N° REÇU : {payment.numeroRecu}
+          N° DE QUITTANCE : {payment.numeroRecu}
         </div>
         <div style={{ fontSize: '9.5px', fontWeight: 700, color: '#000000' }}>
-          DATE : {dateFmt}
+          DATE D'ÉMISSION : {dateFmt}
         </div>
       </div>
 
@@ -481,13 +489,30 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           border: '2px solid #000000',
           background: '#ffffff',
           marginTop: '4px',
+          borderRadius: '0px',
         }}>
-          <span style={{ fontSize: '12px', fontWeight: 900, color: '#000000', textTransform: 'uppercase' }}>
+          <span style={{ fontSize: '11px', fontWeight: 900, color: '#000000', textTransform: 'uppercase' }}>
             MONTANT PERÇU :
           </span>
-          <span style={{ fontSize: '18px', fontWeight: 900, color: '#000000', marginLeft: 'auto' }}>
+          <span style={{ fontSize: '17px', fontWeight: 900, color: '#000000', marginLeft: 'auto' }}>
             {amountFmt}
           </span>
+        </div>
+
+        {/* MONTANT EN TOUTES LETTRES CONFORME OHADA / RDC */}
+        <div style={{
+          marginTop: '5px',
+          padding: '4px 6px',
+          background: '#f8fafc',
+          border: '1px solid #000000',
+          borderRadius: '0px',
+          fontSize: '9.5px',
+          fontStyle: 'italic',
+          color: '#000000',
+          lineHeight: '1.3'
+        }}>
+          <span style={{ fontWeight: 800, fontStyle: 'normal' }}>Montant en lettres : </span>
+          {formatAmountInFrenchWords(payment.montantPaye, payment.devise)}
         </div>
       </div>
 
@@ -496,26 +521,28 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         <Barcode128 value={payment.numeroRecu} height={28} />
       </div>
 
-      {/* BLOC DE SIGNATURES */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', marginTop: '6px' }}>
+      {/* BLOC DE SIGNATURES OFFICIELLES */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', marginTop: '8px' }}>
         <div style={{ textAlign: 'center', flex: 1, paddingRight: '4px' }}>
           <div style={{ borderTop: '1px solid #000000', paddingTop: '3px', fontSize: '9px', fontWeight: 900, color: '#000000' }}>
-            SIGNATURE CAISSIER
+            POUR ACQUIT / LA CAISSE
           </div>
-          <div style={{ fontSize: '9px', fontWeight: 700, color: '#000000' }}>{payment.nomCaissier}</div>
+          <div style={{ fontSize: '9px', fontWeight: 700, color: '#000000' }}>{payment.nomCaissier || 'Le Caissier'}</div>
+          <div style={{ fontSize: '7.5px', color: '#64748b', marginTop: '2px' }}>Cachet officiel de l'école</div>
         </div>
         <div style={{ textAlign: 'center', flex: 1, paddingLeft: '4px' }}>
           <div style={{ borderTop: '1px solid #000000', paddingTop: '3px', fontSize: '9px', fontWeight: 900, color: '#000000' }}>
-            ACCUSÉ RÉCEPTION
+            LE PARENT / DÉPOSANT
           </div>
-          <div style={{ fontSize: '9px', fontWeight: 700, color: '#000000' }}>(PARENT / ÉLÈVE)</div>
+          <div style={{ fontSize: '9px', fontWeight: 700, color: '#000000' }}>Bon pour accord</div>
+          <div style={{ fontSize: '7.5px', color: '#64748b', marginTop: '2px' }}>Signature décharge</div>
         </div>
       </div>
 
       {/* PIED DE PAGE TICKET */}
       <div style={{ textAlign: 'center', borderTop: '1px dashed #000000', paddingTop: '4px' }}>
-        <div style={{ fontSize: '9.5px', fontWeight: 900, color: '#000000' }}>MERCI DE VOTRE CONFIANCE !</div>
-        <div style={{ fontSize: '8px', fontWeight: 700, color: '#000000' }}>ÉCOLISA — SYSTÈME DE GESTION NUMÉRIQUE</div>
+        <div style={{ fontSize: '9px', fontWeight: 900, color: '#000000', textTransform: 'uppercase' }}>QUITTANCE SCOLAIRE VALABLE ET AUTHENTIQUE</div>
+        <div style={{ fontSize: '8px', fontWeight: 700, color: '#000000' }}>ÉCOLISA — SYSTÈME DE GESTION ADMINISTRATIVE & FINANCIÈRE</div>
       </div>
     </div>
   );
@@ -528,27 +555,27 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       >
         {/* BARRE D'ACTIONS ÉLÉGANTE DE L'EN-TÊTE AVEC ZOOM, EXPORTATION PDF, REGLAGE IMPRIMANTE & IMPRESSION */}
         <div
-          className="w-full max-w-2xl mb-4 px-4 py-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 shadow-xl shrink-0 animate-scale-in relative"
+          className="w-full max-w-4xl mb-4 px-4 py-3 rounded-none border flex flex-wrap items-center justify-between gap-3 shadow-xl shrink-0 animate-scale-in relative"
           onClick={e => e.stopPropagation()}
           style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
         >
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+            <div className="p-2 rounded-none bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
               <CheckCircle2 className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                Aperçu du Ticket / Reçu de Paiement
+                Aperçu du Titre de Paiement / Quittance
               </h3>
               <div className="flex items-center gap-2">
                 <span className="text-[10.5px] font-mono font-bold text-slate-500">{payment.numeroRecu}</span>
                 <button
                   onClick={handleCopyNumber}
-                  className="text-[9px] px-1.5 py-0.5 rounded border font-bold transition-all cursor-pointer"
+                  className="text-[9px] px-1.5 py-0.5 rounded-none border font-bold transition-all cursor-pointer"
                   style={{ borderColor: 'var(--border)', color: copied ? '#10b981' : 'var(--text-muted)' }}
                   title="Copier le N° de reçu"
                 >
-                  {copied ? '✓ Copié' : <Copy className="w-3 h-3" />}
+                  {copied ? 'Copié' : <Copy className="w-3 h-3" />}
                 </button>
               </div>
             </div>
@@ -557,13 +584,13 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           <div className="flex items-center gap-2 flex-wrap">
             {/* CONTRÔLE DU ZOOM */}
             <div
-              className="flex items-center rounded-xl border p-0.5 shadow-xs"
+              className="flex items-center rounded-none border p-0.5 shadow-xs"
               style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}
             >
               <button
                 type="button"
                 onClick={() => setZoom(z => Math.max(0.8, Math.round((z - 0.15) * 100) / 100))}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-500/10 transition-colors cursor-pointer"
+                className="p-1.5 rounded-none text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-500/10 transition-colors cursor-pointer"
                 title="Dézoomer"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
@@ -574,7 +601,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <button
                 type="button"
                 onClick={() => setZoom(z => Math.min(2.2, Math.round((z + 0.15) * 100) / 100))}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-500/10 transition-colors cursor-pointer"
+                className="p-1.5 rounded-none text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-500/10 transition-colors cursor-pointer"
                 title="Zoomer"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
@@ -583,7 +610,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setZoom(1.3)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-500 hover:bg-indigo-500/10 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-none text-slate-400 hover:text-indigo-500 hover:bg-indigo-500/10 transition-colors cursor-pointer"
                   title="Réinitialiser le zoom"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -593,7 +620,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
             <button
               onClick={() => setIsDoubleCopy(!isDoubleCopy)}
-              className={`px-2.5 py-1.5 rounded-xl text-[10.5px] font-black border transition-all cursor-pointer flex items-center gap-1 shadow-xs ${
+              className={`px-2.5 py-1.5 rounded-none text-[10.5px] font-black border transition-all cursor-pointer flex items-center gap-1 shadow-xs ${
                 isDoubleCopy
                   ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
@@ -607,7 +634,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             {/* BOUTON REGLAGE DIRECT IMPRIMANTE */}
             <button
               onClick={() => setShowPrinterSettings(!showPrinterSettings)}
-              className="p-2 rounded-xl border transition-all hover:bg-slate-500/10 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer shadow-xs"
+              className="p-2 rounded-none border transition-all hover:bg-slate-500/10 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer shadow-xs"
               title="Configurer l'Imprimante Thermique"
             >
               <Settings className="w-4 h-4 text-indigo-500" />
@@ -616,7 +643,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             {/* BOUTON D'EXPORTATION EN PDF */}
             <button
               onClick={handleDownloadPDF}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black border transition-all hover:bg-slate-500/10 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer shadow-xs"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-none text-[11px] font-black border transition-all hover:bg-slate-500/10 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer shadow-xs"
               title="Exporter au format PDF"
             >
               <Download className="w-3.5 h-3.5 text-indigo-500" />
@@ -627,7 +654,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             <button
               onClick={handlePrintThermal}
               disabled={isPrinting}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-none text-[11px] font-black bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-all cursor-pointer"
               title="Imprimer directement vers l'imprimante thermique (ticket)"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -636,7 +663,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             <button
               onClick={handlePrintA4}
               disabled={isPrinting}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black border border-slate-300 dark:border-slate-700 hover:bg-slate-500/10 text-slate-700 dark:text-slate-200 shadow-xs transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-none text-[11px] font-black border border-slate-300 dark:border-slate-700 hover:bg-slate-500/10 text-slate-700 dark:text-slate-200 shadow-xs transition-all cursor-pointer"
               title="Imprimer le reçu au format A4 sur l'imprimante A4 configurée"
             >
               <Printer className="w-3.5 h-3.5 text-indigo-500" />
@@ -645,7 +672,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
             <button
               onClick={onClose}
-              className="p-1.5 rounded-xl hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all cursor-pointer"
+              className="p-1.5 rounded-none hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all cursor-pointer"
               title="Fermer"
             >
               <X className="w-4 h-4" />
@@ -655,7 +682,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           {/* POPOVER RÉGLAGES RAPIDES IMPRIMANTE DANS L'EN-TÊTE DU REÇU */}
           {showPrinterSettings && (
             <div
-              className="absolute right-0 top-14 w-80 p-4 rounded-xl border shadow-2xl z-50 animate-scale-in"
+              className="absolute right-0 top-14 w-80 p-4 rounded-none border shadow-2xl z-50 animate-scale-in"
               style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
             >
               <h4 className="text-xs font-black uppercase text-indigo-400 mb-3 flex items-center gap-2">
@@ -673,7 +700,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                       disabled={isRefreshingPrinters}
                       className="text-[9.5px] font-bold text-indigo-500 hover:text-indigo-400 flex items-center gap-1 cursor-pointer"
                     >
-                      <span>{isRefreshingPrinters ? '⏳ Recherche...' : '🔄 Actualiser'}</span>
+                      <span>{isRefreshingPrinters ? 'Recherche...' : 'Actualiser'}</span>
                     </button>
                   </div>
                   <CustomSelect
@@ -717,7 +744,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
         {/* FACTURE FLOTTANTE AVEC SUPPORT DU ZOOM DYNAMIQUE */}
         <div
-          className="flex-1 w-full max-w-2xl flex items-start justify-center p-2"
+          className="flex-1 w-full max-w-4xl flex items-start justify-center p-2"
           onClick={e => e.stopPropagation()}
         >
           <div

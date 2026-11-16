@@ -121,12 +121,12 @@ export const EpreuvesManagerModal: React.FC<EpreuvesManagerModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-3xl rounded-2xl border shadow-2xl flex flex-col overflow-hidden bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100" style={{ borderColor: 'var(--border)' }}>
+      <div className="w-full max-w-4xl rounded-none border shadow-2xl flex flex-col overflow-hidden bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100" style={{ borderColor: 'var(--border)' }}>
         
         {/* HEADER MODALE */}
         <div className="px-6 py-4 border-b bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-indigo-600 text-white">
+            <div className="p-2 rounded-none bg-indigo-600 text-white">
               <Award className="w-5 h-5" />
             </div>
             <div>
@@ -140,7 +140,7 @@ export const EpreuvesManagerModal: React.FC<EpreuvesManagerModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white transition-all cursor-pointer"
+            className="p-2 rounded-none hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -288,13 +288,13 @@ export const EpreuvesManagerModal: React.FC<EpreuvesManagerModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition-all cursor-pointer"
+              className="px-4 py-2 rounded-none border font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >
               Annuler
             </button>
             <button
               onClick={handleSaveAndClose}
-              className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
+              className="px-5 py-2 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer border border-emerald-700"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>Valider les épreuves</span>

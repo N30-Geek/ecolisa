@@ -565,7 +565,7 @@ export const WebcamCaptureModal: React.FC<WebcamCaptureModalProps> = ({
                       <div className="absolute -bottom-1 -left-1 w-5 h-5 border-b-2 border-l-2 border-indigo-400" />
                       <div className="absolute -bottom-1 -right-1 w-5 h-5 border-b-2 border-r-2 border-indigo-400" />
                       <div className="absolute inset-0 flex items-center justify-center">
-                        <div className="w-2 h-2 rounded-full bg-indigo-400 animate-ping" />
+                        <div className="w-1.5 h-1.5 rounded-none bg-indigo-400 opacity-60" />
                       </div>
                     </div>
                   </div>

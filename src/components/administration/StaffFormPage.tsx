@@ -1467,12 +1467,11 @@ export const StaffFormPage: React.FC<StaffFormPageProps> = ({
             {/* Header de la carte de prévisualisation */}
             <div className="flex items-center justify-between pb-3 mb-4 border-b" style={{ borderColor: 'var(--border)' }}>
               <div className="flex items-center gap-2">
-                <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                  Affichage en Direct (Live)
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                  Prévisualisation de la Fiche
                 </span>
               </div>
-              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 {completionPercentage}% Complété
               </span>
             </div>
@@ -1541,7 +1540,6 @@ export const StaffFormPage: React.FC<StaffFormPageProps> = ({
                         {formData.prenom ? formData.prenom[0].toUpperCase() : 'A'}
                       </div>
                     )}
-                    <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900" />
                   </div>
 
                   <div className="flex-1 min-w-0">

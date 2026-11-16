@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { LocalDatabaseService, UserSession } from '../../services/localDatabase';
 import { Eleve, ClasseScolaire, Presence, SessionPointage, StatutPresence, MembrePersonnel } from '../../types';
+import { formatClassSelectOptions } from '../../utils/academicContext';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
 
 const uuid = () => (window as any).crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -375,7 +376,7 @@ export const StudentPointageManager: React.FC<StudentPointageManagerProps> = ({ 
       : classes;
     return [
       { value: '', label: '— Sélectionner une classe —' },
-      ...visible.map((c) => ({ value: c.id, label: c.nom })),
+      ...formatClassSelectOptions(visible),
     ];
   }, [classes, allowedClassIds, isRestrictedUser]);
 

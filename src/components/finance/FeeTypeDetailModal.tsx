@@ -682,7 +682,7 @@ export const FeeTypeDetailModal: React.FC<FeeTypeDetailModalProps> = ({
         {receiptsInvoice && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in" onClick={() => setReceiptsInvoice(null)}>
             <div
-              className="w-full max-w-2xl max-h-[80vh] overflow-y-auto rounded-2xl border shadow-2xl p-5"
+              className="w-full max-w-4xl max-h-[85vh] overflow-y-auto rounded-none border shadow-2xl p-6"
               style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               onClick={e => e.stopPropagation()}
             >
@@ -691,12 +691,12 @@ export const FeeTypeDetailModal: React.FC<FeeTypeDetailModalProps> = ({
                   <h4 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>Reçus — {receiptsInvoice.nomEleve}</h4>
                   <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{receiptsInvoice.numeroFacture} · {receiptsInvoice.nomClasse}</p>
                 </div>
-                <button onClick={() => setReceiptsInvoice(null)} className="p-2 rounded-xl hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all">
+                <button onClick={() => setReceiptsInvoice(null)} className="p-2 rounded-none hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer">
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
+              <div className="rounded-none border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
                 <table className="w-full text-xs">
                   <thead style={{ background: 'var(--bg-sunken)' }}>
                     <tr className="text-left text-slate-500 dark:text-slate-400 font-bold">

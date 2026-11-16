@@ -168,7 +168,7 @@ export const ScheduleExportModal: React.FC<ScheduleExportModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl rounded-2xl border shadow-2xl p-6 space-y-5"
+        className="w-full max-w-3xl rounded-none border shadow-2xl p-6 space-y-5"
         style={{ background: 'var(--sidebar-popover-bg)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -177,7 +177,7 @@ export const ScheduleExportModal: React.FC<ScheduleExportModalProps> = ({
             <FileText className="w-5 h-5 text-indigo-500" />
             <h3 className="font-black text-base">Exporter l'emploi du temps en PDF</h3>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-500/20 cursor-pointer">
+          <button onClick={onClose} className="p-1.5 rounded-none hover:bg-slate-500/20 cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -185,7 +185,7 @@ export const ScheduleExportModal: React.FC<ScheduleExportModalProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div>
             <label className="font-bold mb-1 block">Profil d'export</label>
-            <div className="flex rounded-xl p-1 border gap-1 bg-slate-500/10" style={{ borderColor: 'var(--border)' }}>
+            <div className="flex rounded-none p-1 border gap-1 bg-slate-500/10" style={{ borderColor: 'var(--border)' }}>
               {[
                 { key: 'ELEVE', icon: School, label: 'Élève' },
                 { key: 'ENSEIGNANT', icon: User, label: 'Enseignant' },
@@ -194,7 +194,7 @@ export const ScheduleExportModal: React.FC<ScheduleExportModalProps> = ({
                 <button
                   key={p.key}
                   onClick={() => setProfile(p.key as ScheduleExportProfile)}
-                  className={`flex-1 px-3 py-1.5 rounded-lg font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`flex-1 px-3 py-1.5 rounded-none font-black transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                     profile === p.key ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -248,7 +248,7 @@ export const ScheduleExportModal: React.FC<ScheduleExportModalProps> = ({
         <div className="flex items-center justify-end gap-2 pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border font-bold text-xs hover:bg-slate-500/10 cursor-pointer"
+            className="px-4 py-2 rounded-none border font-bold text-xs hover:bg-slate-500/10 transition-colors cursor-pointer"
             style={{ borderColor: 'var(--border)' }}
           >
             Annuler
@@ -256,7 +256,7 @@ export const ScheduleExportModal: React.FC<ScheduleExportModalProps> = ({
           <button
             onClick={handleExport}
             disabled={loading}
-            className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+            className="px-5 py-2 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 border border-emerald-700"
           >
             {loading ? <span className="animate-pulse">Génération...</span> : <><Download className="w-4 h-4" /> Exporter PDF</>}
           </button>

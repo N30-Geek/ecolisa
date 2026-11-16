@@ -10,6 +10,7 @@ import { convertCurrency, formatCurrency } from '../../utils/currency';
 import { getInvoiceTotal, getInvoicePaid, getInvoiceStatus, round2 } from '../../utils/financeCalculations';
 import { getStudentOption, getOptionLabel, normalizeOptionCode } from '../../utils/options';
 import { normalizeAccessCycle } from '../../utils/permissions';
+import { formatClassSelectOptions } from '../../utils/academicContext';
 import { CustomSelect } from '../common/CustomSelect';
 import { CustomDatePicker } from '../common/CustomDatePicker';
 import type {
@@ -882,7 +883,7 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
   const currentUser = LocalDatabaseService.getCurrentUser();
 
   const yearOptions = useMemo(() => [{ value: '', label: 'Toutes les années' }, ...years.map(y => ({ value: y.id, label: y.nom }))], [years]);
-  const classOptions = useMemo(() => [{ value: '', label: 'Toutes les classes' }, ...classes.map(c => ({ value: c.id, label: c.nom }))], [classes]);
+  const classOptions = useMemo(() => [{ value: '', label: 'Toutes les classes' }, ...formatClassSelectOptions(classes)], [classes]);
 
   const cycleOptions = useMemo(() => {
     const raw = classes.map(c => normalizeAccessCycle(c.cycleId || c.cycleCode)).filter(Boolean) as ('MATERNELLE' | 'PRIMAIRE' | 'SECONDAIRE')[];

@@ -855,7 +855,6 @@ export const TeacherDetailPage: React.FC<TeacherDetailPageProps> = ({
                             <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>{niveau}</p>
                             <p className="text-[10.5px] font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">{formatCurrency(tx, currency, teacher.devise)} / h</p>
                           </div>
-                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                         </div>
                       ))}
                     </div>
@@ -872,7 +871,7 @@ export const TeacherDetailPage: React.FC<TeacherDetailPageProps> = ({
                   <div className="p-4 rounded-xl border space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <p className="font-bold text-slate-400 text-[10.5px] uppercase">MODE DE VERSEMENT</p>
                     <p className="font-black text-sm text-indigo-600 dark:text-indigo-400 mt-0.5">
-                      {teacher.modeVersementSalaire === 'BANQUE' ? '🏦 Virement Bancaire' : teacher.modeVersementSalaire === 'MOBILE_MONEY' ? '📱 Mobile Money' : '💵 Caisse Établissement'}
+                      {teacher.modeVersementSalaire === 'BANQUE' ? 'Virement Bancaire' : teacher.modeVersementSalaire === 'MOBILE_MONEY' ? 'Mobile Money' : 'Caisse Établissement'}
                     </p>
                   </div>
 

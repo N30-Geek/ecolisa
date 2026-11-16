@@ -383,10 +383,14 @@ export const computeDashboardStats = (
   }[] = [];
 
   for (const p of payments.slice(0, 7)) {
+    const rawAmount = p.montantPaye ?? (p as any).montant ?? 0;
+    const formattedPay = p.devise === displayCurrency
+      ? `${Math.round(rawAmount).toLocaleString('fr-FR')} ${p.devise}`
+      : formatCurrencyFromList(getPaymentAmount(p, referenceCurrency), displayCurrency, referenceCurrency, currencies);
     recentActivity.push({
       id: `pay-${p.id}`,
       nomAuteur: p.nomCaissier || 'Service Caisse',
-      titre: `a perçu un versement de ${formatCurrencyFromList(getPaymentAmount(p, referenceCurrency), displayCurrency, referenceCurrency, currencies)}`,
+      titre: `a perçu un versement de ${formattedPay}`,
       ilYA: p.dateCreation ? new Date(p.dateCreation).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'Récemment',
       necessiteApprobation: false,
       avatarUrl: `https://ui-avatars.com/api/?name=Caisse&background=10b981&color=fff&size=64`,

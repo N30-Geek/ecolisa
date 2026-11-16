@@ -30,9 +30,12 @@ import {
   Award,
   Check,
   FileSpreadsheet,
-  MoreVertical
+  MoreVertical,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 import { ClasseScolaire, SalleConfig, MembrePersonnel, AnneeScolaireConfig, Eleve } from '../../types';
+import { formatClassSelectOptions } from '../../utils/academicContext';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
 import { Pagination } from '../common/Pagination';
@@ -96,33 +99,33 @@ const ClassActionsMenu: React.FC<ClassActionsMenuProps> = ({
     <div className="relative" ref={menuRef}>
       <button
         onClick={onToggle}
-        className="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10 transition-all cursor-pointer"
+        className="p-2 rounded-none text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10 transition-all cursor-pointer"
         title="Options"
       >
         <MoreVertical className="w-4 h-4" />
       </button>
       {isOpen && (
         <div
-          className="absolute right-0 top-full mt-2 w-52 p-2 rounded-2xl border shadow-2xl shadow-slate-950/20 z-50 animate-scale-in overflow-hidden"
+          className="absolute right-0 top-full mt-2 w-52 p-2 rounded-none border shadow-2xl shadow-slate-950/20 z-50 animate-scale-in overflow-hidden"
           style={{ background: 'var(--sidebar-popover-bg)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
         >
-          <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b mb-1" style={{ borderColor: 'var(--border)' }}>
+          <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 border-b mb-1" style={{ borderColor: 'var(--border)' }}>
             Actions
           </div>
           <button
             onClick={() => { onView(); onToggle(); }}
-            className="w-full px-3 py-2 text-left text-xs font-bold rounded-xl hover:bg-indigo-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-2.5 transition-all cursor-pointer"
+            className="w-full px-3 py-2 text-left text-xs font-bold rounded-none hover:bg-indigo-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-2.5 transition-all cursor-pointer"
           >
-            <div className="w-7 h-7 rounded-lg bg-indigo-500/10 flex items-center justify-center">
+            <div className="w-7 h-7 rounded-none bg-indigo-500/10 flex items-center justify-center">
               <Eye className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             </div>
             Voir les élèves
           </button>
           <button
             onClick={() => { onEdit(); onToggle(); }}
-            className="w-full px-3 py-2 text-left text-xs font-bold rounded-xl hover:bg-indigo-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-2.5 transition-all cursor-pointer"
+            className="w-full px-3 py-2 text-left text-xs font-bold rounded-none hover:bg-indigo-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-2.5 transition-all cursor-pointer"
           >
-            <div className="w-7 h-7 rounded-lg bg-slate-500/10 flex items-center justify-center">
+            <div className="w-7 h-7 rounded-none bg-slate-500/10 flex items-center justify-center">
               <Edit3 className="w-4 h-4 text-slate-600 dark:text-slate-300" />
             </div>
             Modifier
@@ -130,9 +133,9 @@ const ClassActionsMenu: React.FC<ClassActionsMenuProps> = ({
           <div className="h-px my-1.5" style={{ background: 'var(--border)' }} />
           <button
             onClick={() => { onDelete(); onToggle(); }}
-            className="w-full px-3 py-2 text-left text-xs font-bold rounded-xl hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center gap-2.5 transition-all cursor-pointer"
+            className="w-full px-3 py-2 text-left text-xs font-bold rounded-none hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center gap-2.5 transition-all cursor-pointer"
           >
-            <div className="w-7 h-7 rounded-lg bg-rose-500/10 flex items-center justify-center">
+            <div className="w-7 h-7 rounded-none bg-rose-500/10 flex items-center justify-center">
               <Trash2 className="w-4 h-4 text-rose-600" />
             </div>
             Supprimer
@@ -175,6 +178,28 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
   const [targetClassId, setTargetClassId] = useState<string>('');
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [isPromoting, setIsPromoting] = useState(false);
+  const [isTableFullscreen, setIsTableFullscreen] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isTableFullscreen) {
+        setIsTableFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isTableFullscreen]);
+
+  useEffect(() => {
+    if (isTableFullscreen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isTableFullscreen]);
 
   const { apply } = useSearchTarget('classes');
 
@@ -411,21 +436,87 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
     }
   };
 
+  const renderClassesTable = (isFullscreen: boolean = false) => (
+    <div className={`rounded-none border shadow-xs overflow-hidden ${isFullscreen ? 'flex-1 flex flex-col' : ''}`} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+      <div className={`overflow-x-auto ${isFullscreen ? 'flex-1 overflow-y-auto' : ''}`}>
+        <table className="w-full text-left text-xs border-collapse">
+          <thead className={isFullscreen ? 'sticky top-0 z-10' : ''}>
+            <tr className="border-b uppercase tracking-wider text-[10px] font-bold text-slate-500 dark:text-slate-400" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <th className="p-3">Classe / Promotion</th>
+              <th className="p-3">Cycle Scolaire</th>
+              <th className="p-3">Option / Section</th>
+              <th className="p-3">Local Physique</th>
+              <th className="p-3">Professeur Titulaire</th>
+              <th className="p-3">Effectif / Capacité</th>
+              <th className="p-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+            {(isFullscreen ? filteredClasses : classesPagination.paginated).map(c => {
+              const badge = getCycleBadge(c.cycleId);
+              const countEnrolled = studentCountByClass[c.id] || c.nombreEleves || 0;
+
+              return (
+                <tr key={c.id} className="hover:bg-slate-500/5 transition-colors">
+                  <td className="p-2.5 font-bold" style={{ color: 'var(--text-primary)' }}>
+                    <div className="flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                      <span>{c.nom}</span>
+                    </div>
+                  </td>
+                  <td className="p-2.5">
+                    <span className={`px-2 py-0.5 rounded-none text-[10px] font-bold border ${badge.bg}`}>
+                      {badge.label}
+                    </span>
+                  </td>
+                  <td className="p-2.5 font-medium text-slate-600 dark:text-slate-400">
+                    {c.optionCode || 'TRONC_COMMUN'}
+                  </td>
+                  <td className="p-2.5 font-bold text-slate-700 dark:text-slate-300">
+                    {c.salle}
+                  </td>
+                  <td className="p-2.5 font-medium text-slate-800 dark:text-slate-200">
+                    {c.professeurTitulaire || 'Non Attribué'}
+                  </td>
+                  <td className="p-2.5 font-bold">
+                    <span className="px-2 py-0.5 rounded-none text-[11px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25">
+                      {countEnrolled} / {c.capacite || 45} élèves
+                    </span>
+                  </td>
+                  <td className="p-2.5 text-right">
+                    <ClassActionsMenu
+                      classData={c}
+                      onView={() => setSelectedClassDetail(c)}
+                      onEdit={() => { setEditingClass(c); setIsClassModalOpen(true); }}
+                      onDelete={() => setDeleteClassId(c.id)}
+                      isOpen={openClassMenuId === c.id}
+                      onToggle={() => setOpenClassMenuId(prev => prev === c.id ? null : c.id)}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6 animate-fade-in select-none">
       {/* ── EN-TÊTE PRINCIPAL & STATISTIQUES GLOBALES ── */}
       <div
-        className="p-6 rounded-2xl border-0 shadow-lg shadow-indigo-500/5 dark:shadow-slate-950/40 transition-all duration-300"
+        className="p-6 rounded-none border-0 shadow-lg shadow-indigo-500/5 dark:shadow-slate-950/40 transition-all duration-300"
         style={{ background: 'var(--bg-surface)' }}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-3 flex-wrap">
-              <div className="p-3 rounded-2xl bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white shrink-0 shadow-md shadow-indigo-500/30">
+              <div className="p-3 rounded-none bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white shrink-0 shadow-md shadow-indigo-500/30">
                 <School className="w-6 h-6 text-white" />
               </div>
               <div>
-                <h1 className="text-xl sm:text-2xl font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                <h1 className="text-xl sm:text-2xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                   Gestion des Classes, Cycles & Promotions
                 </h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
@@ -442,7 +533,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 setEditingClass(null);
                 setIsBulkAddModalOpen(true);
               }}
-              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white text-xs font-bold shadow-md shadow-indigo-500/25 hover:shadow-lg hover:shadow-indigo-500/35 flex items-center gap-2 transition-all duration-200 cursor-pointer"
+              className="px-4 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white text-xs font-bold shadow-md shadow-indigo-500/25 hover:shadow-lg hover:shadow-indigo-500/35 flex items-center gap-2 transition-all duration-200 cursor-pointer"
             >
               <Plus className="w-4 h-4 text-white" />
               <span>Créer une Promotion / Classe</span>
@@ -450,7 +541,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
 
             <button
               onClick={() => setActiveTab('passage')}
-              className="px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all duration-200 cursor-pointer shadow-xs hover:shadow-md active:scale-[0.97]"
+              className="px-4 py-2.5 rounded-none text-xs font-bold flex items-center gap-2 transition-all duration-200 cursor-pointer shadow-xs hover:shadow-md active:scale-[0.97]"
               style={{ background: 'var(--bg-sunken)', color: 'var(--text-primary)' }}
             >
               <RefreshCw className="w-4 h-4 text-indigo-500" />
@@ -462,45 +553,45 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
         {/* BANDEAU DES KPI CARDS */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 mt-6 border-t border-slate-100 dark:border-slate-800/40">
           {/* Card 1: Total Classes */}
-          <div className="p-4 rounded-xl border-0 shadow-sm hover:shadow-md transition-all duration-200 space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
+          <div className="p-4 rounded-none border-0 shadow-sm hover:shadow-md transition-all duration-200 space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Classes</span>
             <div className="flex items-center justify-between">
-              <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400">{classes.length}</span>
+              <span className="text-2xl font-semibold text-indigo-600 dark:text-indigo-400">{classes.length}</span>
               <BookOpen className="w-4.5 h-4.5 text-indigo-500/60" />
             </div>
             <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">Réparties sur 4 cycles</p>
           </div>
 
           {/* Card 2: Effectif Global */}
-          <div className="p-4 rounded-xl border-0 shadow-sm hover:shadow-md transition-all duration-200 space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
+          <div className="p-4 rounded-none border-0 shadow-sm hover:shadow-md transition-all duration-200 space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Élèves Inscrits</span>
             <div className="flex items-center justify-between">
-              <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{totalEnrolled}</span>
+              <span className="text-2xl font-semibold text-emerald-600 dark:text-emerald-400">{totalEnrolled}</span>
               <Users className="w-4.5 h-4.5 text-emerald-500/60" />
             </div>
             <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">Capacité totale : {totalCapacity}</p>
           </div>
 
           {/* Card 3: Taux d'occupation */}
-          <div className="p-4 rounded-xl border-0 shadow-sm hover:shadow-md transition-all duration-200 space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
+          <div className="p-4 rounded-none border-0 shadow-sm hover:shadow-md transition-all duration-200 space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Occupation Salles</span>
             <div className="flex items-center justify-between">
-              <span className="text-2xl font-black text-sky-600 dark:text-sky-400">{occupancyRate}%</span>
+              <span className="text-2xl font-semibold text-sky-600 dark:text-sky-400">{occupancyRate}%</span>
               <Building className="w-4.5 h-4.5 text-sky-500/60" />
             </div>
-            <div className="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden mt-1">
+            <div className="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-none overflow-hidden mt-1">
               <div
-                className={`h-full rounded-full transition-all duration-500 ${occupancyRate > 90 ? 'bg-amber-500' : 'bg-sky-500'}`}
+                className={`h-full rounded-none transition-all duration-500 ${occupancyRate > 90 ? 'bg-amber-500' : 'bg-sky-500'}`}
                 style={{ width: `${Math.min(100, occupancyRate)}%` }}
               />
             </div>
           </div>
 
           {/* Card 4: Titulaires en Attente */}
-          <div className="p-4 rounded-xl border-0 shadow-sm hover:shadow-md transition-all duration-200 space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
+          <div className="p-4 rounded-none border-0 shadow-sm hover:shadow-md transition-all duration-200 space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Titulaires Désignés</span>
             <div className="flex items-center justify-between">
-              <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400">{classes.length - unassignedTitulairesCount} / {classes.length}</span>
+              <span className="text-2xl font-semibold text-indigo-600 dark:text-indigo-400">{classes.length - unassignedTitulairesCount} / {classes.length}</span>
               <UserCheck className="w-4.5 h-4.5 text-indigo-500/60" />
             </div>
             <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">
@@ -516,12 +607,12 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
 
       {/* ── BARRE DE NAVIGATION INTERNE & FILTRES DE CYCLES ── */}
       <div
-        className="p-3 rounded-2xl border shadow-xs space-y-3 transition-colors"
+        className="p-3 rounded-none border shadow-xs space-y-3 transition-colors"
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           {/* Sous-onglets de navigation */}
-          <div className="flex items-center gap-1.5 p-1.5 rounded-2xl border shadow-sm overflow-x-auto sidebar-scroll" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+          <div className="flex items-center gap-1.5 p-1.5 rounded-none border shadow-sm overflow-x-auto sidebar-scroll" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
             {[
               { id: 'promotions', label: 'Classes & Promotions', icon: School },
               { id: 'cycles', label: 'Structure des Cycles & Options', icon: Layers },
@@ -534,7 +625,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 <button
                   key={t.id}
                   onClick={() => setActiveTab(t.id as any)}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all duration-200 cursor-pointer whitespace-nowrap ${
+                  className={`flex items-center gap-2 px-4 py-2 rounded-none text-xs font-semibold transition-all duration-200 cursor-pointer whitespace-nowrap ${
                     isActive
                       ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25'
                       : 'text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10'
@@ -551,10 +642,10 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
           {activeTab === 'promotions' && (
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Mode d'affichage :</span>
-              <div className="flex items-center gap-1 p-1 rounded-lg border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <div className="flex items-center gap-1 p-1 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                 <button
                   onClick={() => setViewMode('grid')}
-                  className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                  className={`p-1.5 rounded-none transition-colors cursor-pointer ${
                     viewMode === 'grid' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                   title="Affichage en Grille de Cartes"
@@ -563,7 +654,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 </button>
                 <button
                   onClick={() => setViewMode('table')}
-                  className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                  className={`p-1.5 rounded-none transition-colors cursor-pointer ${
                     viewMode === 'table' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                   title="Affichage en Tableau"
@@ -571,28 +662,36 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                   <List className="w-4 h-4" />
                 </button>
               </div>
+              <button
+                onClick={() => setIsTableFullscreen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer ml-1"
+                title="Plein écran table"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Plein Écran Table</span>
+              </button>
             </div>
           )}
         </div>
 
         {/* BARRE DE RECHERCHE ET SECTEURS DE FILTRES DROPDOWNS (CUSTOM SELECT) */}
         {(activeTab === 'promotions' || activeTab === 'locaux') && (
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
-            {/* Barre de Recherche */}
-            <div className="sm:col-span-6 relative">
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+            {/* Barre de Recherche fluide */}
+            <div className="flex-1 min-w-[220px] relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 placeholder="Rechercher une classe, un titulaire, un local..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3.5 py-1.5 text-xs rounded-lg border font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                className="w-full pl-9 pr-3.5 py-1.5 text-xs rounded-none border font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               />
             </div>
 
             {/* CustomSelect Cycle */}
-            <div className="sm:col-span-3">
+            <div className="w-52 shrink-0">
               <CustomSelect
                 options={cycleOptions}
                 value={cycleFilter}
@@ -603,7 +702,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
 
             {/* CustomSelect Option / Section */}
             {activeTab === 'promotions' && (
-              <div className="sm:col-span-3">
+              <div className="w-52 shrink-0">
                 <CustomSelect
                   options={optionFilterOptions}
                   value={optionFilter}
@@ -620,12 +719,12 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
       {activeTab === 'promotions' && (
         <div className="space-y-4">
           {loading ? (
-            <div className="p-12 text-center rounded-2xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-              <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+            <div className="p-12 text-center rounded-none border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+              <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-none animate-spin mx-auto mb-3" />
               <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">Chargement des structures de classes en cours...</p>
             </div>
           ) : filteredClasses.length === 0 ? (
-            <div className="p-12 text-center rounded-2xl border space-y-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div className="p-12 text-center rounded-none border space-y-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
               <BookOpen className="w-12 h-12 text-slate-400 mx-auto" />
               <h3 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>Aucune classe ne correspond à vos filtres</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
@@ -636,7 +735,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                   setEditingClass(null);
                   setIsBulkAddModalOpen(true);
                 }}
-                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-xs"
+                className="px-4 py-2 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-xs"
               >
                 <Plus className="w-4 h-4" /> Créer une Classe
               </button>
@@ -653,17 +752,17 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 return (
                   <div
                     key={c.id}
-                    className="p-5 rounded-2xl border-0 shadow-md hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 ease-out flex flex-col justify-between group"
+                    className="p-5 rounded-none border-0 shadow-md hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 ease-out flex flex-col justify-between group"
                     style={{ background: 'var(--bg-surface)' }}
                   >
                     <div className="space-y-3.5">
                       {/* Badge Cycle & Options */}
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase border-0 shadow-xs ${badge.bg}`}>
+                        <span className={`px-2.5 py-0.5 rounded-none text-[10px] font-semibold uppercase border-0 shadow-xs ${badge.bg}`}>
                           {badge.label}
                         </span>
                         {c.optionCode && c.optionCode !== 'TRONC_COMMUN' && (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
+                          <span className="px-2 py-0.5 rounded-none text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
                             {c.optionCode}
                           </span>
                         )}
@@ -671,7 +770,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
 
                       {/* Intitulé & Prof Titulaire */}
                       <div>
-                        <h3 className="text-base font-black tracking-tight group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" style={{ color: 'var(--text-primary)' }}>
+                        <h3 className="text-base font-semibold tracking-tight group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" style={{ color: 'var(--text-primary)' }}>
                           {c.nom}
                         </h3>
                         <div className="flex items-center gap-2 mt-1.5">
@@ -693,7 +792,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                       </div>
 
                       {/* Local & Capacité */}
-                      <div className="p-3.5 rounded-xl border-0 shadow-xs space-y-2.5" style={{ background: 'var(--bg-sunken)' }}>
+                      <div className="p-3.5 rounded-none border-0 shadow-xs space-y-2.5" style={{ background: 'var(--bg-sunken)' }}>
                         <div className="flex items-center justify-between text-xs font-bold">
                           <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
                             <Building className="w-4 h-4 text-slate-400" />
@@ -705,9 +804,9 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                         </div>
 
                         {/* Jauge d'occupation */}
-                        <div className="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
+                        <div className="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-none overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ${ratio >= 100 ? 'bg-rose-500' : ratio >= 85 ? 'bg-amber-500' : 'bg-indigo-600'}`}
+                            className={`h-full rounded-none transition-all duration-500 ${ratio >= 100 ? 'bg-rose-500' : ratio >= 85 ? 'bg-amber-500' : 'bg-indigo-600'}`}
                             style={{ width: `${Math.min(100, ratio)}%` }}
                           />
                         </div>
@@ -735,69 +834,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
             </div>
           ) : (
             /* AFFICHAGE TABLEAU DE CLASSES */
-            <div className="rounded-2xl border shadow-xs overflow-hidden" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b uppercase tracking-wider text-[10px] font-bold text-slate-500 dark:text-slate-400" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-                      <th className="p-3.5">Classe / Promotion</th>
-                      <th className="p-3.5">Cycle Scolaire</th>
-                      <th className="p-3.5">Option / Section</th>
-                      <th className="p-3.5">Local Physique</th>
-                      <th className="p-3.5">Professeur Titulaire</th>
-                      <th className="p-3.5">Effectif / Capacité</th>
-                      <th className="p-3.5 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
-                    {classesPagination.paginated.map(c => {
-                      const badge = getCycleBadge(c.cycleId);
-                      const countEnrolled = studentCountByClass[c.id] || c.nombreEleves || 0;
-
-                      return (
-                        <tr key={c.id} className="hover:bg-slate-500/5 transition-colors">
-                          <td className="p-3.5 font-bold" style={{ color: 'var(--text-primary)' }}>
-                            <div className="flex items-center gap-2">
-                              <BookOpen className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                              <span>{c.nom}</span>
-                            </div>
-                          </td>
-                          <td className="p-3.5">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${badge.bg}`}>
-                              {badge.label}
-                            </span>
-                          </td>
-                          <td className="p-3.5 font-medium text-slate-600 dark:text-slate-400">
-                            {c.optionCode || 'TRONC_COMMUN'}
-                          </td>
-                          <td className="p-3.5 font-bold text-slate-700 dark:text-slate-300">
-                            {c.salle}
-                          </td>
-                          <td className="p-3.5 font-medium text-slate-800 dark:text-slate-200">
-                            {c.professeurTitulaire || 'Non Attribué'}
-                          </td>
-                          <td className="p-3.5 font-bold">
-                            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25">
-                              {countEnrolled} / {c.capacite || 45} élèves
-                            </span>
-                          </td>
-                          <td className="p-3.5 text-right">
-                            <ClassActionsMenu
-                              classData={c}
-                              onView={() => setSelectedClassDetail(c)}
-                              onEdit={() => { setEditingClass(c); setIsClassModalOpen(true); }}
-                              onDelete={() => setDeleteClassId(c.id)}
-                              isOpen={openClassMenuId === c.id}
-                              onToggle={() => setOpenClassMenuId(prev => prev === c.id ? null : c.id)}
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            renderClassesTable(false)
           )}
           {!loading && filteredClasses.length > 0 && (
             <Pagination
@@ -819,14 +856,14 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Cycle Maternelle */}
-            <div className="p-6 rounded-2xl border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
+            <div className="p-6 rounded-none border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
               <div className="flex items-center justify-between">
-                <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                <span className="px-2.5 py-0.5 rounded-none text-[10px] font-semibold uppercase bg-rose-500/15 text-rose-600 dark:text-rose-400">
                   Cycle Maternelle
                 </span>
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Âge : 3 à 5 ans</span>
               </div>
-              <h3 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>Éveil & Socialisation Maternelle</h3>
+              <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Éveil & Socialisation Maternelle</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 Subdivisé en 3 niveaux : Petite Section (PS), Moyenne Section (MS) et Grande Section (GS). Axé sur le développement psychomoteur et la préparation au Primaire.
               </p>
@@ -837,14 +874,14 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
             </div>
 
             {/* Cycle Primaire */}
-            <div className="p-6 rounded-2xl border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
+            <div className="p-6 rounded-none border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
               <div className="flex items-center justify-between">
-                <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                <span className="px-2.5 py-0.5 rounded-none text-[10px] font-semibold uppercase bg-sky-500/15 text-sky-600 dark:text-sky-400">
                   Cycle Primaire
                 </span>
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400">1ère à 6ème Année</span>
               </div>
-              <h3 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>Éducation de Base Primaire</h3>
+              <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Éducation de Base Primaire</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 Niveaux 1 à 6 sanctionnés par le Certificat d'Études Primaires (TENAFEP/ENAFEP). Apprentissage fondamental de la lecture, écriture et calcul.
               </p>
@@ -855,14 +892,14 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
             </div>
 
             {/* Cycle Terminal d'Éducation de Base (CTEB) */}
-            <div className="p-6 rounded-2xl border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
+            <div className="p-6 rounded-none border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
               <div className="flex items-center justify-between">
-                <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
+                <span className="px-2.5 py-0.5 rounded-none text-[10px] font-semibold uppercase bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
                   Cycle CTEB (7e & 8e)
                 </span>
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Nouveaux Réf. EPST</span>
               </div>
-              <h3 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>Cycle Terminal d'Éducation de Base</h3>
+              <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Cycle Terminal d'Éducation de Base</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 7ème et 8ème Année CTEB (anciennes 1ère et 2ème Secondaire). Tronc commun obligatoire avant l'orientation vers les Humanités Générales ou Techniques.
               </p>
@@ -873,14 +910,14 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
             </div>
 
             {/* Cycle Humanités Générales & Techniques */}
-            <div className="p-6 rounded-2xl border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
+            <div className="p-6 rounded-none border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
               <div className="flex items-center justify-between">
-                <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                <span className="px-2.5 py-0.5 rounded-none text-[10px] font-semibold uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                   Cycle Humanités (1e-4e H)
                 </span>
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Finalistes EXETAT</span>
               </div>
-              <h3 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>Humanités Générales & Techniques</h3>
+              <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Humanités Générales & Techniques</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 1ère H à 4ème H (3e à 6e Secondaire). Filières spécialisées : Math-Physique, Biologie-Chimie, Commerciale & Gestion, Pédagogie, Technique.
               </p>
@@ -895,9 +932,9 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
 
       {/* ── CONTENU DE L'ONGLET 3 : PASSAGE DE PROMOTION (BULK PROMOTE) ── */}
       {activeTab === 'passage' && (
-        <div className="p-6 rounded-2xl border-0 shadow-lg shadow-indigo-500/5 space-y-6" style={{ background: 'var(--bg-surface)' }}>
+        <div className="p-6 rounded-none border-0 shadow-lg shadow-indigo-500/5 space-y-6" style={{ background: 'var(--bg-surface)' }}>
           <div>
-            <h3 className="text-base font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+            <h3 className="text-base font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
               Passage de Promotion & Mutation des Élèves
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -912,7 +949,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 1. Classe d'Origine (Actuelle)
               </label>
               <CustomSelect
-                options={classes.map(c => ({ value: c.id, label: `${c.nom} (${studentCountByClass[c.id] || 0} élèves)` }))}
+                options={formatClassSelectOptions(classes)}
                 value={sourceClassId}
                 onChange={val => {
                   setSourceClassId(val);
@@ -928,7 +965,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 2. Classe de Destination (Promotion Cible)
               </label>
               <CustomSelect
-                options={classes.filter(c => c.id !== sourceClassId).map(c => ({ value: c.id, label: `${c.nom} (${c.salle})` }))}
+                options={formatClassSelectOptions(classes.filter(c => c.id !== sourceClassId))}
                 value={targetClassId}
                 onChange={val => setTargetClassId(val)}
                 placeholder="Sélectionner la classe cible"
@@ -951,7 +988,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 </button>
               </div>
 
-              <div className="max-h-64 overflow-y-auto rounded-xl border-0 shadow-xs divide-y divide-slate-100 dark:divide-slate-800/40" style={{ background: 'var(--bg-sunken)' }}>
+              <div className="max-h-64 overflow-y-auto rounded-none border-0 shadow-xs divide-y divide-slate-100 dark:divide-slate-800/40" style={{ background: 'var(--bg-sunken)' }}>
                 {sourceClassStudents.length === 0 ? (
                   <p className="p-4 text-xs text-center text-slate-400">Aucun élève inscrit dans cette classe d'origine.</p>
                 ) : (
@@ -985,7 +1022,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 <button
                   disabled={!targetClassId || selectedStudentIds.length === 0 || isPromoting}
                   onClick={handleExecutePromotion}
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 flex items-center gap-2 transition-all duration-200 disabled:opacity-50 cursor-pointer"
+                  className="px-5 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 flex items-center gap-2 transition-all duration-200 disabled:opacity-50 cursor-pointer"
                 >
                   <RefreshCw className={`w-4 h-4 ${isPromoting ? 'animate-spin' : ''}`} />
                   <span>{isPromoting ? 'Promotion en cours...' : `Promouvoir ${selectedStudentIds.length} Élèves Sélectionné(s)`}</span>
@@ -993,7 +1030,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
               </div>
             </div>
           ) : (
-            <p className="p-8 text-center text-xs text-slate-400 border-0 bg-slate-50 dark:bg-slate-800/30 rounded-xl shadow-xs">
+            <p className="p-8 text-center text-xs text-slate-400 border-0 bg-slate-50 dark:bg-slate-800/30 rounded-none shadow-xs">
               Veuillez d'abord choisir une classe d'origine ci-dessus pour afficher l'effectif à promouvoir.
             </p>
           )}
@@ -1005,7 +1042,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>
+              <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
                 Salles & Locaux Physiques ({salles.length})
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1017,14 +1054,14 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 setEditingRoom(null);
                 setIsRoomModalOpen(true);
               }}
-              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 flex items-center gap-1.5 transition-all duration-200 cursor-pointer"
+              className="px-4 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 flex items-center gap-1.5 transition-all duration-200 cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Ajouter une Salle
             </button>
           </div>
 
           {sallesPagination.paginated.length === 0 ? (
-            <div className="p-12 text-center rounded-2xl border space-y-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div className="p-12 text-center rounded-none border space-y-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
               <Building className="w-12 h-12 text-slate-400 mx-auto" />
               <h3 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>Aucune salle physique enregistrée</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
@@ -1035,7 +1072,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                   setEditingRoom(null);
                   setIsRoomModalOpen(true);
                 }}
-                className="px-4 py-2 rounded-lg bg-indigo-600 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md shadow-indigo-500/25 cursor-pointer"
+                className="px-4 py-2 rounded-none bg-indigo-600 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md shadow-indigo-500/25 cursor-pointer"
               >
                 <Plus className="w-4 h-4" /> Ajouter une Salle
               </button>
@@ -1046,11 +1083,11 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 {sallesPagination.paginated.map(s => (
                   <div
                     key={s.id}
-                    className="p-5 rounded-2xl border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5"
+                    className="p-5 rounded-none border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5"
                     style={{ background: 'var(--bg-surface)' }}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-[10px] font-black px-2.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                      <span className="font-mono text-[10px] font-semibold px-2.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
                         {s.codeSalle}
                       </span>
                       <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold ${s.statut === 'DISPONIBLE' ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600'}`}>
@@ -1074,13 +1111,13 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                           setEditingRoom(s);
                           setIsRoomModalOpen(true);
                         }}
-                        className="p-2 rounded-xl text-slate-600 dark:text-slate-300 shadow-xs hover:shadow-md hover:bg-slate-500/10 active:scale-[0.95] transition-all duration-200 cursor-pointer"
+                        className="p-2 rounded-none text-slate-600 dark:text-slate-300 shadow-xs hover:shadow-md hover:bg-slate-500/10 active:scale-[0.95] transition-all duration-200 cursor-pointer"
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => setDeleteRoomId(s.id)}
-                        className="p-2 rounded-xl text-rose-600 dark:text-rose-400 shadow-xs hover:shadow-md hover:bg-rose-500/10 active:scale-[0.95] transition-all duration-200 cursor-pointer"
+                        className="p-2 rounded-none text-rose-600 dark:text-rose-400 shadow-xs hover:shadow-md hover:bg-rose-500/10 active:scale-[0.95] transition-all duration-200 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1112,7 +1149,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
           onClick={() => setSelectedClassDetail(null)}
         >
           <div
-            className="w-full max-w-3xl rounded-2xl border shadow-xs overflow-hidden flex flex-col max-h-[85vh] transition-all"
+            className="w-full max-w-3xl rounded-none border shadow-xs overflow-hidden flex flex-col max-h-[85vh] transition-all"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
             onClick={e => e.stopPropagation()}
           >
@@ -1122,11 +1159,11 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
               style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
             >
               <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-indigo-600 text-white shrink-0">
+                <div className="p-2.5 rounded-none bg-indigo-600 text-white shrink-0">
                   <BookOpen className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                  <h3 className="text-base font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                     Rôle de la Classe : {selectedClassDetail.nom}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1136,7 +1173,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
               </div>
               <button
                 onClick={() => setSelectedClassDetail(null)}
-                className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                className="p-2 rounded-none border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1150,7 +1187,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 </span>
                 <button
                   onClick={() => alert(`Impression du rôle d'appel pour la classe ${selectedClassDetail.nom}...`)}
-                  className="px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 hover:bg-slate-500/10 cursor-pointer"
+                  className="px-3 py-1.5 rounded-none border text-xs font-bold flex items-center gap-1.5 hover:bg-slate-500/10 cursor-pointer"
                   style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -1158,7 +1195,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 </button>
               </div>
 
-              <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
+              <div className="rounded-none border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b uppercase text-[10px] font-bold text-slate-400" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
@@ -1243,11 +1280,11 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
       {deleteClassId && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none" onClick={() => setDeleteClassId(null)}>
           <div
-            className="w-full max-w-md rounded-2xl shadow-2xl border p-6 space-y-4 text-center"
+            className="w-full max-w-md rounded-none shadow-2xl border p-6 space-y-4 text-center"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
             onClick={e => e.stopPropagation()}
           >
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-500/30">
+            <div className="w-12 h-12 rounded-none bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-500/30">
               <AlertTriangle className="w-6 h-6" />
             </div>
             <div>
@@ -1259,14 +1296,14 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
             <div className="flex items-center justify-center gap-3 pt-2">
               <button
                 onClick={() => setDeleteClassId(null)}
-                className="px-4 py-2 rounded-lg border font-bold text-xs hover:bg-slate-500/20 cursor-pointer"
+                className="px-4 py-2 rounded-none border font-bold text-xs hover:bg-slate-500/20 cursor-pointer"
                 style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               >
                 Annuler
               </button>
               <button
                 onClick={() => handleDeleteClass(deleteClassId)}
-                className="px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs cursor-pointer"
+                className="px-5 py-2 rounded-none bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs cursor-pointer"
               >
                 Confirmer
               </button>
@@ -1280,11 +1317,11 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
       {deleteRoomId && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none" onClick={() => setDeleteRoomId(null)}>
           <div
-            className="w-full max-w-md rounded-2xl shadow-2xl border p-6 space-y-4 text-center"
+            className="w-full max-w-md rounded-none shadow-2xl border p-6 space-y-4 text-center"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
             onClick={e => e.stopPropagation()}
           >
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-500/30">
+            <div className="w-12 h-12 rounded-none bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-500/30">
               <AlertTriangle className="w-6 h-6" />
             </div>
             <div>
@@ -1296,17 +1333,112 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
             <div className="flex items-center justify-center gap-3 pt-2">
               <button
                 onClick={() => setDeleteRoomId(null)}
-                className="px-4 py-2 rounded-lg border font-bold text-xs hover:bg-slate-500/20 cursor-pointer"
+                className="px-4 py-2 rounded-none border font-bold text-xs hover:bg-slate-500/20 cursor-pointer"
                 style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               >
                 Annuler
               </button>
               <button
                 onClick={() => handleDeleteRoom(deleteRoomId)}
-                className="px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs cursor-pointer"
+                className="px-5 py-2 rounded-none bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs cursor-pointer"
               >
                 Confirmer
               </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ── PLEIN ÉCRAN TABLE DES CLASSES EDGE-TO-EDGE ── */}
+      {isTableFullscreen && createPortal(
+        <div
+          className={`fixed inset-0 z-[99999] flex flex-col font-sans animate-fade-in ${typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'dark' : 'light'}`}
+          style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+        >
+          <div
+            className="flex-1 flex flex-col overflow-hidden rounded-none"
+            style={{ background: 'var(--bg-surface)' }}
+          >
+            {/* Top Bar Fullscreen */}
+            <div
+              className="h-12 px-4 border-b flex items-center justify-between gap-3 shrink-0 shadow-xs"
+              style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+            >
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="flex items-center gap-2">
+                  <School className="w-4 h-4 text-indigo-500" />
+                  <span className="text-xs font-semibold uppercase tracking-wider text-indigo-500">
+                    Classes & Promotions (Plein Écran)
+                  </span>
+                  <span className="px-2 py-0.5 rounded-none text-[10px] font-bold bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
+                    {filteredClasses.length} classe{filteredClasses.length > 1 ? 's' : ''}
+                  </span>
+                </div>
+              </div>
+
+              {/* Quick search (fluide plein conteneur) & filters */}
+              <div className="flex items-center gap-2 flex-1 mx-4 min-w-[200px]">
+                <div className="relative flex-1 min-w-[180px]">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                  <input
+                    className="w-full pl-8 pr-3 py-1 rounded-none text-xs border outline-none font-medium transition-colors"
+                    style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                    placeholder="Filtrer en direct..."
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                  />
+                </div>
+
+                {/* Quick Cycle Filter */}
+                <div className="w-44 shrink-0">
+                  <CustomSelect
+                    options={cycleOptions}
+                    value={cycleFilter}
+                    onChange={val => setCycleFilter(val)}
+                    placeholder="Cycle"
+                  />
+                </div>
+
+                {/* Quick Option Filter */}
+                <div className="w-44 shrink-0">
+                  <CustomSelect
+                    options={optionFilterOptions}
+                    value={optionFilter}
+                    onChange={val => setOptionFilter(val)}
+                    placeholder="Option"
+                  />
+                </div>
+
+                <button
+                  onClick={() => setIsTableFullscreen(false)}
+                  className="flex items-center gap-1.5 px-3 py-1 rounded-none border text-xs font-bold shadow-xs cursor-pointer shrink-0 hover:bg-rose-500/10 hover:text-rose-600 hover:border-rose-500/30 transition-colors"
+                  style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                  title="Quitter le plein écran (Échap)"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span>Quitter Plein Écran (Échap)</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Table */}
+            <div className="flex-1 overflow-auto flex flex-col">
+              {renderClassesTable(true)}
+            </div>
+
+            {/* Pagination footer in fullscreen */}
+            <div className="p-2 border-t shrink-0" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
+              <Pagination
+                currentPage={classesPagination.page}
+                totalPages={classesPagination.totalPages}
+                total={classesPagination.total}
+                pageSize={classesPagination.pageSize}
+                start={classesPagination.start}
+                end={classesPagination.end}
+                onPageChange={classesPagination.setPage}
+                onPageSizeChange={classesPagination.setPageSize}
+              />
             </div>
           </div>
         </div>,

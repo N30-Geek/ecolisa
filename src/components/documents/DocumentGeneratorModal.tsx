@@ -38,6 +38,7 @@ import {
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { convertCurrency } from '../../utils/currency';
+import { formatClassSelectOptions } from '../../utils/academicContext';
 import { CustomSelect } from '../common/CustomSelect';
 import {
   DEFAULT_DOCUMENT_TEMPLATE,
@@ -357,7 +358,7 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
   };
 
   const classOptions = useMemo(
-    () => [{ value: '', label: 'Toutes les classes' }, ...classes.map(c => ({ value: c.id, label: c.nom }))],
+    () => [{ value: '', label: 'Toutes les classes' }, ...formatClassSelectOptions(classes)],
     [classes]
   );
 
@@ -1591,7 +1592,7 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
       onClick={onClose}
     >
       <div
-        className="w-full max-w-7xl max-h-[96vh] overflow-hidden rounded-3xl border shadow-2xl flex flex-col"
+        className="w-[96vw] max-w-7xl h-[94vh] overflow-hidden rounded-none border shadow-2xl flex flex-col"
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
       >
@@ -1601,7 +1602,7 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
           style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}
         >
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-indigo-500/15 text-indigo-500">
+            <div className="p-2.5 rounded-none bg-indigo-500/15 text-indigo-500">
               <FileText className="w-5 h-5" />
             </div>
             <div>
@@ -1614,7 +1615,7 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
           <div className="flex items-center gap-2">
             <button
               onClick={() => setOrientation('portrait')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-black transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-none text-[11px] font-black transition-all cursor-pointer ${
                 orientation === 'portrait' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-200/50'
               }`}
             >
@@ -1622,7 +1623,7 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
             </button>
             <button
               onClick={() => setOrientation('landscape')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-black transition-all ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-none text-[11px] font-black transition-all cursor-pointer ${
                 orientation === 'landscape' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-200/50'
               }`}
             >
@@ -1630,7 +1631,7 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
             </button>
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-200/50"
+              className="w-8 h-8 rounded-none flex items-center justify-center hover:bg-slate-200/50 cursor-pointer"
               style={{ background: 'var(--bg-surface)' }}
             >
               <X className="w-4 h-4" />

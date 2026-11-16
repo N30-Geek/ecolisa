@@ -287,7 +287,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   return createPortal(
     <div className="fixed inset-0 z-[99999] flex items-start justify-center pt-14 sm:pt-20 px-4 bg-slate-950/70 backdrop-blur-md animate-fade-in select-none">
       <div
-        className="w-full max-w-4xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col transition-all duration-200"
+        className="w-full max-w-4xl rounded-none border shadow-2xl overflow-hidden flex flex-col transition-all duration-200"
         style={{
           background: 'var(--sidebar-popover-bg)',
           borderColor: 'var(--border)',
@@ -300,7 +300,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           className="p-4 sm:p-5 border-b flex items-center gap-3"
           style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
         >
-          <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style={{ background: 'rgba(99,102,241,0.1)' }}>
+          <div className="w-9 h-9 rounded-none flex items-center justify-center shrink-0" style={{ background: 'rgba(99,102,241,0.1)' }}>
             <Search className="w-4.5 h-4.5" style={{ color: '#6366f1' }} />
           </div>
           <input
@@ -314,7 +314,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           />
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-500/15 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
+            className="p-1.5 rounded-none hover:bg-slate-500/15 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
             title="Fermer (Esc)"
           >
             <X className="w-4 h-4" />
@@ -364,7 +364,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     key={result.id}
                     onClick={() => handleSelect(result)}
                     onMouseEnter={() => setSelectedIndex(idx)}
-                    className={`w-full flex items-center gap-2.5 p-2 rounded-lg border text-left transition-all duration-150 cursor-pointer ${
+                    className={`w-full flex items-center gap-2.5 p-2 rounded-none border text-left transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-indigo-600/10 border-indigo-500/35'
                         : 'hover:bg-slate-500/5 border-transparent'
@@ -372,25 +372,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     style={{ background: isSelected ? 'rgba(99,102,241,0.08)' : 'transparent' }}
                   >
                     <div
-                      className="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
-                      style={{ background: `${result.iconColor}15`, color: result.iconColor }}
+                      className="w-7 h-7 rounded-none flex items-center justify-center shrink-0 border"
+                      style={{ background: `${result.iconColor}15`, borderColor: `${result.iconColor}30`, color: result.iconColor }}
                     >
-                      <Icon className="w-4 h-4" />
+                      <Icon className="w-3.5 h-3.5" />
                     </div>
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[11px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                        <span className="text-[11.5px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
                           {result.title}
                         </span>
                         <span
-                          className="px-1.5 py-0.5 rounded text-[9px] font-medium"
+                          className="px-1.5 py-0.2 rounded-none text-[9px] font-semibold"
                           style={{ background: `${result.iconColor}12`, color: result.iconColor }}
                         >
                           {typeLabels[result.type]}
                         </span>
                         {result.badge && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-slate-500/10 text-slate-500">
+                          <span className="px-1.5 py-0.2 rounded-none text-[9px] font-semibold bg-slate-500/10 text-slate-500">
                             {result.badge}
                           </span>
                         )}
@@ -401,7 +401,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     </div>
 
                     <ArrowRight
-                      className={`w-4 h-4 transition-all ${
+                      className={`w-3.5 h-3.5 transition-all ${
                         isSelected ? 'text-indigo-500 translate-x-0 opacity-100' : 'text-slate-400 -translate-x-1 opacity-0'
                       }`}
                     />
@@ -419,12 +419,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         >
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-1">
-              <kbd className="px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-400 text-[10px]">↑</kbd>
-              <kbd className="px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-400 text-[10px]">↓</kbd>
+              <kbd className="px-1.5 py-0.2 rounded-none bg-slate-500/15 text-slate-400 text-[10px] border border-slate-500/20">↑</kbd>
+              <kbd className="px-1.5 py-0.2 rounded-none bg-slate-500/15 text-slate-400 text-[10px] border border-slate-500/20">↓</kbd>
               <span className="text-slate-500">Naviguer</span>
             </span>
             <span className="flex items-center gap-1">
-              <kbd className="px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-400 text-[10px]">↵</kbd>
+              <kbd className="px-1.5 py-0.2 rounded-none bg-slate-500/15 text-slate-400 text-[10px] border border-slate-500/20">↵</kbd>
               <span className="text-slate-500">Ouvrir</span>
             </span>
           </div>

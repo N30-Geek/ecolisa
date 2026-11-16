@@ -275,15 +275,40 @@ export const MATIERES_SPECIFIQUES: MatièreEPST[] = [
 ];
 
 export const MATIERES_PRIMAIRE: MatièreEPST[] = [
-  { id: 'PR_FR',   code: 'FR',   nom: 'Français',                     categorie: 'GENERALE',    optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 4, maxScoreDefaut: 100, isActive: true },
-  { id: 'PR_MATH', code: 'MATH', nom: 'Mathématiques',                categorie: 'GENERALE',    optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 4, maxScoreDefaut: 100, isActive: true },
-  { id: 'PR_EVS',  code: 'EVS',  nom: 'Éveil aux Sciences',           categorie: 'GENERALE',    optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 2, maxScoreDefaut: 100, isActive: true },
-  { id: 'PR_HIST', code: 'HG',   nom: 'Histoire-Géographie',          categorie: 'GENERALE',    optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 2, maxScoreDefaut: 100, isActive: true },
-  { id: 'PR_ECM',  code: 'ECM',  nom: 'Éducation Civique & Morale',   categorie: 'GENERALE',    optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 100, isActive: true },
-  { id: 'PR_LING', code: 'LING', nom: 'Langue Nationale',             categorie: 'GENERALE',    optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 2, maxScoreDefaut: 100, isActive: true },
-  { id: 'PR_EPS',  code: 'EPS',  nom: 'Éducation Physique & Sportive',categorie: 'PRATIQUE',    optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 100, isActive: true },
-  { id: 'PR_REL',  code: 'REL',  nom: 'Religion',                     categorie: 'RELIGIEUSE',  optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 100, isActive: true },
-  { id: 'PR_ART',  code: 'ART',  nom: 'Dessin & Travaux Manuels',     categorie: 'PRATIQUE',    optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 100, isActive: true },
+  // ── I. DOMAINE DES LANGUES ──
+  // Langues Congolaises
+  { id: 'PR_LANG_ORAL',  code: 'LANG_ORAL',  nom: 'Expression Orale (Langues Congolaises)',  categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 2, maxScoreDefaut: 20, isActive: true },
+  { id: 'PR_LANG_ECRIT', code: 'LANG_ECRIT', nom: 'Expression Écrite (Langues Congolaises)', categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 2, maxScoreDefaut: 20, isActive: true },
+  // Français
+  { id: 'PR_FR_VOCAB',   code: 'FR_VOCAB',   nom: 'Vocabulaire (Français)',                  categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 10, isActive: true },
+  { id: 'PR_FR_ORAL',    code: 'FR_ORAL',    nom: 'Expression Orale (Français)',             categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 2, maxScoreDefaut: 20, isActive: true },
+  // Lect. - Écriture
+  { id: 'PR_LECT_ECRIT', code: 'LECT_ECRIT', nom: 'Lect. – Écriture en Langues Congolaises',  categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 3, maxScoreDefaut: 30, isActive: true },
+
+  // ── II. DOMAINE DES MATHÉMATIQUES, SCIENCES ET TECHNOLOGIE ──
+  // Mathématiques
+  { id: 'PR_MATH_MES',   code: 'MATH_MES',   nom: 'Mesures des grandeurs',                   categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 10, isActive: true },
+  { id: 'PR_MATH_GEOM',  code: 'MATH_GEOM',  nom: 'Formes géométriques',                     categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 10, isActive: true },
+  { id: 'PR_MATH_NUM',   code: 'MATH_NUM',   nom: 'Numération',                              categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 2, maxScoreDefaut: 20, isActive: true },
+  { id: 'PR_MATH_OPER',  code: 'MATH_OPER',  nom: 'Opérations',                              categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 2, maxScoreDefaut: 20, isActive: true },
+  { id: 'PR_MATH_PROB',  code: 'MATH_PROB',  nom: 'Problèmes',                               categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 2, maxScoreDefaut: 20, isActive: true },
+  // Sciences
+  { id: 'PR_SC_EVEIL',   code: 'SC_EVEIL',   nom: "Sciences d'éveil",                        categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 2, maxScoreDefaut: 20, isActive: true },
+  // Technologie
+  { id: 'PR_TECHNO',     code: 'TECHNO',     nom: 'Technologie',                             categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 10, isActive: true },
+
+  // ── III. DOMAINE DE L'UNIVERS SOCIAL ET ENVIRONNEMENT ──
+  { id: 'PR_CIV_MOR',    code: 'CIV_MOR',    nom: 'Ed. Civ. & Morale',                       categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 10, isActive: true },
+  { id: 'PR_SANTE_ENV',  code: 'SANTE_ENV',  nom: 'Ed. Santé & Env.',                        categorie: 'GENERALE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 10, isActive: true },
+
+  // ── IV. DOMAINE DES ARTS ──
+  { id: 'PR_ART_PLAST',  code: 'ART_PLAST',  nom: 'Arts plastiques',                         categorie: 'PRATIQUE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 10, isActive: true },
+  { id: 'PR_ART_DRAM',   code: 'ART_DRAM',   nom: 'Arts dramatiques',                        categorie: 'PRATIQUE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 10, isActive: true },
+
+  // ── V. DOMAINE DU DÉVELOPPEMENT PERSONNEL ──
+  { id: 'PR_EPS',        code: 'EPS',        nom: 'Ed. phys. & sportive',                    categorie: 'PRATIQUE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 10, isActive: true },
+  { id: 'PR_TRAV_PROD',  code: 'TRAV_PROD',  nom: 'Init. Trav. Prod.',                       categorie: 'PRATIQUE',         optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 10, isActive: true },
+  { id: 'PR_RELIGION',   code: 'RELIGION',   nom: 'Religion',                                categorie: 'RELIGIEUSE',       optionsApplicables: ['PRIMAIRE'], coefficientDefaut: 1, maxScoreDefaut: 10, isActive: true },
 ];
 
 export const MATIERES_CTEB: MatièreEPST[] = [

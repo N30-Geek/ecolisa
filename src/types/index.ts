@@ -82,6 +82,8 @@ export interface ParentTuteur {
 export interface Eleve {
   id: string;
   registrationNumber: string; // Matricule ex: "2026-ED-094"
+  idNational?: string; // N° Identification National (24 caractères)
+  numeroPermanent?: string; // N° Permanent élève EPST (12 caractères)
   prenom: string;
   nom: string;
   postnom?: string;
@@ -292,6 +294,15 @@ export interface Cote {
   commentaireValidation?: string;
   observation?: string;
   motifRejet?: string;
+  // Traçabilité de la saisie et des corrections
+  saisiLe?: string;
+  saisiParId?: string;
+  saisiParNom?: string;
+  modifieLe?: string;
+  modifieParNom?: string;
+  /** Motif obligatoire lorsqu'une cote déjà enregistrée est corrigée. */
+  correctionMotif?: string;
+  historique?: { date: string; parId?: string; parNom?: string; ancien?: number | null; nouveau?: number | null; motif?: string }[];
 }
 
 export type StatutPresence = 'PRESENT' | 'ABSENT' | 'RETARD' | 'JUSTIFIE';
@@ -423,6 +434,11 @@ export interface TransactionPaiement {
   nomCaissier: string;
   jetonQrCode: string;
   allocations?: Array<{ feeTypeId: string; trancheId?: string; montant: number }>;
+  /** Traçabilité multi-devises (IAS 21 / SYSCOHADA) : devise et montant réellement saisis au guichet. */
+  deviseSaisie?: string;
+  montantSaisi?: number;
+  /** Taux CDF pour 1 USD appliqué au moment de l'encaissement (figé). */
+  tauxChange?: number;
 }
 
 export interface UserAccount {
@@ -627,6 +643,28 @@ export interface StatutSynchro {
   nombreEnAttente: number;
   tailleDbLocaleMo: number;
   etatSynchroCloud: 'INACTIF' | 'SYNCHRO_EN_COURS' | 'ERREUR' | 'HORS_LIGNE';
+}
+
+// ── SIGNALISATION & ATTRIBUTION DE LA MACHINE (POSTE LOCAL) ──
+export type WorkstationMode =
+  | 'SHARED'          // Poste partagé (tous les profils peuvent s'afficher)
+  | 'DEDICATED_USER'   // Poste assigné à un utilisateur spécifique (masque les autres comptes)
+  | 'DIRECTION_ONLY'  // Poste de Direction (Préfet, Directeur, Promoteur)
+  | 'ROLE_RESTRICTED';// Restreint à un rôle spécifique
+
+export interface WorkstationAssignment {
+  stationId?: string;           // Identifiant machine ou HWID
+  stationName?: string;         // Nom convivial ex: "Poste Salle des Profs 02", "Poste Bureau Direction"
+  mode: WorkstationMode;
+  assignedUserId?: string;      // ID de l'utilisateur assigné si DEDICATED_USER
+  assignedUserEmail?: string;
+  assignedUserName?: string;
+  assignedUserRole?: RôleSystème;
+  assignedRole?: RôleSystème;   // Si ROLE_RESTRICTED
+  hideOtherAccounts?: boolean;  // Si true, masque les autres comptes sur l'écran de login
+  allowDirectionOverride?: boolean; // Permet au Préfet/Directeur/Promoteur d'ouvrir une session direction
+  updatedAt?: string;
+  configuredBy?: string;
 }
 
 export interface ActualiteEnseignant {
@@ -1032,7 +1070,7 @@ export interface AuditLogEntry {
 export interface ThemeConfig {
   accentColor: string;                 // ex: '#6366f1'
   appearance: 'light' | 'dark' | 'system';
-  fontScale: 'small' | 'medium' | 'large';
+  fontScale: 'small' | 'medium' | 'large' | 'auto';
   density: 'compact' | 'comfortable';
   fontFamily: 'sans' | 'serif' | 'mono';
   borderRadius?: 'sharp' | 'rounded' | 'extra'; // 'extra' = plus arrondi

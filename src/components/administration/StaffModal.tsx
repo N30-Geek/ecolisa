@@ -183,14 +183,14 @@ export const StaffModal: React.FC<StaffModalProps> = ({
     <>
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm" onClick={onClose}>
         <div
-          className="w-full max-w-3xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-colors"
+          className="w-full max-w-4xl rounded-none border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-colors"
           onClick={e => e.stopPropagation()}
           style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
         >
           {/* En-tête de la Modale */}
           <div className="flex items-center justify-between p-5 border-b shrink-0" style={{ borderColor: 'var(--border)' }}>
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shrink-0">
+              <div className="p-2.5 rounded-none bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shrink-0">
                 <User className="w-6 h-6" />
               </div>
               <div>
@@ -205,7 +205,7 @@ export const StaffModal: React.FC<StaffModalProps> = ({
 
             <button
               onClick={onClose}
-              className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-500/10 transition-colors cursor-pointer"
+              className="p-2 rounded-none text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-500/10 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -629,7 +629,7 @@ export const StaffModal: React.FC<StaffModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 rounded-xl border text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-500/10 transition-all cursor-pointer"
+                className="px-4 py-2.5 rounded-none border text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-500/10 transition-colors cursor-pointer"
                 style={{ borderColor: 'var(--border)' }}
               >
                 Annuler
@@ -637,7 +637,7 @@ export const StaffModal: React.FC<StaffModalProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs shadow-xs transition-colors flex items-center gap-2 cursor-pointer border border-indigo-700"
               >
                 <Check className="w-4 h-4" />
                 <span>{staffToEdit ? 'Enregistrer les Modifications' : 'Créer le Membre du Personnel'}</span>

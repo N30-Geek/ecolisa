@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import type { ClasseScolaire, Discipline, MembrePersonnel, Eleve, Cote, EpreuveScolaire } from '../../types';
+import { formatClassSelectOptions, formatSubjectSelectOptions } from '../../utils/academicContext';
 import { CustomSelect } from '../common/CustomSelect';
 import { CustomDatePicker } from '../common/CustomDatePicker';
 import { NumberInput } from '../common/NumberInput';
@@ -653,7 +654,7 @@ export const EpreuvesManager: React.FC = () => {
               onChange={(v) => { setSelectedClassId(v); setSelectedSubjectId('ALL'); }}
               options={[
                 { value: 'ALL', label: 'Toutes les classes' },
-                ...filteredClasses.map(c => ({ value: c.id, label: c.nom }))
+                ...formatClassSelectOptions(filteredClasses)
               ]}
             />
           </div>
@@ -666,7 +667,7 @@ export const EpreuvesManager: React.FC = () => {
               onChange={(v) => setSelectedSubjectId(v)}
               options={[
                 { value: 'ALL', label: 'Tous les cours' },
-                ...filteredSubjects.map(s => ({ value: s.id, label: s.nom }))
+                ...formatSubjectSelectOptions(filteredSubjects)
               ]}
             />
           </div>
@@ -1037,7 +1038,7 @@ export const EpreuvesManager: React.FC = () => {
                     <CustomSelect
                       value={formData.classeId}
                       onChange={(v) => setFormData({ ...formData, classeId: v, matiereId: '' })}
-                      options={classes.map(c => ({ value: c.id, label: c.nom }))}
+                      options={formatClassSelectOptions(classes)}
                       placeholder="Sélectionner la classe..."
                     />
                   </div>
@@ -1047,7 +1048,7 @@ export const EpreuvesManager: React.FC = () => {
                     <CustomSelect
                       value={formData.matiereId}
                       onChange={(v) => setFormData({ ...formData, matiereId: v })}
-                      options={formSubjects.map(s => ({ value: s.id, label: s.nom }))}
+                      options={formatSubjectSelectOptions(formSubjects)}
                       placeholder="Sélectionner le cours..."
                     />
                   </div>

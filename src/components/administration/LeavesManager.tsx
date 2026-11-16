@@ -266,7 +266,7 @@ export const LeavesManager: React.FC = () => {
                         </>
                       ) : (
                         <>
-                          <Clock className="w-3 h-3 text-amber-500 animate-pulse" />
+                          <Clock className="w-3 h-3 text-amber-500" />
                           <span>En Attente</span>
                         </>
                       )}

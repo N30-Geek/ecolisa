@@ -103,19 +103,19 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload?.length) return null;
   return (
     <div
-      className="rounded-xl p-3 text-xs font-semibold shadow-xl border backdrop-blur-md"
+      className="rounded-none-none p-2.5 text-xs font-semibold shadow-md border"
       style={{
         background: 'var(--sidebar-popover-bg)',
         borderColor: 'var(--sidebar-popover-border)',
         color: 'var(--text-primary)',
       }}
     >
-      <p className="mb-1.5 font-bold uppercase tracking-wider text-[10px]" style={{ color: 'var(--text-muted)' }}>{label}</p>
+      <p className="mb-1 font-semibold uppercase tracking-wider text-[10px]" style={{ color: 'var(--text-muted)' }}>{label}</p>
       {payload.map((entry: any) => (
         <div key={entry.name} className="flex items-center justify-between gap-3 my-1">
           <div className="flex items-center gap-2">
             <span
-              className="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm"
+              className="w-2 h-2 rounded-none-none shrink-0"
               style={{ background: entry.color || entry.stroke }}
             />
             <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
@@ -197,7 +197,7 @@ const KpiCard: React.FC<KpiCardProps> = ({
         {/* Header: Label & Icon */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <span className="text-[10px] font-bold tracking-wider uppercase block text-slate-500 dark:text-slate-400 truncate">
+            <span className="text-[11px] font-semibold tracking-wider uppercase block text-slate-500 dark:text-slate-400 truncate">
               {label}
             </span>
             <span className="text-[10.5px] font-normal block text-slate-400 dark:text-slate-500 truncate mt-0.5">
@@ -207,7 +207,7 @@ const KpiCard: React.FC<KpiCardProps> = ({
 
           <div
             className="w-7 h-7 flex items-center justify-center shrink-0 border"
-            style={{ background: `${color}12`, borderColor: `${color}25`, color }}
+            style={{ background: `${color}15`, borderColor: `${color}30`, color }}
           >
             <Icon className="w-4 h-4" />
           </div>
@@ -215,20 +215,20 @@ const KpiCard: React.FC<KpiCardProps> = ({
 
         {/* Value and Trend */}
         <div className="mt-2">
-          <div className="text-xl sm:text-2xl font-black tracking-tight leading-none tabular-nums" style={{ color: 'var(--text-primary)' }}>
+          <div className="text-xl sm:text-2xl font-semibold tracking-tight leading-none tabular-nums" style={{ color: 'var(--text-primary)' }}>
             {value}
           </div>
 
           <div className="mt-1.5 flex items-center gap-1.5">
             <span
-              className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 border"
+              className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 border"
               style={{
-                background: trendNeutral ? 'rgba(100,116,139,0.06)' : trendUp ? 'rgba(16,185,129,0.06)' : 'rgba(244,63,94,0.06)',
-                borderColor: trendNeutral ? 'rgba(100,116,139,0.18)' : trendUp ? 'rgba(16,185,129,0.18)' : 'rgba(244,63,94,0.18)',
+                background: trendNeutral ? 'rgba(100,116,139,0.08)' : trendUp ? 'rgba(16,185,129,0.08)' : 'rgba(244,63,94,0.08)',
+                borderColor: trendNeutral ? 'rgba(100,116,139,0.22)' : trendUp ? 'rgba(16,185,129,0.22)' : 'rgba(244,63,94,0.22)',
                 color: trendNeutral ? '#64748b' : trendUp ? '#059669' : '#e11d48',
               }}
             >
-              {!trendNeutral && (trendUp ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />)}
+              {!trendNeutral && (trendUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />)}
               {trend}
             </span>
           </div>
@@ -409,13 +409,13 @@ const RdcOfficialSchoolCalendar: React.FC<{ events?: CalendarEventData[] }> = ({
   return (
     <div
       id="rdc-official-calendar-print-section"
-      className="p-5 rounded-2xl border shadow-xs animate-fade-in space-y-4 transition-colors relative"
+      className="p-5 rounded-none-none border shadow-xs animate-fade-in space-y-4 transition-colors relative"
       style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
     >
       {/* En-tête Officiel MINEDU-NC RDC */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b" style={{ borderColor: 'var(--border)' }}>
         <div className="flex items-center gap-3">
-          <div className="p-3 rounded-2xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shrink-0">
+          <div className="p-3 rounded-none-none bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shrink-0">
             <Calendar className="w-6 h-6" />
           </div>
           <div>
@@ -423,12 +423,11 @@ const RdcOfficialSchoolCalendar: React.FC<{ events?: CalendarEventData[] }> = ({
               <h2 className="text-base font-extrabold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                 Calendrier Scolaire Officiel RDC 2026–2027
               </h2>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
+              <span className="px-2.5 py-0.5 rounded-none-none text-[10px] font-semibold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
                 MINEDU-NC RDC
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                Mis à Jour Auto (Programme Publié)
+              <span className="px-2.5 py-0.5 rounded-none-none text-[10px] font-semibold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
+                Programme Officiel Publié
               </span>
             </div>
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
@@ -441,19 +440,19 @@ const RdcOfficialSchoolCalendar: React.FC<{ events?: CalendarEventData[] }> = ({
         <div className="flex items-center gap-2 flex-wrap self-start lg:self-auto no-print">
           <button
             onClick={handleExportPDF}
-            className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs shadow-xs flex items-center gap-2 transition-all cursor-pointer border border-indigo-500/40"
+            className="px-3.5 py-2 rounded-none-none bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs shadow-xs flex items-center gap-2 transition-all cursor-pointer border border-indigo-500/40"
           >
             <Download className="w-4 h-4 text-white" />
             <span>Exporter / Imprimer PDF</span>
           </button>
 
-          <div className="px-3 py-1.5 rounded-xl border text-center" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+          <div className="px-3 py-1.5 rounded-none-none border text-center" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
             <span className="text-[10px] font-bold uppercase block text-slate-500 dark:text-slate-400">Maternelle</span>
-            <span className="text-xs font-black text-indigo-600 dark:text-indigo-400">192 Jours</span>
+            <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">192 Jours</span>
           </div>
-          <div className="px-3 py-1.5 rounded-xl border text-center" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+          <div className="px-3 py-1.5 rounded-none-none border text-center" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
             <span className="text-[10px] font-bold uppercase block text-slate-500 dark:text-slate-400">Primaire & Secondaire</span>
-            <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">222 Jours</span>
+            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">222 Jours</span>
           </div>
         </div>
       </div>
@@ -472,7 +471,7 @@ const RdcOfficialSchoolCalendar: React.FC<{ events?: CalendarEventData[] }> = ({
             <button
               key={f.id}
               onClick={() => setCatFilter(f.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 rounded-none-none text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                 catFilter === f.id
                   ? 'bg-indigo-600 text-white shadow-xs'
                   : 'hover:bg-slate-500/10'
@@ -492,7 +491,7 @@ const RdcOfficialSchoolCalendar: React.FC<{ events?: CalendarEventData[] }> = ({
             placeholder="Rechercher une date, examen..."
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            className="w-full pl-8 pr-3 py-1.5 text-xs rounded-none-none border font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
           />
         </div>
@@ -510,18 +509,18 @@ const RdcOfficialSchoolCalendar: React.FC<{ events?: CalendarEventData[] }> = ({
           return (
             <div
               key={ev.id}
-              className={`p-3.5 rounded-xl border shadow-xs space-y-2 flex flex-col justify-between transition-all hover:brightness-105 ${
+              className={`p-3.5 rounded-none-none border shadow-xs space-y-2 flex flex-col justify-between transition-all hover:brightness-105 ${
                 ev.highlight ? 'ring-1 ring-indigo-500/40' : ''
               }`}
               style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
             >
               <div>
                 <div className="flex items-start justify-between gap-2 mb-1.5">
-                  <span className={`px-2 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider border ${badgeColor}`}>
+                  <span className={`px-2 py-0.5 rounded-none text-[9.5px] font-bold uppercase tracking-wider border ${badgeColor}`}>
                     {ev.categorie.replace('_', ' ')}
                   </span>
                   {ev.publicCible && ev.publicCible !== 'TOUS' && (
-                    <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20">
+                    <span className="px-2 py-0.5 rounded-none text-[9px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20">
                       {ev.publicCible.replace('_', ' ')}
                     </span>
                   )}
@@ -593,11 +592,11 @@ const AlertItem: React.FC<AlertItemProps> = ({ type, title, detail, action, onAc
   const s = alertStyles[type];
   return (
     <div
-      className="flex items-start gap-2.5 p-2.5 rounded-xl border transition-all hover:brightness-105"
+      className="flex items-start gap-2.5 p-2.5 rounded-none-none border transition-all hover:brightness-105"
       style={{ background: s.bg, borderColor: s.border }}
     >
       <span
-        className="w-2 h-2 rounded-full mt-1.5 shrink-0 animate-pulse"
+        className="w-1.5 h-1.5 rounded-none-none mt-2 shrink-0"
         style={{ background: s.dot }}
       />
       <div className="flex-1 min-w-0">
@@ -606,7 +605,7 @@ const AlertItem: React.FC<AlertItemProps> = ({ type, title, detail, action, onAc
       </div>
       <button
         onClick={onAction}
-        className="text-[10px] font-bold shrink-0 px-2 py-0.5 rounded-lg flex items-center gap-0.5 hover:underline transition-colors cursor-pointer"
+        className="text-[10px] font-bold shrink-0 px-2 py-0.5 rounded-none-none flex items-center gap-0.5 hover:underline transition-colors cursor-pointer"
         style={{ color: s.dot, background: 'rgba(0,0,0,0.05)' }}
       >
         {action} <ChevronRight className="w-3 h-3" />
@@ -662,6 +661,27 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
   const currentUser = LocalDatabaseService.getCurrentUser();
   const accessibleCycles = useMemo<string[] | null>(() => {
     if (!currentUser || currentUser.role === 'PROMOTEUR_ADMIN') return null;
+
+    // Préfet des études, DE, Censeur, DD -> strictement Secondaire
+    if (
+      currentUser.role === 'PREFET_DIRECTEUR' ||
+      currentUser.role === 'DIRECTEUR_ETUDES' ||
+      currentUser.role === 'CENSEUR' ||
+      currentUser.role === 'DIRECTEUR_DISCIPLINE'
+    ) {
+      return ['SECONDAIRE'];
+    }
+
+    // Directeur d'école -> Primaire ou Maternelle
+    if (currentUser.role === 'DIRECTEUR_ECOLE') {
+      const norm = normalizeAccessCycle(currentUser.cycle);
+      const text = `${currentUser.cycle || ''} ${currentUser.email || ''} ${currentUser.nom || ''}`.toLowerCase();
+      if (norm === 'MATERNELLE' || text.includes('maternelle')) {
+        return ['MATERNELLE'];
+      }
+      return ['PRIMAIRE'];
+    }
+
     const cycles = new Set<string>();
     (currentUser.cyclesAssignes || []).forEach(c => {
       const normalized = normalizeAccessCycle(c);
@@ -671,13 +691,16 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
       const normalized = normalizeAccessCycle(currentUser.cycle);
       if (normalized) cycles.add(normalized);
     }
-    return Array.from(cycles);
-  }, [currentUser?.id, currentUser?.cycle, currentUser?.cyclesAssignes?.join(',')]);
+    return cycles.size > 0 ? Array.from(cycles) : null;
+  }, [currentUser?.id, currentUser?.role, currentUser?.cycle, currentUser?.cyclesAssignes?.join(',')]);
 
   const accessibleCycleOptions = useMemo<SelectOption[]>(() => {
     if (accessibleCycles === null) return cycleOptions;
+    if (accessibleCycles.length === 1) {
+      return cycleOptions.filter(c => c.value === accessibleCycles[0]);
+    }
     return [
-      { value: 'ALL', label: 'Tous les cycles', icon: School },
+      { value: 'ALL', label: 'Tous les cycles assignés', icon: School },
       ...cycleOptions.filter(c => c.value !== 'ALL' && accessibleCycles.includes(c.value)),
     ];
   }, [accessibleCycles]);
@@ -796,7 +819,17 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
   }, [selectedSchoolYearId]);
 
   // ÉTATS DES FILTRES MULTI-CRITÈRES INTELLIGENTS
-  const [selectedCycleFilter, setSelectedCycleFilter] = useState<string>('ALL');
+  const [selectedCycleFilter, setSelectedCycleFilter] = useState<string>(() => {
+    if (accessibleCycles && accessibleCycles.length === 1) return accessibleCycles[0];
+    return 'ALL';
+  });
+
+  useEffect(() => {
+    if (accessibleCycles && accessibleCycles.length === 1) {
+      setSelectedCycleFilter(accessibleCycles[0]);
+    }
+  }, [accessibleCycles]);
+
   const [selectedOptionFilter, setSelectedOptionFilter] = useState<string>('ALL');
   const [selectedPeriodFilter, setSelectedPeriodFilter] = useState<string>('FULL');
   const [selectedDateFilter, setSelectedDateFilter] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -811,9 +844,16 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
   const defaultPeriodKey = 'FULL';
   const todayStr = new Date().toISOString().split('T')[0];
 
+  const effectiveCycleFilter = useMemo(() => {
+    if (accessibleCycles && accessibleCycles.length === 1) {
+      return accessibleCycles[0];
+    }
+    return selectedCycleFilter;
+  }, [accessibleCycles, selectedCycleFilter]);
+
   const filteredData = useMemo<DashboardData>(
-    () => filterDashboardData(data, selectedCycleFilter, selectedOptionFilter),
-    [data, selectedCycleFilter, selectedOptionFilter]
+    () => filterDashboardData(data, effectiveCycleFilter, selectedOptionFilter),
+    [data, effectiveCycleFilter, selectedOptionFilter]
   );
 
   const stats = useMemo<DashboardStats>(() => computeDashboardStats(filteredData, displayCurrency, currencies), [filteredData, displayCurrency, currencies]);
@@ -1660,23 +1700,28 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
       >
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-medium tracking-wide text-slate-600 dark:text-slate-300 border flex items-center gap-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-              <ShieldCheck className="w-3 h-3" style={{ color: 'var(--sidebar-active-text)' }} />
+            <span className="px-2 py-0.5 rounded-none-none text-[10px] font-semibold tracking-wide text-slate-600 dark:text-slate-300 border flex items-center gap-1.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <ShieldCheck className="w-3 h-3 text-indigo-500" />
               {roleHeader.badge}
             </span>
-            <span className="flex items-center gap-1.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            {currentUser && (
+              <span className="px-2 py-0.5 rounded-none-none text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 bg-indigo-500/10 flex items-center gap-1.5">
+                <UserCheck className="w-3 h-3" />
+                <span>{currentUser.nom} · {currentUser.cycle || 'Tous Cycles'}</span>
+              </span>
+            )}
+            <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
               Synchro Active
             </span>
           </div>
-          <h1 className="text-lg md:text-xl font-bold tracking-tight flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+          <h1 className="text-base sm:text-lg font-semibold tracking-tight flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
             <span>{roleHeader.title}</span>
           </h1>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed font-normal">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-2xl leading-normal font-normal">
             {roleHeader.desc}
           </p>
           {!data.loading && (
-            <div className="flex flex-wrap items-center gap-2 mt-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 mt-1">
               {[
                 { label: `${stats.totalStudents} élève${stats.totalStudents > 1 ? 's' : ''}`, color: '#6366f1', hidden: false },
                 { label: `${stats.totalClasses} classe${stats.totalClasses > 1 ? 's' : ''}`, color: '#10b981', hidden: false },
@@ -1685,7 +1730,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
               ].filter(item => !item.hidden).map((item) => (
                 <span
                   key={item.label}
-                  className="px-2 py-0.5 rounded-md text-[10px] font-medium border"
+                  className="px-2 py-0.5 text-[10px] font-medium border"
                   style={{
                     background: `${item.color}10`,
                     borderColor: `${item.color}20`,
@@ -1709,7 +1754,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                 key={action.id}
                 onClick={action.onClick}
                 disabled={isRefresh && data.loading}
-                className={`group relative px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all duration-200 cursor-pointer border overflow-hidden active:scale-[0.96] hover:-translate-y-0.5 ${
+                className={`group relative px-2.5 py-1.5 text-xs font-medium flex items-center gap-1.5 transition-all duration-150 cursor-pointer border overflow-hidden active:scale-[0.98] ${
                   action.primary
                     ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600'
                     : 'text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400'
@@ -1735,7 +1780,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
       {/* ===== BARRE DE FILTRAGE MULTI-CRITÈRES INTELLIGENTE ===== */}
       <div
-        className="p-2.5 rounded-lg flex flex-col xl:flex-row xl:items-center justify-between gap-2 animate-fade-in relative z-20 transition-all border"
+        className="p-2.5 rounded-none-none flex flex-col xl:flex-row xl:items-center justify-between gap-2 animate-fade-in relative z-20 transition-all border"
         style={{
           background: 'var(--bg-surface)',
           borderColor: 'var(--border)',
@@ -1744,7 +1789,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 transition-colors"
+            className="w-8 h-8 rounded-none-none border flex items-center justify-center shrink-0 transition-colors"
             style={{
               background: activeFilterCount > 0 ? 'rgba(99,102,241,0.08)' : 'var(--bg-sunken)',
               borderColor: activeFilterCount > 0 ? 'rgba(99,102,241,0.25)' : 'var(--border)',
@@ -1756,11 +1801,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
             <div className="flex items-center gap-2">
               <h3 className="text-[11px] font-medium tracking-wide capitalize" style={{ color: 'var(--text-primary)' }}>Filtres adaptatifs EPST</h3>
               {activeFilterCount > 0 ? (
-                <span className="px-1.5 py-0.5 rounded text-[9.5px] font-medium text-white" style={{ background: '#6366f1' }}>
+                <span className="px-1.5 py-0.5 rounded-none text-[9.5px] font-medium text-white" style={{ background: '#6366f1' }}>
                   {activeFilterCount} actif{activeFilterCount > 1 ? 's' : ''}
                 </span>
               ) : (
-                <span className="px-1.5 py-0.5 rounded text-[9.5px] font-medium text-slate-500 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <span className="px-1.5 py-0.5 rounded-none text-[9.5px] font-medium text-slate-500 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                   Par défaut
                 </span>
               )}
@@ -1822,7 +1867,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
               setSelectedPeriodFilter(defaultPeriodKey);
               setSelectedDateFilter(todayStr);
             }}
-            className="px-3 py-1.5 rounded-lg text-[11px] font-medium transition-all flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
+            className="px-3 py-1.5 rounded-none-none text-[11px] font-medium transition-all flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
             style={{
               background: 'var(--bg-surface)',
               border: '1px solid var(--border)',
@@ -1839,7 +1884,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
       {/* ===== BARRE D'ONGLETS DU DASHBOARD (Material 3 Segmented Control) ===== */}
       <div
-        className="flex items-center gap-1 p-1.5 rounded-2xl overflow-x-auto sidebar-scroll border transition-all"
+        className="flex items-center gap-1 p-1.5 rounded-none-none overflow-x-auto sidebar-scroll border transition-all"
         style={{
           background: 'var(--bg-surface)',
           borderColor: 'var(--border)',
@@ -1860,7 +1905,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
             <button
               key={tab.id}
               onClick={() => setActiveSubTab(tab.id as any)}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-medium transition-all whitespace-nowrap cursor-pointer select-none active:scale-[0.98] ${
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-none-none text-[11px] font-medium transition-all whitespace-nowrap cursor-pointer select-none active:scale-[0.98] ${
                 isActive
                   ? 'text-white'
                   : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300'
@@ -1892,7 +1937,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
             {/* Performances des élèves (pleine largeur) */}
             <div
-              className="lg:col-span-12 p-4 rounded-xl animate-fade-in flex flex-col justify-between border transition-all"
+              className="lg:col-span-12 p-4 rounded-none-none animate-fade-in flex flex-col justify-between border transition-all"
               style={{
                 background: 'var(--bg-surface)',
                 borderColor: 'var(--border)',
@@ -1952,14 +1997,14 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
                 {/* Message d'information si aucune cote enregistrée */}
                 {stats.averageScore === 0 && (
-                  <div className="mb-3 px-3 py-2 rounded-lg bg-amber-500/08 border flex items-center justify-between text-xs" style={{ borderColor: 'rgba(245,158,11,0.20)', color: '#b45309' }}>
+                  <div className="mb-3 px-3 py-2 rounded-none-none bg-amber-500/08 border flex items-center justify-between text-xs" style={{ borderColor: 'rgba(245,158,11,0.20)', color: '#b45309' }}>
                     <span className="flex items-center gap-2 font-medium">
                       <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
                       Aucune cote n'a encore été saisie dans le registre. La moyenne générale est à 0%.
                     </span>
                     <button
                       onClick={() => onNavigate && onNavigate('grades')}
-                      className="px-2.5 py-1 rounded-md bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-200 font-medium transition-all shrink-0 cursor-pointer"
+                      className="px-2.5 py-1 rounded-none-none bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-200 font-medium transition-all shrink-0 cursor-pointer"
                     >
                       Saisir des cotes
                     </button>
@@ -2007,7 +2052,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
               <div className="flex items-center justify-between mt-3 pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
                 <div className="flex items-center gap-4 text-xs">
                   <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: perfCategory === 'PRESENCE' ? '#10b981' : perfCategory === 'REUSSITE' ? '#f59e0b' : '#6366f1' }} />
+                    <span className="w-2.5 h-2.5 rounded-none-none" style={{ background: perfCategory === 'PRESENCE' ? '#10b981' : perfCategory === 'REUSSITE' ? '#f59e0b' : '#6366f1' }} />
                     <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
                       {perfCategory === 'PRESENCE' ? `Assiduité globale (${stats.presenceRate}%)` : perfCategory === 'REUSSITE' ? `Taux de réussite (${donneesPerformance.filter(d => d.tauxReussite > 0).length > 0 ? Math.round((donneesPerformance.reduce((s, d) => s + d.tauxReussite, 0) / Math.max(1, donneesPerformance.filter(d => d.tauxReussite > 0).length))) : 0}%)` : `Moyenne générale (${stats.averageScore}%)`}
                     </span>
@@ -2016,7 +2061,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
                 <button
                   onClick={() => onNavigate && onNavigate('grades')}
-                  className="px-3 py-1.5 rounded-lg text-[11px] font-medium flex items-center gap-1.5 transition-all cursor-pointer active:scale-[0.98] hover:shadow-md"
+                  className="px-3 py-1.5 rounded-none-none text-[11px] font-medium flex items-center gap-1.5 transition-all cursor-pointer active:scale-[0.98] hover:shadow-md"
                   style={{
                     background: 'var(--bg-surface)',
                     color: '#6366f1',
@@ -2036,26 +2081,26 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
             {/* Alertes du tableau de bord */}
             <div
-              className="p-4 rounded-xl flex flex-col justify-between border transition-all"
+              className="p-4 rounded-none-none flex flex-col justify-between border transition-all"
               style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(244,63,94,0.08)' }}>
+                    <div className="w-7 h-7 rounded-none-none flex items-center justify-center" style={{ background: 'rgba(244,63,94,0.08)' }}>
                       <Bell className="w-3.5 h-3.5" style={{ color: '#f43f5e' }} />
                     </div>
                     <h3 className="font-medium text-[13px]" style={{ color: 'var(--text-primary)' }}>Alertes</h3>
                   </div>
                   {dashboardAlerts.length > 0 && (
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-medium text-white" style={{ background: '#f43f5e' }}>
+                    <span className="px-1.5 py-0.5 rounded-none text-[9px] font-medium text-white" style={{ background: '#f43f5e' }}>
                       {dashboardAlerts.length}
                     </span>
                   )}
                 </div>
 
                 {dashboardAlerts.length === 0 ? (
-                  <div className="p-3 rounded-lg border text-center space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="p-3 rounded-none-none border text-center space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <p className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>Aucune alerte</p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">Tous les registres sont en ordre.</p>
                   </div>
@@ -2067,7 +2112,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                         <button
                           key={alert.id}
                           onClick={alert.onClick}
-                          className="w-full text-left p-2 rounded-lg border transition-all hover:-translate-y-0.5 active:scale-[0.98]"
+                          className="w-full text-left p-2 rounded-none-none border transition-all hover:-translate-y-0.5 active:scale-[0.98]"
                           style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}
                         >
                           <div className="flex items-start justify-between gap-2">
@@ -2076,7 +2121,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                               <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug truncate">{alert.desc}</p>
                             </div>
                             {alert.action && (
-                              <span className="text-[9px] font-medium px-1.5 py-0.5 rounded shrink-0" style={{ background: `${color}10`, color }}>{alert.action}</span>
+                              <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-none shrink-0" style={{ background: `${color}10`, color }}>{alert.action}</span>
                             )}
                           </div>
                         </button>
@@ -2098,26 +2143,26 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
             {/* Activité Récente */}
             <div
-              className="p-4 rounded-xl flex flex-col justify-between border transition-all"
+              className="p-4 rounded-none-none flex flex-col justify-between border transition-all"
               style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(99,102,241,0.08)' }}>
+                    <div className="w-7 h-7 rounded-none-none flex items-center justify-center" style={{ background: 'rgba(99,102,241,0.08)' }}>
                       <Activity className="w-3.5 h-3.5" style={{ color: '#6366f1' }} />
                     </div>
                     <h3 className="font-medium text-[13px]" style={{ color: 'var(--text-primary)' }}>
                       {isTeacherRole ? 'Activité pédagogique' : 'Activité récente'}
                     </h3>
                   </div>
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-medium" style={{ background: 'rgba(99,102,241,0.08)', color: '#6366f1' }}>
+                  <span className="px-1.5 py-0.5 rounded-none text-[9px] font-medium" style={{ background: 'rgba(99,102,241,0.08)', color: '#6366f1' }}>
                     En direct
                   </span>
                 </div>
 
                 {filteredRecentActivity.length === 0 ? (
-                  <div className="p-3 rounded-lg border text-center space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="p-3 rounded-none-none border text-center space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Aucune Activité Récente</p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       {isTeacherRole
@@ -2132,7 +2177,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                         <img
                           src={fu.avatarUrl}
                           alt={fu.nomAuteur}
-                          className="w-8 h-8 rounded-full object-cover border border-slate-500/20 shadow-xs shrink-0 mt-0.5"
+                          className="w-8 h-8 rounded-none-none object-cover border border-slate-500/20 shadow-xs shrink-0 mt-0.5"
                         />
                         <div className="flex-1 min-w-0">
                           <p className="text-[11.5px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
@@ -2171,26 +2216,26 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
             {/* Événements EPST */}
             <div
-              className="p-4 rounded-xl flex flex-col justify-between border transition-all"
+              className="p-4 rounded-none-none flex flex-col justify-between border transition-all"
               style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(16,185,129,0.08)' }}>
+                    <div className="w-7 h-7 rounded-none-none flex items-center justify-center" style={{ background: 'rgba(16,185,129,0.08)' }}>
                       <Calendar className="w-3.5 h-3.5" style={{ color: '#10b981' }} />
                     </div>
                     <h3 className="font-medium text-[13px]" style={{ color: 'var(--text-primary)' }}>Agenda scolaire</h3>
                   </div>
                   {stats.upcomingEvents.length > 0 && (
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-medium" style={{ background: 'rgba(16,185,129,0.08)', color: '#10b981' }}>
+                    <span className="px-1.5 py-0.5 rounded-none text-[9px] font-medium" style={{ background: 'rgba(16,185,129,0.08)', color: '#10b981' }}>
                       {stats.upcomingEvents.length}
                     </span>
                   )}
                 </div>
 
                 {stats.upcomingEvents.length === 0 ? (
-                  <div className="p-4 rounded-lg border text-center space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="p-4 rounded-none-none border text-center space-y-1" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <p className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>Aucun événement planifié</p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">L'agenda de l'année scolaire est vide.</p>
                   </div>
@@ -2198,7 +2243,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                   <div className="space-y-2.5">
                     {paginatedUpcomingEvents.map((ev) => (
                       <div key={ev.id} className="flex items-start gap-2.5">
-                        <div className="rounded-lg p-1 text-center min-w-[38px] shrink-0 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                        <div className="rounded-none-none p-1 text-center min-w-[38px] shrink-0 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                           <div className="text-[8px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
                             {ev.dateJour.split(' ')[1] || ''}
                           </div>
@@ -2266,14 +2311,14 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
             <div className="space-y-4">
               {/* Bannière Enseignant */}
               <div
-                className="p-4 sm:p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors"
+                className="p-4 sm:p-5 rounded-none-none border flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors"
                 style={{
                   background: 'linear-gradient(135deg, rgba(99,102,241,0.08) 0%, rgba(139,92,246,0.06) 100%)',
                   borderColor: 'rgba(99,102,241,0.2)',
                 }}
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-xs shrink-0">
+                  <div className="w-11 h-11 rounded-none-none bg-indigo-600 flex items-center justify-center shadow-xs shrink-0">
                     <GraduationCap className="w-6 h-6 text-white" />
                   </div>
                   <div>
@@ -2286,11 +2331,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                   </div>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25 flex items-center gap-1.5">
+                  <span className="px-2.5 py-1 rounded-none-none text-[11px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25 flex items-center gap-1.5">
                     <BookOpen className="w-3 h-3" />
                     {stats.totalClasses} classe{stats.totalClasses > 1 ? 's' : ''} assignée{stats.totalClasses > 1 ? 's' : ''}
                   </span>
-                  <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 flex items-center gap-1.5">
+                  <span className="px-2.5 py-1 rounded-none-none text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 flex items-center gap-1.5">
                     <UserCheck className="w-3 h-3" />
                     {stats.totalStudents} élève{stats.totalStudents > 1 ? 's' : ''}
                   </span>
@@ -2349,7 +2394,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                     <button
                       key={card.title}
                       onClick={card.action}
-                      className="p-3 rounded-xl border text-left flex flex-col gap-2 hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer group"
+                      className="p-3 rounded-none-none border text-left flex flex-col gap-2 hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer group"
                       style={{
                         background: 'var(--bg-surface)',
                         borderColor: 'var(--border)',
@@ -2358,12 +2403,12 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                     >
                       <div className="flex items-center justify-between">
                         <div
-                          className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                          className="w-7 h-7 rounded-none-none flex items-center justify-center shrink-0"
                           style={{ background: `${card.iconBg}20` }}
                         >
                           <CardIcon className="w-4 h-4" style={{ color: card.iconBg }} />
                         </div>
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${badgeClasses}`}>
+                        <span className={`px-2 py-0.5 rounded-none-none text-[10px] font-semibold border ${badgeClasses}`}>
                           {card.badge}
                         </span>
                       </div>
@@ -2382,7 +2427,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
               {/* Palmarès Classes Assignées */}
               <div
-                className="p-4 rounded-2xl border transition-all hover:shadow-lg"
+                className="p-4 rounded-none-none border transition-all hover:shadow-lg"
                 style={{
                   background: 'var(--bg-surface)',
                   borderColor: 'var(--border)',
@@ -2398,7 +2443,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                       Classes sous votre responsabilité pédagogique
                     </p>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25">
+                  <span className="px-2.5 py-0.5 rounded-none-none text-[10px] font-semibold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25">
                     {filteredData.classes.length} Classe(s)
                   </span>
                 </div>
@@ -2412,15 +2457,15 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                       return (
                         <div
                           key={cls.id}
-                          className="p-2 rounded-lg border flex items-center justify-between gap-2 transition-all hover:shadow-md active:scale-[0.99] cursor-pointer"
+                          className="p-2 rounded-none-none border flex items-center justify-between gap-2 transition-all hover:shadow-md active:scale-[0.99] cursor-pointer"
                           style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', boxShadow: 'var(--elevation-1)' }}
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-7 h-7 rounded-lg flex items-center justify-center font-black text-[10px] shrink-0 border" style={{ background: 'var(--bg-surface)', color: '#6366f1', borderColor: 'var(--border)', boxShadow: 'var(--elevation-1)' }}>
+                            <div className="w-7 h-7 rounded-none-none flex items-center justify-center font-semibold text-[10px] shrink-0 border" style={{ background: 'var(--bg-surface)', color: '#6366f1', borderColor: 'var(--border)', boxShadow: 'var(--elevation-1)' }}>
                               {cls.nom.slice(0, 2).toUpperCase()}
                             </div>
                             <div className="min-w-0">
-                              <p className="text-xs font-black truncate" style={{ color: 'var(--text-primary)' }}>{cls.nom}</p>
+                              <p className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{cls.nom}</p>
                               <p className="text-[10.5px] text-slate-400 font-medium">
                                 {cls.salle || 'Salle'} · {cls.optionCode || 'Tronc Commun'}
                               </p>
@@ -2428,12 +2473,12 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                           </div>
                           <div className="flex items-center gap-3 shrink-0">
                             <div className="text-right">
-                              <span className="text-xs font-black text-indigo-600 dark:text-indigo-400 block">{classStudents.length} élève{classStudents.length > 1 ? 's' : ''}</span>
+                              <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 block">{classStudents.length} élève{classStudents.length > 1 ? 's' : ''}</span>
                               <span className="text-[10px] text-slate-400 font-medium">{girls}F / {boys}M</span>
                             </div>
                             <button
                               onClick={() => onNavigate && onNavigate('grades')}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold transition-all cursor-pointer"
+                              className="px-2.5 py-1 rounded-none-none bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold transition-all cursor-pointer"
                             >
                               Cotes
                             </button>
@@ -2453,14 +2498,14 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                 <div className="pt-3.5 mt-3 border-t flex items-center justify-between gap-3" style={{ borderColor: 'var(--border)' }}>
                   <button
                     onClick={() => onNavigate && onNavigate('classes')}
-                    className="text-xs font-black text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1.5 cursor-pointer"
+                    className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1.5 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>Voir toutes mes classes</span>
                   </button>
                   <button
                     onClick={() => onNavigate && onNavigate('grades')}
-                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+                    className="px-3 py-1.5 rounded-none-none bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
                   >
                     <ClipboardCheck className="w-3.5 h-3.5 text-white" />
                     <span>Encoder des Cotes</span>
@@ -2476,7 +2521,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
             {/* Distribution des Élèves par Cycle EPST */}
             <div
-              className="lg:col-span-5 p-4 rounded-2xl flex flex-col justify-between border transition-all hover:shadow-lg"
+              className="lg:col-span-5 p-4 rounded-none-none flex flex-col justify-between border transition-all hover:shadow-lg"
               style={{
                 background: 'var(--bg-surface)',
                 borderColor: 'var(--border)',
@@ -2494,7 +2539,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                     </p>
                   </div>
                   <span
-                    className="px-2.5 py-1 rounded-full text-[10px] font-black border"
+                    className="px-2.5 py-1 rounded-none-none text-[10px] font-semibold border"
                     style={{ background: 'rgba(99,102,241,0.10)', color: '#6366f1', borderColor: 'rgba(99,102,241,0.22)' }}
                   >
                     {cycleTotal.toLocaleString()} Élèves
@@ -2525,7 +2570,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                     </ResponsiveContainer>
 
                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                      <span className="text-xl font-black" style={{ color: 'var(--text-primary)' }}>{cycleTotal.toLocaleString()}</span>
+                      <span className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>{cycleTotal.toLocaleString()}</span>
                       <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400">Élèves</span>
                     </div>
                   </div>
@@ -2535,25 +2580,25 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                     {donneesCycle.map(dc => (
                       <div
                         key={dc.name}
-                        className="flex items-center gap-2.5 p-2 rounded-lg border transition-all hover:shadow-md active:scale-[0.99] cursor-pointer"
+                        className="flex items-center gap-2.5 p-2 rounded-none-none border transition-all hover:shadow-md active:scale-[0.99] cursor-pointer"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', boxShadow: 'var(--elevation-1)' }}
                       >
-                        <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', boxShadow: 'var(--elevation-1)' }}>
-                          <span className="w-2 h-2 rounded-full" style={{ background: dc.color }} />
+                        <div className="w-7 h-7 rounded-none-none flex items-center justify-center shrink-0 border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', boxShadow: 'var(--elevation-1)' }}>
+                          <span className="w-2 h-2 rounded-none-none" style={{ background: dc.color }} />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>{dc.name}</span>
-                            <span className="text-[10px] font-black" style={{ color: dc.color }}>{dc.pct}</span>
+                            <span className="text-[10px] font-semibold" style={{ color: dc.color }}>{dc.pct}</span>
                           </div>
-                          <div className="w-full h-1.5 rounded-full bg-slate-500/10 overflow-hidden mt-1.5">
+                          <div className="w-full h-1.5 rounded-none-none bg-slate-500/10 overflow-hidden mt-1.5">
                             <div
-                              className="h-full rounded-full transition-all duration-500"
+                              className="h-full rounded-none-none transition-all duration-500"
                               style={{ width: dc.pct, background: dc.color }}
                             />
                           </div>
                         </div>
-                        <span className="text-xs font-black shrink-0" style={{ color: 'var(--text-primary)' }}>{dc.value}</span>
+                        <span className="text-xs font-semibold shrink-0" style={{ color: 'var(--text-primary)' }}>{dc.value}</span>
                       </div>
                     ))}
                   </div>
@@ -2562,7 +2607,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
               <button
                 onClick={() => onNavigate && onNavigate('students')}
-                className="mt-4 pt-3 border-t w-full flex items-center justify-between text-xs font-black text-indigo-600 dark:text-indigo-400 hover:underline transition-colors cursor-pointer"
+                className="mt-4 pt-3 border-t w-full flex items-center justify-between text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline transition-colors cursor-pointer"
                 style={{ borderColor: 'var(--border)' }}
               >
                 <span>Accéder au répertoire global des élèves</span>
@@ -2572,7 +2617,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
             {/* Palmarès & Effectifs par Promotion */}
             <div
-              className="lg:col-span-7 p-4 rounded-2xl flex flex-col justify-between border transition-all hover:shadow-lg"
+              className="lg:col-span-7 p-4 rounded-none-none flex flex-col justify-between border transition-all hover:shadow-lg"
               style={{
                 background: 'var(--bg-surface)',
                 borderColor: 'var(--border)',
@@ -2590,7 +2635,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                     </p>
                   </div>
                   <span
-                    className="px-2.5 py-1 rounded-full text-[10px] font-black border"
+                    className="px-2.5 py-1 rounded-none-none text-[10px] font-semibold border"
                     style={{ background: 'rgba(16,185,129,0.10)', color: '#10b981', borderColor: 'rgba(16,185,129,0.22)' }}
                   >
                     {filteredData.classes.length} Promotion{filteredData.classes.length > 1 ? 's' : ''}
@@ -2615,7 +2660,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                         return (
                           <div
                             key={cls.id}
-                            className="group p-2 rounded-lg border flex items-center justify-between gap-2 transition-all hover:shadow-md active:scale-[0.99] cursor-pointer"
+                            className="group p-2 rounded-none-none border flex items-center justify-between gap-2 transition-all hover:shadow-md active:scale-[0.99] cursor-pointer"
                             style={{
                               background: 'var(--bg-surface)',
                               borderColor: 'var(--border)',
@@ -2624,19 +2669,19 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               <div
-                                className="w-7 h-7 rounded-lg flex items-center justify-center font-black text-[10px] shrink-0 border"
+                                className="w-7 h-7 rounded-none-none flex items-center justify-center font-semibold text-[10px] shrink-0 border"
                                 style={{ background: 'var(--bg-surface)', color: '#6366f1', borderColor: 'var(--border)', boxShadow: 'var(--elevation-1)' }}
                               >
                                 {index + 1}
                               </div>
                               <div className="min-w-0">
-                                <p className="text-xs font-black truncate" style={{ color: 'var(--text-primary)' }}>{cls.nom}</p>
+                                <p className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{cls.nom}</p>
                                 <p className="text-[10px] text-slate-400 font-medium truncate">
                                   {cls.salle || 'Salle'} · {cls.optionCode || 'Tronc Commun'}
                                 </p>
-                                <div className="w-20 h-1 rounded-full bg-slate-500/10 overflow-hidden mt-1.5">
+                                <div className="w-20 h-1 rounded-none-none bg-slate-500/10 overflow-hidden mt-1.5">
                                   <div
-                                    className="h-full rounded-full transition-all duration-500"
+                                    className="h-full rounded-none-none transition-all duration-500"
                                     style={{ width: `${pct}%`, background: '#6366f1' }}
                                   />
                                 </div>
@@ -2645,7 +2690,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
                             <div className="flex items-center gap-3 shrink-0">
                               <div className="text-right">
-                                <span className="text-xs font-black" style={{ color: 'var(--text-primary)' }}>{classStudents.length} <span className="text-[10px] font-medium text-slate-400">élèves</span></span>
+                                <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>{classStudents.length} <span className="text-[10px] font-medium text-slate-400">élèves</span></span>
                                 <div className="flex items-center gap-1.5 justify-end mt-0.5">
                                   <span className="text-[10px] font-medium text-pink-500">{girls}F</span>
                                   <span className="text-[10px] text-slate-300">·</span>
@@ -2653,7 +2698,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                                 </div>
                               </div>
                               <span
-                                className="px-2 py-0.5 rounded-md text-[10px] font-black border"
+                                className="px-2 py-0.5 rounded-none-none text-[10px] font-semibold border"
                                 style={{
                                   background: hasStudents ? 'rgba(16,185,129,0.10)' : 'rgba(148,163,184,0.10)',
                                   color: hasStudents ? '#10b981' : 'var(--text-muted)',
@@ -2678,14 +2723,14 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
               <div className="pt-3.5 mt-3 border-t flex items-center justify-between gap-3" style={{ borderColor: 'var(--border)' }}>
                 <button
                   onClick={() => onNavigate && onNavigate('classes')}
-                  className="text-xs font-black text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1.5 cursor-pointer"
+                  className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1.5 cursor-pointer"
                 >
                   <Eye className="w-3.5 h-3.5" />
                   <span>Gestion complète des classes</span>
                 </button>
                 <button
                   onClick={() => onNavigate && onNavigate('grades')}
-                  className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                  className="px-3 py-1.5 rounded-none-none bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
                 >
                   <Award className="w-3.5 h-3.5 text-white" />
                   <span>Palmarès & Cotes</span>
@@ -2733,17 +2778,17 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
               return (
                 <div
                   key={i}
-                  className="p-4 rounded-2xl flex flex-col justify-between border transition-all hover:shadow-md active:scale-[0.99]"
+                  className="p-4 rounded-none-none flex flex-col justify-between border transition-all hover:shadow-md active:scale-[0.99]"
                   style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', boxShadow: 'var(--elevation-2)' }}
                 >
                   <div className="flex items-start justify-between">
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>{f.label}</p>
-                      <p className="text-2xl font-black mt-1.5" style={{ color: 'var(--text-primary)' }}>{f.val}</p>
+                      <p className="text-2xl font-semibold mt-1.5" style={{ color: 'var(--text-primary)' }}>{f.val}</p>
                       <p className="text-[10.5px] mt-1 font-medium" style={{ color: f.color }}>{f.sub}</p>
                     </div>
                     <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
+                      className="w-10 h-10 rounded-none-none flex items-center justify-center shrink-0 border"
                       style={{ background: 'var(--bg-surface)', borderColor: `${f.color}30`, color: f.color }}
                     >
                       <FinIcon className="w-5 h-5" />
@@ -2764,12 +2809,12 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div
-              className="p-4 rounded-2xl flex flex-col justify-between border transition-all"
+              className="p-4 rounded-none-none flex flex-col justify-between border transition-all"
               style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', boxShadow: 'var(--elevation-2)' }}
             >
               <div>
                 <div className="flex items-center gap-2 mb-3">
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: '#6366f1' }}>
+                  <div className="w-8 h-8 rounded-none-none flex items-center justify-center border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: '#6366f1' }}>
                     <CreditCard className="w-4 h-4" />
                   </div>
                   <h3 className="font-extrabold text-base tracking-tight" style={{ color: 'var(--text-primary)' }}>Encaissements par Canal</h3>
@@ -2782,17 +2827,17 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                     return (
                       <div
                         key={i}
-                        className="p-2 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-all hover:shadow-md active:scale-[0.99]"
+                        className="p-2 rounded-none-none border flex items-center justify-between gap-2 cursor-pointer transition-all hover:shadow-md active:scale-[0.99]"
                         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', boxShadow: 'var(--elevation-1)' }}
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 border" style={{ background: 'var(--bg-surface)', borderColor: `${color}30`, color }}>
+                          <div className="w-7 h-7 rounded-none-none flex items-center justify-center shrink-0 border" style={{ background: 'var(--bg-surface)', borderColor: `${color}30`, color }}>
                             <Icon className="w-3.5 h-3.5" />
                           </div>
                           <span className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{m.method}</span>
                         </div>
                         <div className="shrink-0 text-right">
-                          <p className="text-xs font-black" style={{ color: 'var(--text-primary)' }}>{format(m.amount)}</p>
+                          <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>{format(m.amount)}</p>
                           <p className="text-[10px] font-medium" style={{ color }}>{m.pct}%</p>
                         </div>
                       </div>
@@ -2814,12 +2859,12 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
             </div>
 
             <div
-              className="p-4 rounded-2xl flex flex-col justify-between border transition-all"
+              className="p-4 rounded-none-none flex flex-col justify-between border transition-all"
               style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', boxShadow: 'var(--elevation-1)' }}
             >
               <div>
                 <div className="flex items-center gap-2 mb-3">
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'rgba(239,68,68,0.10)', color: '#ef4444' }}>
+                  <div className="w-8 h-8 rounded-none-none flex items-center justify-center" style={{ background: 'rgba(239,68,68,0.10)', color: '#ef4444' }}>
                     <AlertTriangle className="w-4 h-4" />
                   </div>
                   <h3 className="font-extrabold text-base tracking-tight" style={{ color: 'var(--text-primary)' }}>Impayés Prioritaires</h3>
@@ -2829,21 +2874,21 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                     {paginatedTopUnpaid.map((inv, i) => (
                       <div
                         key={i}
-                        className="p-2 rounded-lg border flex items-center justify-between gap-2 transition-all hover:shadow-sm"
+                        className="p-2 rounded-none-none border flex items-center justify-between gap-2 transition-all hover:shadow-sm"
                         style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-6 h-6 rounded-md flex items-center justify-center text-[9px] font-black shrink-0" style={{ background: 'rgba(239,68,68,0.10)', color: '#ef4444' }}>
+                          <div className="w-6 h-6 rounded-none-none flex items-center justify-center text-[9px] font-semibold shrink-0" style={{ background: 'rgba(239,68,68,0.10)', color: '#ef4444' }}>
                             {i + 1}
                           </div>
                           <span className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{inv.nomEleve}</span>
                         </div>
-                        <span className="text-xs font-black" style={{ color: '#ef4444' }}>{format(inv.montant)}</span>
+                        <span className="text-xs font-semibold" style={{ color: '#ef4444' }}>{format(inv.montant)}</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div className="p-3 rounded-lg border text-center space-y-1 mt-2.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                  <div className="p-3 rounded-none-none border text-center space-y-1 mt-2.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                     <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Aucun Impayé Enregistré</p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">Toutes les factures sont en ordre.</p>
                   </div>

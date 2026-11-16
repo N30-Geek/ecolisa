@@ -294,7 +294,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   useEffect(() => {
     if (window.electronAPI?.getHwid) {
-      window.electronAPI.getHwid().then((h) => {
+      window.electronAPI.getHwid().then((h: string) => {
         if (h) setHwid(h);
       });
     }
@@ -640,75 +640,79 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   };
 
   return (
-    <div className="h-full w-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 animate-fade-in select-none overflow-hidden">
-      {/* HEADER SUPÉRIEUR AVEC HAUTE LISIBILITÉ ET BADGE LOCAL-FIRST */}
-      <header className="px-6 py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 shadow-xs">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-none bg-gradient-to-br from-indigo-600 to-indigo-800 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25 shrink-0">
-            <School className="w-6 h-6 text-white" />
+    <div className="h-full w-full flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 animate-fade-in select-none overflow-hidden">
+      {/* RUBAN SUPÉRIEUR DESKTOP COMPACT (PAS DE DOUBLON DU TITRE DE FENÊTRE) */}
+      <div className="px-5 py-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 h-10">
+        <div className="flex items-center gap-2.5">
+          <div className="w-6 h-6 rounded-none bg-slate-800 dark:bg-slate-700 flex items-center justify-center text-white shrink-0">
+            <School className="w-3.5 h-3.5 text-indigo-300" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-black tracking-widest text-indigo-600 dark:text-indigo-400 uppercase">
-                ECOLISA ENTERPRISE ERP
-              </span>
-              <span className="px-2 py-0.5 rounded-none text-[9.5px] font-black bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 flex items-center gap-1">
-                <HardDrive className="w-3 h-3" />
-                LOCAL-FIRST (SANS INTERNET)
-              </span>
-            </div>
-            <h1 className="text-lg font-black tracking-tight text-slate-900 dark:text-white leading-tight">
-              Assistant d'Initialisation de l'Établissement
-            </h1>
-          </div>
+          <span className="text-xs font-semibold text-slate-900 dark:text-white">
+            Assistant de Configuration Initiale
+          </span>
+          <span className="px-1.5 py-0.5 rounded-none text-[9.5px] font-semibold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 flex items-center gap-1">
+            <HardDrive className="w-2.5 h-2.5" />
+            Base Locale SQLite
+          </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* BOUTON BASCULE THÈME CLAIR / SOMBRE */}
+        <div className="flex items-center gap-2">
           {toggleTheme && (
             <button
+              type="button"
               onClick={toggleTheme}
-              className="w-10 h-10 rounded-none border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:text-indigo-600 transition-all cursor-pointer shadow-sm flex items-center justify-center"
+              className="h-7 w-7 rounded-none border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer flex items-center justify-center"
               title="Basculer entre Mode Clair et Mode Sombre"
             >
-              {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-600" />}
+              {isDarkMode ? <Sun className="w-3 h-3 text-amber-400" /> : <Moon className="w-3 h-3 text-indigo-600" />}
             </button>
           )}
 
           {onSkip && (
             <button
+              type="button"
               onClick={onSkip}
-              className="text-sm font-black px-5 py-2.5 rounded-none border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 transition-all cursor-pointer"
+              className="h-7 text-xs font-medium px-2.5 rounded-none border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >
-              Passer
+              Ignorer
             </button>
           )}
         </div>
-      </header>
+      </div>
 
-      {/* BARRE D'INDICATEURS D'ÉTAPES EN HAUT */}
-      <div className="px-6 py-3 bg-white dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+      {/* BARRE D'ÉTAPES DU WIZARD (RUBAN HORIZONTAL DESKTOP ERP) */}
+      <div className="px-5 py-1.5 bg-slate-50 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 overflow-x-auto">
         {steps.map((s) => {
           const isActive = currentStep === s.number;
           const isDone = currentStep > s.number;
           return (
-            <div key={s.number} className="flex items-center gap-2.5">
+            <div
+              key={s.number}
+              onClick={() => { if (isDone) setCurrentStep(s.number); }}
+              className={`flex items-center gap-2 px-2.5 py-1 transition-colors ${
+                isDone ? 'cursor-pointer hover:bg-slate-200/50 dark:hover:bg-slate-800/50' : ''
+              }`}
+            >
               <div
-                className={`w-10 h-10 rounded-none flex items-center justify-center text-sm font-black transition-all ${
+                className={`w-5 h-5 rounded-none flex items-center justify-center text-[10px] font-bold transition-colors border ${
                   isDone
-                    ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-500/25'
+                    ? 'bg-emerald-600 border-emerald-700 text-white'
                     : isActive
-                    ? 'bg-indigo-600 text-white ring-4 ring-indigo-500/20 shadow-lg shadow-indigo-500/25'
-                    : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
+                    ? 'bg-indigo-600 border-indigo-700 text-white ring-1 ring-indigo-500/40'
+                    : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700'
                 }`}
               >
-                {isDone ? <Check className="w-4 h-4" /> : s.number}
+                {isDone ? <Check className="w-3 h-3" /> : s.number}
               </div>
-              <div className="hidden sm:flex flex-col">
-                <span className="text-[10px] uppercase tracking-wider font-black text-slate-500 dark:text-slate-400">Étape 0{s.number}</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-mono text-slate-400">0{s.number}.</span>
                 <span
-                  className={`text-sm font-black ${
-                    isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-800 dark:text-slate-200'
+                  className={`text-xs ${
+                    isActive
+                      ? 'font-bold text-indigo-700 dark:text-indigo-400 border-b-2 border-indigo-600 pb-0.5'
+                      : isDone
+                      ? 'font-medium text-slate-800 dark:text-slate-200'
+                      : 'font-medium text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   {s.title}
@@ -721,42 +725,43 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
       {/* MESSAGE D'ERREUR */}
       {errorMsg && (
-        <div className="mx-6 mt-3 p-3.5 rounded-none bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-400 text-xs font-black flex items-center gap-2.5">
+        <div className="mx-5 mt-2 p-2 rounded-none bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-400 text-xs font-semibold flex items-center gap-2">
           <span>⚠️</span>
           <span>{errorMsg}</span>
         </div>
       )}
 
-      {/* CORPS PRINCIPAL DE L'ÉTAPE COURANTE - HAUTE LISIBILITÉ & AUTO-SCROLL */}
-      <main className="flex-1 overflow-y-auto p-6 sm:p-8 sidebar-scroll min-h-0 space-y-6">
+      {/* CORPS PRINCIPAL DU WIZARD ENCADRÉ DANS UNE BOÎTE DE DIALOGUE DESKTOP */}
+      <main className="flex-1 overflow-y-auto p-4 sm:p-5 sidebar-scroll min-h-0">
+        <div className="max-w-6xl w-full mx-auto bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 shadow-xs p-5 sm:p-6 space-y-4">
         {/* ── ÉTAPE 1 : IDENTITÉ, LOGO (LOCAL-FIRST) & STATUT ── */}
         {currentStep === 1 && (
-          <div className="space-y-6 animate-fade-in max-w-5xl mx-auto">
-            <div>
-              <h3 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
+          <div className="space-y-4 animate-fade-in">
+            <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
+              <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
                 1. Identité Officielle, Logo Local & Agrément Juridique
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 font-medium">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Sélectionnez le logo depuis vos fichiers locaux et renseignez l'identité légale de votre établissement.
               </p>
             </div>
 
             {/* SÉLECTION DU LOGO DEPUIS L'EXPLORATEUR DE FICHIERS (LOCAL-FIRST) */}
-            <div className="p-5 rounded-none border flex flex-col sm:flex-row items-center gap-5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-              <div className="w-24 h-24 rounded-none overflow-hidden border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center shrink-0 shadow-xs">
+            <div className="p-3.5 rounded-none border flex flex-col sm:flex-row items-center gap-4" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <div className="w-16 h-16 rounded-none overflow-hidden border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center shrink-0">
                 {logoUrl ? (
                   <img src={logoUrl} alt="Logo École" className="w-full h-full object-cover" />
                 ) : (
-                  <School className="w-10 h-10 text-slate-400" />
+                  <School className="w-7 h-7 text-slate-400" />
                 )}
               </div>
 
-              <div className="space-y-2 flex-1 text-center sm:text-left">
-                <label className="text-xs font-black uppercase text-indigo-700 dark:text-indigo-400 tracking-wider">
+              <div className="space-y-1.5 flex-1 text-center sm:text-left">
+                <label className="text-[11px] font-semibold uppercase text-indigo-600 dark:text-indigo-400 tracking-wider">
                   Logo Officiel de l'Établissement (Fichier Local)
                 </label>
-                <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-                  Formats supportés : PNG, JPG, WebP. Fichier chargé localement et sauvegardé sur votre disque sans dépendance cloud.
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Formats supportés : PNG, JPG, WebP. Fichier chargé localement et sauvegardé sans dépendance cloud.
                 </p>
 
                 {/* INPUT CACHÉ FICHIER */}
@@ -772,17 +777,17 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-5 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-lg shadow-indigo-500/25 flex items-center gap-2 transition-all cursor-pointer"
+                    className="h-8 px-3 py-1 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs border border-indigo-700/40 flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <FolderOpen className="w-4 h-4" />
-                    <span>Choisir depuis l'explorateur de fichiers...</span>
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    <span>Choisir depuis l'explorateur...</span>
                   </button>
 
                   {logoUrl && (
                     <button
                       type="button"
                       onClick={() => setLogoUrl('')}
-                      className="px-4 py-2.5 text-sm font-black rounded-none border border-red-300 dark:border-red-900/40 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 hover:bg-red-100 transition-all cursor-pointer"
+                      className="h-8 px-3 py-1 text-xs font-semibold rounded-none border border-red-300 dark:border-red-900/40 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 hover:bg-red-100 transition-colors cursor-pointer"
                     >
                       Effacer le logo
                     </button>
@@ -791,10 +796,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
             </div>
 
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-                <div className="sm:col-span-8 space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-8 space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Nom Officiel de l'Établissement <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -802,13 +807,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={schoolName}
                     onChange={(e) => setSchoolName(e.target.value)}
                     placeholder="Saisissez le nom officiel de l'école (ex: Complexe Scolaire ACADEMIA)"
-                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full h-8 px-2.5 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
 
-                <div className="sm:col-span-4 space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+                <div className="sm:col-span-4 space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Code SECOPE / EPST
                   </label>
                   <input
@@ -816,15 +821,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={secopeCode}
                     onChange={(e) => setSecopeCode(e.target.value)}
                     placeholder="ex: SECOPE-99201-KIN"
-                    className="w-full px-4 py-2.5 rounded-none border font-mono font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full h-8 px-2.5 py-1 rounded-none border font-mono text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Type d'Établissement
                   </label>
                   <CustomSelect
@@ -835,8 +840,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Statut Juridique / Régime
                   </label>
                   <CustomSelect
@@ -848,9 +853,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Régime d'Enseignement
                   </label>
                   <CustomSelect
@@ -861,8 +866,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     N° Arrêté d'Agrément EPST
                   </label>
                   <input
@@ -870,15 +875,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={arreteAgrement}
                     onChange={(e) => setArreteAgrement(e.target.value)}
                     placeholder="ex: Arrêté MINEPST/N°0451/2022"
-                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full h-8 px-2.5 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Province Éducative RDC <span className="text-red-500">*</span>
                   </label>
                   <CustomSelect
@@ -889,8 +894,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Sous-Division / Commune
                   </label>
                   <input
@@ -898,14 +903,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={subDivision}
                     onChange={(e) => setSubDivision(e.target.value)}
                     placeholder="ex: Kinshasa-Lukunga / Gombe"
-                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full h-8 px-2.5 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                   Adresse Physique Complète
                 </label>
                 <input
@@ -913,14 +918,14 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="ex: 12, Avenue de la Justice, Q. Golf, C. Gombe, Kinshasa"
-                  className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                  className="w-full h-8 px-2.5 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                   style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Téléphone Secrétariat
                   </label>
                   <PhoneInput
@@ -930,8 +935,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Email Officiel École
                   </label>
                   <input
@@ -939,13 +944,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="contact@votre-ecole.cd"
-                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full h-8 px-2.5 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Devise de l'École
                   </label>
                   <input
@@ -953,7 +958,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={motto}
                     onChange={(e) => setMotto(e.target.value)}
                     placeholder="ex: Discipline - Travail - Excellence"
-                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full h-8 px-2.5 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
@@ -964,21 +969,21 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
         {/* ── ÉTAPE 2 : CYCLES & SÉLECTION DÉROULANTE DES OPTIONS EPST ── */}
         {currentStep === 2 && (
-          <div className="space-y-6 animate-fade-in max-w-5xl mx-auto">
-            <div>
-              <h3 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
+          <div className="space-y-4 animate-fade-in">
+            <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
+              <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
                 2. Cycles Scolaires & Liste des Options EPST RDC
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 font-medium">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Activez les cycles organisés et sélectionnez ou créez sur-mesure vos options et filières.
               </p>
             </div>
 
-            <div className="space-y-3">
-              <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+            <div className="space-y-2">
+              <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                 Cycles Scolaires Officiels Organisés
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {[
                   { code: 'PRESCHOOL', label: 'École Maternelle & Éveil', cite: 'CITE 020', desc: 'Petite, Moyenne & Grande Section' },
                   { code: 'PRIMAIRE', label: 'Éducation de Base / Primaire', cite: 'CITE 100', desc: '1ère à 6ème Année Primaire' },
@@ -994,29 +999,29 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       key={c.code}
                       type="button"
                       onClick={() => toggleCycle(c.code)}
-                      className={`p-3.5 rounded-none border text-left flex items-start justify-between transition-all cursor-pointer ${
+                      className={`p-2.5 rounded-none border text-left flex items-start justify-between transition-colors cursor-pointer ${
                         isSelected
-                          ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-slate-900 dark:text-indigo-200 font-bold ring-1 ring-indigo-500/30'
+                          ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-slate-900 dark:text-indigo-200 font-semibold ring-1 ring-indigo-500/30'
                           : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <div className="space-y-1">
-                        <div className="text-xs font-black flex items-center gap-1.5 flex-wrap">
+                      <div className="space-y-0.5">
+                        <div className="text-xs font-semibold flex items-center gap-1.5 flex-wrap">
                           <span>{c.label}</span>
-                          <span className="px-1.5 py-0.5 text-[9px] font-mono bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
+                          <span className="px-1.5 py-0.2 text-[9px] font-mono bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
                             {c.cite}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">{c.desc}</p>
+                        <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-normal">{c.desc}</p>
                       </div>
                       <div
-                        className={`w-4 h-4 rounded-none border flex items-center justify-center shrink-0 mt-0.5 ${
+                        className={`w-3.5 h-3.5 rounded-none border flex items-center justify-center shrink-0 mt-0.5 ${
                           isSelected
                             ? 'bg-indigo-600 border-indigo-600 text-white'
                             : 'border-slate-300 dark:border-slate-700'
                         }`}
                       >
-                        {isSelected && <Check className="w-3 h-3" />}
+                        {isSelected && <Check className="w-2.5 h-2.5" />}
                       </div>
                     </button>
                   );
@@ -1026,41 +1031,41 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
             {/* SÉLECTEUR ET AJOUT DES OPTIONS EPST */}
             {selectedCycles.some((c) => ['HUMANITES', 'TECHNIQUES', 'PROFESSIONNELLES', 'CUSTOM'].includes(c)) && (
-              <div className="space-y-4 pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
+              <div className="space-y-3 pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <label className="text-xs font-black uppercase text-indigo-700 dark:text-indigo-400 tracking-wider flex items-center gap-2">
-                    <Award className="w-4 h-4" /> Options & Filières Organisées (Répertoire National & Sur-Mesure)
+                  <label className="text-[11px] font-semibold uppercase text-indigo-600 dark:text-indigo-400 tracking-wider flex items-center gap-1.5">
+                    <Award className="w-3.5 h-3.5" /> Options & Filières Organisées
                   </label>
                   <button
                     type="button"
                     onClick={() => setShowManualOptionModal(!showManualOptionModal)}
-                    className="px-3.5 py-1.5 rounded-none border border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/50 flex items-center gap-1.5 cursor-pointer shrink-0 transition-all"
+                    className="h-7 px-2.5 py-0.5 rounded-none border border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-medium hover:bg-emerald-100 dark:hover:bg-emerald-900/50 flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>+ Créer une Option Manuelle (Sur-Mesure)</span>
+                    <Plus className="w-3 h-3" />
+                    <span>Créer une Option Sur-Mesure</span>
                   </button>
                 </div>
 
                 {/* MODAL / FORMULAIRE EN LIGNE D'AJOUT MANUEL D'OPTION */}
                 {showManualOptionModal && (
-                  <div className="p-4 rounded-none border border-emerald-500/40 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-3">
+                  <div className="p-3 rounded-none border border-emerald-500/40 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-black text-emerald-800 dark:text-emerald-200 uppercase tracking-wide flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                      <h4 className="text-xs font-bold text-emerald-800 dark:text-emerald-200 uppercase tracking-wide flex items-center gap-1.5">
+                        <Sparkles className="w-3 h-3 text-emerald-600" />
                         Nouvelle Option Manuelle Spécialisée
                       </h4>
                       <button
                         type="button"
                         onClick={() => setShowManualOptionModal(false)}
-                        className="text-slate-500 hover:text-slate-700 text-xs font-bold cursor-pointer"
+                        className="text-slate-500 hover:text-slate-700 text-xs cursor-pointer"
                       >
                         ✕ Fermer
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                       <div className="sm:col-span-5 space-y-1">
-                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                        <label className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
                           Intitulé de l'option <span className="text-red-500">*</span>
                         </label>
                         <input
@@ -1068,13 +1073,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                           value={manualOptionName}
                           onChange={(e) => setManualOptionName(e.target.value)}
                           placeholder="ex: Électromécanique Industrielle"
-                          className="w-full px-3 py-2 rounded-none border font-semibold text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                          className="w-full h-8 px-2.5 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500"
                           style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                         />
                       </div>
 
                       <div className="sm:col-span-3 space-y-1">
-                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                        <label className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
                           Code court (sigle)
                         </label>
                         <input
@@ -1082,13 +1087,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                           value={manualOptionCode}
                           onChange={(e) => setManualOptionCode(e.target.value)}
                           placeholder="ex: ELEC_IND"
-                          className="w-full px-3 py-2 rounded-none border font-mono font-semibold text-xs uppercase focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                          className="w-full h-8 px-2.5 py-1 rounded-none border font-mono text-xs uppercase focus:outline-none focus:ring-1 focus:ring-emerald-500"
                           style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                         />
                       </div>
 
                       <div className="sm:col-span-4 space-y-1">
-                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                        <label className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
                           Domaine / Catégorie
                         </label>
                         <CustomSelect
@@ -1100,28 +1105,28 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex justify-end gap-2 pt-1">
+                    <div className="flex justify-end gap-2 pt-0.5">
                       <button
                         type="button"
                         onClick={() => setShowManualOptionModal(false)}
-                        className="px-3.5 py-1.5 rounded-none border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-200/50 cursor-pointer"
+                        className="h-7 px-3 py-0.5 rounded-none border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-medium hover:bg-slate-200/50 cursor-pointer"
                       >
                         Annuler
                       </button>
                       <button
                         type="button"
                         onClick={handleAddManualOption}
-                        className="px-4 py-1.5 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                        className="h-7 px-3 py-0.5 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
                       >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Enregistrer & Activer cette Option</span>
+                        <Check className="w-3 h-3" />
+                        <span>Enregistrer l'Option</span>
                       </button>
                     </div>
                   </div>
                 )}
 
                 {/* SÉLECTEUR DEPUIS LE RÉFÉRENTIEL NATIONAL EPST (50+ OPTIONS) */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                   <div className="flex-1">
                     <CustomSelect
                       options={nationalOptionsDropdown}
@@ -1133,9 +1138,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <button
                     type="button"
                     onClick={addOptionFromDropdown}
-                    className="px-4 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0"
+                    className="h-8 px-3.5 py-1 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
                   >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="w-3.5 h-3.5" />
                     <span>Ajouter l'Option</span>
                   </button>
                 </div>
@@ -1204,20 +1209,20 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
         {/* ── ÉTAPE 3 : PROMOTEUR & AUTH 2FA LOCAL ── */}
         {currentStep === 3 && (
-          <div className="space-y-6 animate-fade-in max-w-5xl mx-auto">
-            <div>
-              <h3 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
+          <div className="space-y-4 animate-fade-in">
+            <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
+              <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
                 3. Compte du Promoteur, Mot de Passe & Validation 2FA
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 font-medium">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Créez vos identifiants d'accès Super-Admin stockés localement avec affichage/masquage du mot de passe.
               </p>
             </div>
 
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Nom & Prénom du Promoteur / Fondateur <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -1225,13 +1230,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={promoterName}
                     onChange={(e) => setPromoterName(e.target.value)}
                     placeholder="ex: Dr. Jean-Baptiste KABANGE"
-                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full h-8 px-2.5 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Rôle / Fonction Officielle
                   </label>
                   <CustomSelect
@@ -1243,9 +1248,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Email de Connexion (Login) <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -1253,13 +1258,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={promoterEmail}
                     onChange={(e) => setPromoterEmail(e.target.value)}
                     placeholder="admin@votre-ecole.cd"
-                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full h-8 px-2.5 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide flex items-center gap-1.5">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider flex items-center gap-1.5">
                     <Smartphone className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                     Téléphone Validation 2FA (SMS / OTP) <span className="text-red-500">*</span>
                   </label>
@@ -1268,16 +1273,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     value={promoterPhone2FA}
                     onChange={(e) => setPromoterPhone2FA(e.target.value)}
                     placeholder="+243 81 000 0000"
-                    className="w-full px-4 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                    className="w-full h-8 px-2.5 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
               </div>
 
               {/* MOT DE PASSE ET CONFIRMATION AVEC BOUTON ŒIL (SHOW/HIDE) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Mot de Passe Sécurisé <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
@@ -1286,21 +1291,21 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       value={promoterPassword}
                       onChange={(e) => setPromoterPassword(e.target.value)}
                       placeholder="••••••••••••"
-                      className="w-full pl-4 pr-10 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                      className="w-full h-8 pl-2.5 pr-8 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                       style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Confirmer le Mot de Passe <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
@@ -1309,27 +1314,27 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="••••••••••••"
-                      className={`w-full pl-4 pr-10 py-2.5 rounded-none border font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 ${
+                      className={`w-full h-8 pl-2.5 pr-8 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 ${
                         confirmPassword && confirmPassword !== promoterPassword
                           ? 'border-red-500 focus:ring-red-500/40'
-                          : 'focus:ring-indigo-500/40'
+                          : 'focus:ring-indigo-500/50'
                       }`}
                       style={{ background: 'var(--bg-sunken)', borderColor: confirmPassword && confirmPassword !== promoterPassword ? '#ef4444' : 'var(--border)', color: 'var(--text-primary)' }}
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
                     >
-                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {showConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
                   </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                <div className="sm:col-span-6 space-y-1.5">
-                  <label className="text-xs font-extrabold uppercase text-indigo-700 dark:text-indigo-400 tracking-wide flex items-center gap-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                <div className="sm:col-span-6 space-y-1">
+                  <label className="text-[11px] font-semibold uppercase text-indigo-600 dark:text-indigo-400 tracking-wider flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5" /> Code PIN d'Autorisation Caisse (6 chiffres)
                   </label>
                   <div className="relative">
@@ -1339,24 +1344,24 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       value={promoterPinCode}
                       onChange={(e) => setPromoterPinCode(e.target.value)}
                       placeholder="6 chiffres"
-                      className="w-full pl-4 pr-10 py-2.5 rounded-none border font-mono font-black text-center text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                      className="w-full h-8 pl-2.5 pr-8 py-1 rounded-none border font-mono font-bold text-center text-xs tracking-widest focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
                       style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPinCode(!showPinCode)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
                     >
-                      {showPinCode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {showPinCode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
                   </div>
                 </div>
 
-                <div className="sm:col-span-6 p-3.5 rounded-none border bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 space-y-1">
-                  <div className="flex items-center gap-2 text-xs font-bold text-indigo-700 dark:text-indigo-400">
-                    <Cpu className="w-4 h-4" /> Empreinte HWID Matérielle Détectée
+                <div className="sm:col-span-6 p-2.5 rounded-none border bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-400">
+                    <Cpu className="w-3.5 h-3.5" /> Empreinte HWID Matérielle
                   </div>
-                  <p className="font-mono text-[10.5px] font-bold text-indigo-600 dark:text-indigo-300 truncate">{hwid}</p>
+                  <p className="font-mono text-[10px] font-semibold text-indigo-600 dark:text-indigo-300 truncate">{hwid}</p>
                 </div>
               </div>
             </div>
@@ -1365,23 +1370,23 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
         {/* ── ÉTAPE 4 : INFORMATIONS LICENCE LOGICIEL & ABONNEMENT SAAS ── */}
         {currentStep === 4 && (
-          <div className="space-y-6 animate-fade-in max-w-5xl mx-auto">
-            <div>
-              <h3 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
+          <div className="space-y-4 animate-fade-in">
+            <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
+              <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
                 4. Licence du Logiciel, Formule d'Abonnement & Monnaie
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 font-medium">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Sélectionnez le mode de licence Ecolisa Enterprise et la devise principale de votre caisse locale.
               </p>
             </div>
 
-            <div className="space-y-5">
+            <div className="space-y-4">
               {/* FORMULES D'ABONNEMENT LOGICIEL */}
-              <div className="space-y-2">
-                <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                   Formule de Licence Logicielle Choisie
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {[
                     { id: 'MENSUEL', title: 'Mensuel Enterprise', price: '$25 / mois', desc: 'Facturation mobile money mensuelle sans engagement' },
                     { id: 'ANNUEL', title: 'Annuel Pro (-20%)', price: '$240 / an', desc: 'Recommandé · Économisez $60 par an + Support 24/7' },
@@ -1393,18 +1398,18 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                         key={p.id}
                         type="button"
                         onClick={() => setSubscriptionPlan(p.id as any)}
-                        className={`p-4 rounded-none border text-left transition-all cursor-pointer ${
+                        className={`p-3 rounded-none border text-left transition-colors cursor-pointer ${
                           isSelected
-                            ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-slate-900 dark:text-white ring-2 ring-indigo-500/30 shadow-xs'
+                            ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-slate-900 dark:text-white ring-1 ring-indigo-500/30'
                             : 'border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
                         }`}
                       >
                         <div className="flex justify-between items-start">
-                          <h4 className="text-xs font-black">{p.title}</h4>
-                          {isSelected && <CheckSquare className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />}
+                          <h4 className="text-xs font-semibold">{p.title}</h4>
+                          {isSelected && <CheckSquare className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />}
                         </div>
-                        <div className="text-base font-black text-indigo-600 dark:text-indigo-400 mt-2">{p.price}</div>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">{p.desc}</p>
+                        <div className="text-sm font-bold text-indigo-600 dark:text-indigo-400 mt-1">{p.price}</div>
+                        <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5">{p.desc}</p>
                       </button>
                     );
                   })}
@@ -1412,45 +1417,45 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
 
               {/* DEVISE PRINCIPALE CAISSE */}
-              <div className="space-y-2">
-                <label className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wide">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                   Devise Principale de Comptabilité
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => setCurrency('USD')}
-                    className={`p-4 rounded-none border text-center transition-all cursor-pointer ${
+                    className={`p-2.5 rounded-none border text-center transition-colors cursor-pointer ${
                       currency === 'USD'
-                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-bold ring-1 ring-emerald-500/30'
+                        ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-semibold ring-1 ring-emerald-500/30'
                         : 'border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    <div className="text-sm font-black">Dollar Américain (USD $)</div>
-                    <p className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5 font-medium">Standard Minerval RDC</p>
+                    <div className="text-xs font-semibold">Dollar Américain (USD $)</div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Standard Minerval RDC</p>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setCurrency('CDF')}
-                    className={`p-4 rounded-none border text-center transition-all cursor-pointer ${
+                    className={`p-2.5 rounded-none border text-center transition-colors cursor-pointer ${
                       currency === 'CDF'
-                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-bold ring-1 ring-emerald-500/30'
+                        ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-semibold ring-1 ring-emerald-500/30'
                         : 'border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    <div className="text-sm font-black">Franc Congolais (CDF FC)</div>
-                    <p className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5 font-medium">Devise Nationale RDC</p>
+                    <div className="text-xs font-semibold">Franc Congolais (CDF FC)</div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Devise Nationale RDC</p>
                   </button>
                 </div>
               </div>
 
-              <div className="p-4 rounded-none border bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <div className="p-2.5 rounded-none border bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-xs font-medium text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>Validation automatique FlexPay Mobile Money (M-Pesa, Orange, Airtel)</span>
                 </div>
-                <span className="px-2.5 py-1 rounded-none bg-emerald-600 text-white text-[10px] uppercase font-black">
+                <span className="px-2 py-0.5 rounded-none bg-emerald-600 text-white text-[9px] uppercase font-bold">
                   Intégré RDC
                 </span>
               </div>
@@ -1460,81 +1465,82 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
         {/* ── ÉTAPE 5 : RECAPITULATIF & VALIDATION PERSISTANTE ── */}
         {currentStep === 5 && (
-          <div className="space-y-6 animate-fade-in text-center py-4 max-w-5xl mx-auto">
-            <div className="w-16 h-16 rounded-none bg-emerald-500/20 text-emerald-500 border border-emerald-500/30 flex items-center justify-center mx-auto shadow-xs">
-              <Sparkles className="w-8 h-8 text-emerald-500" />
+          <div className="space-y-4 animate-fade-in text-center py-2">
+            <div className="w-10 h-10 rounded-none bg-emerald-500/20 text-emerald-500 border border-emerald-500/30 flex items-center justify-center mx-auto">
+              <Sparkles className="w-5 h-5 text-emerald-500" />
             </div>
 
             <div>
-              <h3 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
+              <h3 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
                 Initialisation Prête à être Lancée !
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 max-w-md mx-auto font-medium">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-md mx-auto">
                 L'établissement <strong className="text-indigo-600 dark:text-indigo-400">{schoolName || 'Votre Établissement'}</strong> ({province}) est pré-configuré dans la base locale hors-ligne.
               </p>
             </div>
 
             {errorMsg && (
-              <div className="p-4 rounded-none bg-red-500/15 border-2 border-red-500 text-red-700 dark:text-red-300 text-xs font-black max-w-xl mx-auto flex items-center gap-2 text-left">
+              <div className="p-3 rounded-none bg-red-500/15 border border-red-500 text-red-700 dark:text-red-300 text-xs font-semibold max-w-xl mx-auto flex items-center gap-2 text-left">
                 <span>⚠️</span>
                 <span>{errorMsg}</span>
               </div>
             )}
 
-            <div className="p-6 rounded-none border text-left text-xs space-y-3 font-semibold max-w-xl mx-auto shadow-xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-              <div className="flex justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-slate-500 dark:text-slate-400 uppercase font-black text-[10px]">Établissement :</span>
-                <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm">{schoolName || 'N/A'}</span>
+            <div className="p-4 rounded-none border text-left text-xs space-y-2 font-normal max-w-xl mx-auto shadow-none" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <div className="flex justify-between border-b pb-1.5" style={{ borderColor: 'var(--border)' }}>
+                <span className="text-slate-500 dark:text-slate-400 uppercase font-semibold text-[10px]">Établissement :</span>
+                <span className="font-bold text-indigo-600 dark:text-indigo-400 text-xs">{schoolName || 'N/A'}</span>
               </div>
-              <div className="flex justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-slate-500 dark:text-slate-400 uppercase font-black text-[10px]">Type & Agrément MINEPST :</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200">{schoolType} · {arreteAgrement || 'Non spécifié'}</span>
+              <div className="flex justify-between border-b pb-1.5" style={{ borderColor: 'var(--border)' }}>
+                <span className="text-slate-500 dark:text-slate-400 uppercase font-semibold text-[10px]">Type & Agrément MINEPST :</span>
+                <span className="font-medium text-slate-800 dark:text-slate-200">{schoolType} · {arreteAgrement || 'Non spécifié'}</span>
               </div>
-              <div className="flex justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-slate-500 dark:text-slate-400 uppercase font-black text-[10px]">Cycles scolaires activés :</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200">{selectedCycles.join(', ')}</span>
+              <div className="flex justify-between border-b pb-1.5" style={{ borderColor: 'var(--border)' }}>
+                <span className="text-slate-500 dark:text-slate-400 uppercase font-semibold text-[10px]">Cycles scolaires activés :</span>
+                <span className="font-medium text-slate-800 dark:text-slate-200">{selectedCycles.join(', ')}</span>
               </div>
-              <div className="flex justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-slate-500 dark:text-slate-400 uppercase font-black text-[10px]">Options & Filières ({selectedOptions.length}) :</span>
-                <span className="font-bold text-emerald-700 dark:text-emerald-400">
+              <div className="flex justify-between border-b pb-1.5" style={{ borderColor: 'var(--border)' }}>
+                <span className="text-slate-500 dark:text-slate-400 uppercase font-semibold text-[10px]">Options & Filières ({selectedOptions.length}) :</span>
+                <span className="font-medium text-emerald-700 dark:text-emerald-400">
                   {selectedOptions.length > 0
                     ? `${selectedOptions.length} option(s) configurée(s)${customOptions.length > 0 ? ` (dont ${customOptions.length} sur-mesure)` : ''}`
                     : 'Aucune (Tronc commun standard)'}
                 </span>
               </div>
-              <div className="flex justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-slate-500 dark:text-slate-400 uppercase font-black text-[10px]">Promoteur Racine & 2FA :</span>
-                <span className="font-bold text-slate-900 dark:text-slate-100">{promoterName || 'Promoteur'} ({promoterPhone2FA || '2FA'})</span>
+              <div className="flex justify-between border-b pb-1.5" style={{ borderColor: 'var(--border)' }}>
+                <span className="text-slate-500 dark:text-slate-400 uppercase font-semibold text-[10px]">Promoteur Racine & 2FA :</span>
+                <span className="font-medium text-slate-900 dark:text-slate-100">{promoterName || 'Promoteur'} ({promoterPhone2FA || '2FA'})</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400 uppercase font-black text-[10px]">Licence & Formule :</span>
-                <span className="font-bold text-indigo-600 dark:text-indigo-400">{subscriptionPlan} · Devise : {currency}</span>
+                <span className="text-slate-500 dark:text-slate-400 uppercase font-semibold text-[10px]">Licence & Formule :</span>
+                <span className="font-medium text-indigo-600 dark:text-indigo-400">{subscriptionPlan} · Devise : {currency}</span>
               </div>
             </div>
           </div>
         )}
+        </div>
       </main>
 
       {/* FOOTER AVEC BOUTONS DE NAVIGATION ET METADATAS ECOLISA */}
-      <footer className="px-8 py-3.5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 z-20 shadow-lg">
+      <footer className="px-6 py-2.5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 z-20">
         {/* GAUCHE : METADATAS ECOLISA (VERSION, EMAIL, SITE WEB & LOCAL-FIRST BADGE) */}
-        <div className="hidden sm:flex items-center gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-400">
-          <span className="font-bold text-slate-900 dark:text-slate-100">ECOLISA ERP Enterprise v1.0.4</span>
+        <div className="hidden sm:flex items-center gap-2.5 text-xs font-normal text-slate-500 dark:text-slate-400">
+          <span className="font-semibold text-slate-800 dark:text-slate-200">ECOLISA ERP Enterprise v1.0.4</span>
           <span>•</span>
-          <span className="text-indigo-600 dark:text-indigo-400 font-bold">ecolisa@contact.com</span>
+          <span className="text-indigo-600 dark:text-indigo-400 font-medium">ecolisa@contact.com</span>
           <span>•</span>
-          <span className="text-indigo-600 dark:text-indigo-400 font-bold">www.ecolisa.com</span>
+          <span className="text-indigo-600 dark:text-indigo-400 font-medium">www.ecolisa.com</span>
         </div>
 
-        {/* DROITE : BOUTONS DE NAVIGATION AVEC CONTRASTE ÉLEVÉ */}
-        <div className="flex items-center gap-3 ml-auto">
+        {/* DROITE : BOUTONS DE NAVIGATION AVEC CONTRASTE ÉLEVÉ (DESKTOP ERP) */}
+        <div className="flex items-center gap-2 ml-auto">
           {currentStep > 1 && (
             <button
               type="button"
               onClick={handlePrev}
-              className="px-6 py-3 rounded-none text-sm font-black border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all cursor-pointer flex items-center gap-2"
+              className="h-8 min-h-[32px] px-3.5 rounded-none text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer flex items-center gap-1.5"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-3.5 h-3.5" />
               <span>Précédent</span>
             </button>
           )}
@@ -1543,20 +1549,20 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <button
               type="button"
               onClick={handleNext}
-              className="px-7 py-3 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-black shadow-lg shadow-indigo-500/25 flex items-center gap-2 transition-all cursor-pointer"
+              className="h-8 min-h-[32px] px-3.5 rounded-none bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-semibold border border-indigo-700/60 flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
             >
-              <span>Continuer l'Assistant</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>Continuer</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           ) : (
             <button
               type="button"
               disabled={isSubmitting}
               onClick={handleFinish}
-              className="px-8 py-3 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-black shadow-lg shadow-emerald-500/25 flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+              className="h-8 min-h-[32px] px-4 rounded-none bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs font-semibold border border-emerald-700/60 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
             >
-              <CheckCircle2 className="w-5 h-5" />
-              <span>{isSubmitting ? 'Validation en cours...' : 'Valider & Aller à la Connexion'}</span>
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{isSubmitting ? 'Validation...' : 'Valider & Se Connecter'}</span>
             </button>
           )}
         </div>

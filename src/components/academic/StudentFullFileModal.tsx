@@ -337,7 +337,7 @@ export const StudentFullFileModal: React.FC<StudentFullFileModalProps> = ({
       `}</style>
 
       <div
-        className="relative w-full max-w-5xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh] border"
+        className="relative w-full max-w-6xl rounded-none shadow-2xl overflow-hidden flex flex-col max-h-[94vh] border"
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
       >
         {/* EN-TÊTE DU MODAL */}
@@ -346,13 +346,13 @@ export const StudentFullFileModal: React.FC<StudentFullFileModalProps> = ({
           style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
         >
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-indigo-600/20 text-indigo-500 border border-indigo-500/30">
+            <div className="p-2.5 rounded-none bg-indigo-600/20 text-indigo-500 border border-indigo-500/30">
               <FileText className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-sm font-black uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
                 Dossier Scolaire Complet & Fiche Signalétique de l'Élève
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-extrabold">
+                <span className="text-[10px] px-2 py-0.5 rounded-none bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-extrabold">
                   Document Officiel EPST RDC
                 </span>
               </h2>

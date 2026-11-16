@@ -7,10 +7,10 @@ import type { AppSettings, ThemeConfig } from '../types';
  * 'system' suit prefers-color-scheme de l'OS.
  */
 export const DEFAULT_THEME_CONFIG: ThemeConfig = {
-  accentColor: '#0284c7',
+  accentColor: '#4f46e5',
   appearance: 'system',
-  fontScale: 'small',
-  density: 'compact',
+  fontScale: 'auto',
+  density: 'comfortable',
   fontFamily: 'sans',
   borderRadius: 'sharp',
 };
@@ -72,13 +72,17 @@ export function contrastOnColor(hex: string): string {
   return y > 0.5 ? '#000000' : '#ffffff';
 }
 
-/** Mélange une couleur hex avec blanc (positif) ou noir (négatif). */
+/** Mélange une teinte d'accent (fraction amount) dans une couleur de surface (base). */
 function mixWithSurface(hex: string, surface: string, amount: number): string {
-  const fg = hexToRgb(hex);
-  const bg = hexToRgb(surface);
-  if (!fg || !bg) return hex;
+  const fg = hexToRgb(hex);      // teinte accentuée
+  const bg = hexToRgb(surface);  // surface neutre de base
+  if (!fg || !bg) return surface;
   const t = Math.max(0, Math.min(1, amount));
-  return rgbToHex(fg.r + (bg.r - fg.r) * t, fg.g + (bg.g - fg.g) * t, fg.b + (bg.b - fg.b) * t);
+  return rgbToHex(
+    bg.r + (fg.r - bg.r) * t,
+    bg.g + (fg.g - bg.g) * t,
+    bg.b + (fg.b - bg.b) * t
+  );
 }
 
 // ─── Palettes dérivées ────────────────────────────────────────────────────────
@@ -90,9 +94,10 @@ const FONT_STACKS: Record<ThemeConfig['fontFamily'], string | null> = {
 };
 
 const FONT_SIZES: Record<ThemeConfig['fontScale'], string | null> = {
-  small: '12px',
-  medium: '12.5px',
-  large: '14px',
+  small: '14px',
+  medium: '15px',
+  large: '16.5px',
+  auto: 'clamp(14px, 0.18vw + 13.4px, 15.5px)',
 };
 
 const ZERO_RADIUS_MAP: Record<string, string> = {
@@ -169,22 +174,24 @@ export function applyThemeVariables(theme: ThemeConfig, mode: ResolvedTheme): vo
     root.style.setProperty('--sidebar-icon-hover', isDark ? accent400 : accent600);
     root.style.setProperty('--sidebar-item-active-bar', accent);
 
-    // ── Material Design 3 tokens générés depuis l'accent ──────────────────
-    const surface = isDark ? '#0d1229' : '#ffffff';
+    // ── Material Design 3 tokens équilibrés et sobres (surfaces neutres) ──
+    const surface = isDark ? '#0f172a' : '#ffffff';
     const onSurface = isDark ? '#f8fafc' : '#0f172a';
-    const onSurfaceVariant = isDark ? '#cbd5e1' : '#334155';
+    const onSurfaceVariant = isDark ? '#94a3b8' : '#475569';
     const primary = accent;
     const onPrimary = contrastOnColor(primary);
-    const primaryContainer = isDark ? shiftHex(primary, 0.30) : shiftHex(primary, 0.88);
-    const onPrimaryContainer = isDark ? shiftHex(primary, -0.35) : shiftHex(primary, -0.55);
-    const secondaryContainer = mixWithSurface(primary, surface, isDark ? 0.18 : 0.14);
-    const onSecondaryContainer = isDark ? shiftHex(primary, -0.20) : shiftHex(primary, -0.45);
-    const surfaceContainerLow = isDark ? mixWithSurface(primary, surface, 0.04) : mixWithSurface(primary, '#f4f6fb', 0.03);
-    const surfaceContainer = isDark ? mixWithSurface(primary, surface, 0.07) : mixWithSurface(primary, '#f4f6fb', 0.06);
-    const surfaceContainerHigh = isDark ? mixWithSurface(primary, surface, 0.12) : mixWithSurface(primary, '#f4f6fb', 0.10);
-    const surfaceVariant = isDark ? mixWithSurface(primary, surface, 0.18) : mixWithSurface(primary, '#f4f6fb', 0.16);
-    const outline = isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.12)';
-    const outlineVariant = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
+    // Le primaryContainer est une teinte subtile (10-15% d'accent max) pour ne jamais inonder les interfaces
+    const primaryContainer = isDark ? mixWithSurface(primary, '#0f172a', 0.20) : mixWithSurface(primary, '#ffffff', 0.10);
+    const onPrimaryContainer = isDark ? shiftHex(primary, 0.40) : shiftHex(primary, -0.35);
+    const secondaryContainer = isDark ? '#1e293b' : '#f1f5f9';
+    const onSecondaryContainer = isDark ? '#f8fafc' : '#1e293b';
+    // Les conteneurs de surface restent rigoureusement neutres (fond de cartes/panneaux)
+    const surfaceContainerLow = isDark ? '#0b1120' : '#f8fafc';
+    const surfaceContainer = isDark ? '#0f172a' : '#ffffff';
+    const surfaceContainerHigh = isDark ? '#1e293b' : '#f1f5f9';
+    const surfaceVariant = isDark ? '#334155' : '#e2e8f0';
+    const outline = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)';
+    const outlineVariant = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
     const error = '#ef4444';
     const onError = '#ffffff';
 
@@ -303,7 +310,7 @@ export const useThemeConfig = (): UseThemeConfigReturn => {
           ...DEFAULT_THEME_CONFIG,
           ...settings.themeConfig,
           borderRadius: 'sharp',
-          density: 'compact',
+          density: settings.themeConfig.density || 'comfortable',
         });
       } else {
         // Migration douce : l'ancienne préférence vivait dans localStorage('ecolisa_theme')
@@ -312,7 +319,7 @@ export const useThemeConfig = (): UseThemeConfigReturn => {
           ...DEFAULT_THEME_CONFIG,
           appearance: legacy === 'dark' || legacy === 'light' ? legacy : 'system',
           borderRadius: 'sharp',
-          density: 'compact',
+          density: 'comfortable',
         });
       }
     } catch (e) {
@@ -323,30 +330,12 @@ export const useThemeConfig = (): UseThemeConfigReturn => {
     }
   }, []);
 
-  // Chargement initial + réapplication sur 'ecolisa:config:change'
-  useEffect(() => {
-    refresh();
-    const onConfigChange = () => refresh();
-    window.addEventListener('ecolisa:config:change', onConfigChange);
-    return () => window.removeEventListener('ecolisa:config:change', onConfigChange);
-  }, [refresh]);
-
-  const resolvedTheme: ResolvedTheme =
-    themeConfig.appearance === 'system' ? (systemDark ? 'dark' : 'light') : themeConfig.appearance;
-
-  // Application des variables CSS / classes à chaque changement pertinent
-  useEffect(() => {
-    applyThemeVariables(themeConfig, resolvedTheme);
-    // Miroir legacy pour compatibilité descendante (localDatabase purge cette clé au logout)
-    try { localStorage.setItem('ecolisa_theme', resolvedTheme); } catch {}
-  }, [themeConfig, resolvedTheme]);
-
   const applyThemeConfig = useCallback(async (theme: ThemeConfig) => {
     const merged: ThemeConfig = {
       ...DEFAULT_THEME_CONFIG,
       ...theme,
       borderRadius: 'sharp',
-      density: 'compact',
+      density: theme.density || 'comfortable',
     };
     setThemeConfig(merged);
     setAppSettings((prev) => {
@@ -359,6 +348,31 @@ export const useThemeConfig = (): UseThemeConfigReturn => {
     });
     try { window.dispatchEvent(new Event('ecolisa:config:change')); } catch {}
   }, []);
+
+  // Chargement initial + réapplication sur 'ecolisa:config:change'
+  useEffect(() => {
+    refresh();
+    const onConfigChange = () => refresh();
+    const onAutoAdapt = () => {
+      applyThemeConfig({ ...themeConfig, fontScale: 'auto' });
+    };
+    window.addEventListener('ecolisa:config:change', onConfigChange);
+    window.addEventListener('ecolisa:auto-adapt-resolution', onAutoAdapt);
+    return () => {
+      window.removeEventListener('ecolisa:config:change', onConfigChange);
+      window.removeEventListener('ecolisa:auto-adapt-resolution', onAutoAdapt);
+    };
+  }, [refresh, applyThemeConfig, themeConfig]);
+
+  const resolvedTheme: ResolvedTheme =
+    themeConfig.appearance === 'system' ? (systemDark ? 'dark' : 'light') : themeConfig.appearance;
+
+  // Application des variables CSS / classes à chaque changement pertinent
+  useEffect(() => {
+    applyThemeVariables(themeConfig, resolvedTheme);
+    // Miroir legacy pour compatibilité descendante (localDatabase purge cette clé au logout)
+    try { localStorage.setItem('ecolisa_theme', resolvedTheme); } catch {}
+  }, [themeConfig, resolvedTheme]);
 
   const setAppearance = useCallback(
     async (appearance: ThemeConfig['appearance']) => {

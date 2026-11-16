@@ -135,7 +135,7 @@ export const OFFICIAL_EPST_COURSES: CourseReference[] = [
   // -- GROUPE II : EDUCATION MOTRICE (3 activites -> 12/trim, 36/an) ----------
   {
     code: 'MAT-ACT-03',
-    nom: "Activités psychomotrices",
+    nom: "Activités Psychomotrices",
     categorie: 'EVEIL_ART',
     cycleCode: 'MATERNELLE',
     optionCode: 'TRONC_COMMUN',
