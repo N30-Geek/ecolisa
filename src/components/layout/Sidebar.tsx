@@ -602,7 +602,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       <aside
-        className={`h-full flex flex-col select-none shrink-0 z-30 transition-all duration-200 relative border-r ${
+        className={`h-full flex flex-col select-none shrink-0 z-30 transition-all duration-200 relative border-r overflow-hidden ${
           isCollapsed ? 'w-[58px]' : 'w-[245px]'
         }`}
         style={{
@@ -630,7 +630,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               )}
 
               <div
-                className="w-9 h-9 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center overflow-hidden cursor-pointer group shadow-2xs"
+                className="w-9 h-9 min-w-[36px] min-h-[36px] max-w-[36px] max-h-[36px] p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center overflow-hidden cursor-pointer group shadow-2xs shrink-0"
                 onClick={() => setActiveTab('dashboard')}
                 title={schoolName}
               >
@@ -638,7 +638,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <img
                     src={config.logoUrl}
                     alt={schoolName}
-                    className="w-full h-full object-contain"
+                    className="w-full h-full max-w-full max-h-full object-contain block"
+                    style={{ maxWidth: '100%', maxHeight: '100%' }}
                   />
                 ) : (
                   <School className="w-4.5 h-4.5 text-indigo-600 dark:text-indigo-400" />
@@ -653,12 +654,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onClick={() => setActiveTab('dashboard')}
                   title="Aller au Tableau de Bord"
                 >
-                  <div className="w-8.5 h-8.5 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center overflow-hidden shrink-0 shadow-2xs group-hover:border-indigo-500 transition-colors">
+                  <div className="w-9 h-9 min-w-[36px] min-h-[36px] max-w-[36px] max-h-[36px] p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center overflow-hidden shrink-0 shadow-2xs group-hover:border-indigo-500 transition-colors">
                     {config?.logoUrl ? (
                       <img
                         src={config.logoUrl}
                         alt={schoolName}
-                        className="w-full h-full object-contain"
+                        className="w-full h-full max-w-full max-h-full object-contain block"
+                        style={{ maxWidth: '100%', maxHeight: '100%' }}
                       />
                     ) : (
                       <School className="w-4.5 h-4.5 text-indigo-600 dark:text-indigo-400" />

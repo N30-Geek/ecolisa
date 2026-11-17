@@ -71,7 +71,11 @@ export default {
       boxShadow: {
         'soft': '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
         'glass': '0 8px 32px 0 rgba(31, 38, 135, 0.07)',
-      }
+      },
+      spacing: {
+        '4.5': '1.125rem',
+        '8.5': '2.125rem',
+      },
     },
   },
   plugins: [],
