@@ -168,7 +168,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
   // Bascule sur le premier onglet visible si l'onglet actif n'est pas accessible au rôle
   useEffect(() => {
     if (!visibleTabs.includes(activeTab)) setActiveTab(visibleTabs[0]);
-  });
+  }, [activeTab, visibleTabs]);
 
   // ── Menu latéral de navigation des paramètres ──
   const navGroups = [
@@ -267,11 +267,14 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
   };
 
   useEffect(() => {
-    fetchPrinters();
-  }, []);
+    if (activeTab === 'printer' && systemPrinters.length <= 1) {
+      fetchPrinters();
+    }
+  }, [activeTab, systemPrinters.length]);
 
   // ── Sauvegardes locales (Electron uniquement) ────────────────────────────
   const [dbPath, setDbPath] = useState<string>('');
+  const [backupDir, setBackupDir] = useState<string>('');
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [isCreatingBackup, setIsCreatingBackup] = useState(false);
 
@@ -283,8 +286,48 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
 
   useEffect(() => {
     LocalDatabaseService.getDbPath().then((p) => setDbPath(p || '')).catch(() => {});
+    LocalDatabaseService.getBackupDirectory().then((d) => setBackupDir(d || '')).catch(() => {});
     refreshBackups();
   }, []);
+
+  const handleSelectBackupDir = async () => {
+    try {
+      const res = await LocalDatabaseService.selectBackupDirectory();
+      if (!res.canceled && res.path) {
+        const updateRes = await LocalDatabaseService.setBackupDirectory(res.path);
+        const newPath = updateRes.path || res.path;
+        setBackupDir(newPath);
+        setBackupConfigLocal({ backupFolder: newPath });
+        await refreshBackups();
+        showToast('Dossier mis à jour', `Emplacement de sauvegarde défini sur : ${newPath}`, 'success');
+      }
+    } catch (e: any) {
+      showToast('Erreur', e?.message || 'Impossible de changer le dossier.', 'error');
+    }
+  };
+
+  const handleResetBackupDir = async () => {
+    try {
+      const res = await LocalDatabaseService.setBackupDirectory(null);
+      setBackupDir(res.path || '');
+      setBackupConfigLocal({ backupFolder: '' });
+      await refreshBackups();
+      showToast('Emplacement réinitialisé', 'Le dossier interne par défaut est réactivé.', 'info');
+    } catch (e: any) {
+      showToast('Erreur', e?.message || 'Impossible de réinitialiser.', 'error');
+    }
+  };
+
+  const handleOpenBackupDir = async () => {
+    try {
+      const ok = await LocalDatabaseService.openBackupDirectory();
+      if (!ok) {
+        showToast('Info', "Impossible d'ouvrir l'explorateur automatiquement.", 'info');
+      }
+    } catch (e: any) {
+      showToast('Erreur', e?.message || "Erreur d'ouverture.", 'error');
+    }
+  };
 
   const [currencies, setCurrencies] = useState<Currency[]>(() => DEFAULT_CURRENCIES);
   const [referenceCurrency, setReferenceCurrency] = useState(() => {
@@ -1277,6 +1320,68 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Sauvegardes et restaurations intégrales de la base relationnelle SQLite.
               </p>
+            </div>
+
+            {/* EMPLACEMENT DU DOSSIER DE SAUVEGARDE */}
+            <div
+              className="p-4 sm:p-4.5 rounded-none border space-y-3"
+              style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                    <HardDrive className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                    <span>Emplacement du Dossier de Sauvegarde</span>
+                  </h3>
+                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Personnalisez le répertoire où sont stockées les archives (clé USB, disque dur externe, dossier partagé).
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleSelectBackupDir}
+                    className="px-3 h-8 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
+                  >
+                    <HardDrive className="w-3.5 h-3.5" />
+                    <span>Changer de dossier…</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenBackupDir}
+                    title="Ouvrir dans l'Explorateur de fichiers"
+                    className="px-2.5 h-8 rounded-none border border-slate-300 dark:border-slate-700 hover:bg-slate-500/10 text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <span>Ouvrir l'Explorateur</span>
+                  </button>
+                  {backupDir && !backupDir.includes('AppData') && (
+                    <button
+                      type="button"
+                      onClick={handleResetBackupDir}
+                      title="Rétablir l'emplacement système par défaut"
+                      className="px-2.5 h-8 rounded-none border border-slate-300 dark:border-slate-700 hover:bg-slate-500/10 text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <span>Rétablir défaut</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-none border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-2 text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-300 shrink-0">Dossier actif :</span>
+                <span className="font-mono text-indigo-700 dark:text-indigo-300 break-all select-all flex-1">
+                  {backupDir || 'Dossier système standard (backups)'}
+                </span>
+                {backupDir && !backupDir.includes('AppData') ? (
+                  <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shrink-0">
+                    PERSONNALISÉ
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700 shrink-0">
+                    PAR DÉFAUT
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

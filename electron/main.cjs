@@ -2147,6 +2147,24 @@ function getDbPath() {
 }
 
 function getBackupsDir() {
+  try {
+    if (db) {
+      const r = db.prepare("SELECT value FROM app_config WHERE key='backupConfig'").get();
+      if (r) {
+        const cfg = JSON.parse(r.value);
+        const custom = cfg && (cfg.backupFolder || cfg.customBackupDir);
+        if (custom && typeof custom === 'string' && custom.trim()) {
+          const trimmed = custom.trim();
+          if (!fs.existsSync(trimmed)) {
+            fs.mkdirSync(trimmed, { recursive: true });
+          }
+          return trimmed;
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('[ECOLISA Backup] Erreur résolution customBackupDir :', e);
+  }
   const dir = path.join(app.getPath('userData'), 'backups');
   try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
   return dir;
@@ -2386,6 +2404,62 @@ function registerIpcHandlers() {
     } catch (e) {
       console.error('[ECOLISA Backup] Erreur db-delete-backup :', e);
       return false;
+    }
+  });
+
+  ipcMain.handle('db-select-backup-dir', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const res = await dialog.showOpenDialog(win, {
+      title: 'Sélectionner le dossier de sauvegarde',
+      properties: ['openDirectory', 'createDirectory'],
+      buttonLabel: 'Sélectionner ce dossier',
+    });
+    if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
+      return { canceled: true };
+    }
+    const selected = res.filePaths[0];
+    return { canceled: false, path: selected };
+  });
+
+  ipcMain.handle('db-get-backup-dir', () => {
+    return getBackupsDir();
+  });
+
+  ipcMain.handle('db-set-backup-dir', (_, targetDir) => {
+    try {
+      if (!targetDir || typeof targetDir !== 'string' || !targetDir.trim()) {
+        if (db) {
+          const r = db.prepare("SELECT value FROM app_config WHERE key='backupConfig'").get();
+          const cfg = r ? JSON.parse(r.value) : {};
+          delete cfg.backupFolder;
+          delete cfg.customBackupDir;
+          db.prepare("INSERT OR REPLACE INTO app_config (key, value) VALUES ('backupConfig', ?)").run(JSON.stringify(cfg));
+        }
+        return { success: true, path: getBackupsDir() };
+      }
+      const trimmed = targetDir.trim();
+      if (!fs.existsSync(trimmed)) fs.mkdirSync(trimmed, { recursive: true });
+      if (db) {
+        const r = db.prepare("SELECT value FROM app_config WHERE key='backupConfig'").get();
+        const cfg = r ? JSON.parse(r.value) : {};
+        cfg.backupFolder = trimmed;
+        cfg.customBackupDir = trimmed;
+        db.prepare("INSERT OR REPLACE INTO app_config (key, value) VALUES ('backupConfig', ?)").run(JSON.stringify(cfg));
+      }
+      return { success: true, path: trimmed };
+    } catch (e) {
+      console.error('[ECOLISA Backup] Erreur db-set-backup-dir :', e);
+      return { success: false, error: e.message, path: getBackupsDir() };
+    }
+  });
+
+  ipcMain.handle('db-open-backup-folder', async () => {
+    const dir = getBackupsDir();
+    try {
+      await shell.openPath(dir);
+      return { success: true };
+    } catch (e) {
+      return { success: false, error: e.message };
     }
   });
 

@@ -14,16 +14,31 @@
 /* stylelint-enable at-rule-no-unknown */
 
 /* =====================================================
-   RÈGLE ABSOLUE & UNIVERSELLE : 0 COIN ARRONDI (HAUTE DENSITÉ ERP)
-   Élimination stricte de tous les rayons de courbure sur l'ensemble de l'interface
+   BORDURES & RAYONS DYNAMIQUES (PERSONNALISATION ERP)
+   Gérés via variables CSS (--radius-*) injectées par useThemeConfig
    ===================================================== */
-*,
-*::before,
-*::after,
+[data-radius='sharp'] *:not(.rounded-full) {
+  border-radius: 0px !important;
+}
+
+[data-radius='rounded'] input:not(.rounded-none),
+[data-radius='rounded'] button:not(.rounded-none),
+[data-radius='rounded'] select:not(.rounded-none),
+[data-radius='rounded'] textarea:not(.rounded-none) {
+  border-radius: var(--radius-md, 4px);
+}
+
+[data-radius='extra'] input:not(.rounded-none),
+[data-radius='extra'] button:not(.rounded-none),
+[data-radius='extra'] select:not(.rounded-none),
+[data-radius='extra'] textarea:not(.rounded-none) {
+  border-radius: var(--radius-lg, 8px);
+}
+
 ::-webkit-scrollbar,
 ::-webkit-scrollbar-track,
 ::-webkit-scrollbar-thumb {
-  border-radius: 0px !important;
+  border-radius: var(--radius-sm, 0px);
 }
 
 /* =====================================================
@@ -205,10 +220,8 @@
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'tnum', 'case';
   }
 
-  /* Règle absolue : Élimination complète de tous les coins arrondis partout */
   *, *::before, *::after {
     box-sizing: border-box;
-    border-radius: 0px !important;
   }
 
   /* Normalisation Typographique Desktop ERP (Échelles compactes, nettes et équilibrées) */

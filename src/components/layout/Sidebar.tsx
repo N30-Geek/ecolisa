@@ -630,7 +630,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               )}
 
               <div
-                className="w-12 h-12 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center overflow-hidden cursor-pointer group shadow-2xs shrink-0 hover:border-indigo-500 transition-all duration-200"
+                className="w-12 h-12 p-0 flex items-center justify-center overflow-hidden cursor-pointer group shrink-0"
                 onClick={() => setActiveTab('dashboard')}
                 title={schoolName}
               >
@@ -638,8 +638,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <img
                     src={config.logoUrl}
                     alt={schoolName}
-                    className="w-full h-full max-w-full max-h-full object-contain block transition-transform duration-200 group-hover:scale-105"
-                    style={{ maxWidth: '100%', maxHeight: '100%' }}
+                    className="w-full h-full object-contain block transition-transform duration-200 group-hover:scale-105"
                   />
                 ) : (
                   <School className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
@@ -666,23 +665,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 )}
               </div>
 
-              {/* Showcase Box: Logo large et mis en valeur occupant la largeur disponible */}
+              {/* Showcase Box: Logo sans bordure ni ombre portée, agrandi à la taille de son container */}
               <div
-                className="group flex flex-col items-center justify-center p-3.5 bg-white/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 hover:border-indigo-400/80 dark:hover:border-indigo-700 shadow-2xs hover:shadow-xs transition-all duration-300 cursor-pointer"
+                className="group flex flex-col items-center justify-center p-1 bg-transparent cursor-pointer"
                 onClick={() => setActiveTab('dashboard')}
                 title="Aller au Tableau de Bord"
               >
-                <div className="w-full flex items-center justify-center min-h-[110px] max-h-[145px] py-1.5 overflow-hidden">
+                <div className="w-full flex items-center justify-center h-32 max-h-36 overflow-hidden">
                   {config?.logoUrl ? (
                     <img
                       src={config.logoUrl}
                       alt={schoolName}
-                      className="w-auto h-auto max-h-[130px] max-w-[235px] object-contain block transition-transform duration-300 group-hover:scale-105 filter drop-shadow-md"
-                      style={{ maxWidth: '100%', maxHeight: '130px' }}
+                      className="w-full h-full max-h-36 object-contain block transition-transform duration-200 group-hover:scale-102"
                     />
                   ) : (
-                    <div className="w-18 h-18 bg-indigo-50 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform duration-300">
-                      <School className="w-9 h-9" />
+                    <div className="w-20 h-20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform duration-200">
+                      <School className="w-12 h-12" />
                     </div>
                   )}
                 </div>
@@ -804,12 +802,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   onClick={handleToggleTheme}
                   title={currentTheme === 'dark' ? 'Passer en Mode Clair' : 'Passer en Mode Sombre'}
-                  className="w-8 h-8 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 shadow-2xs transition-all duration-200 cursor-pointer"
+                  className="w-8 h-8 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 shadow-2xs transition-colors cursor-pointer"
                 >
                   {currentTheme === 'dark' ? (
-                    <Sun className="w-4 h-4 text-amber-400 hover:rotate-45 transition-transform" />
+                    <Sun className="w-4 h-4 text-amber-400" />
                   ) : (
-                    <Moon className="w-4 h-4 text-indigo-600 hover:-rotate-12 transition-transform" />
+                    <Moon className="w-4 h-4 text-indigo-600" />
                   )}
                 </button>
 
@@ -817,9 +815,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   onClick={() => setActiveTab('settings')}
                   title="Paramètres Établissement"
-                  className="w-8 h-8 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 shadow-2xs transition-all duration-200 cursor-pointer"
+                  className="w-8 h-8 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 shadow-2xs transition-colors cursor-pointer"
                 >
-                  <Settings className="w-4 h-4 hover:rotate-90 transition-transform duration-300" />
+                  <Settings className="w-4 h-4" />
                 </button>
               </div>
             </div>

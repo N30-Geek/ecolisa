@@ -586,6 +586,23 @@ export class LocalDatabaseService {
     return safeElectronCall<boolean>(() => api()?.deleteBackup?.(backupId)) || false;
   }
 
+  public static async selectBackupDirectory(): Promise<{ canceled: boolean; path?: string }> {
+    return (await safeElectronCall<{ canceled: boolean; path?: string }>(() => api()?.selectBackupDir?.())) || { canceled: true };
+  }
+
+  public static async getBackupDirectory(): Promise<string> {
+    return (await safeElectronCall<string>(() => api()?.getBackupDir?.())) || '';
+  }
+
+  public static async setBackupDirectory(dir: string | null): Promise<{ success: boolean; path: string }> {
+    return (await safeElectronCall<{ success: boolean; path: string }>(() => api()?.setBackupDir?.(dir))) || { success: false, path: '' };
+  }
+
+  public static async openBackupDirectory(): Promise<boolean> {
+    const res = await safeElectronCall<{ success: boolean }>(() => api()?.openBackupFolder?.());
+    return !!res?.success;
+  }
+
   public static async cleanupOldBackups(maxBackups: number): Promise<void> {
     const all = await this.listBackups();
     if (all.length <= maxBackups) return;

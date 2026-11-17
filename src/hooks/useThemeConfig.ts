@@ -108,28 +108,28 @@ const ZERO_RADIUS_MAP: Record<string, string> = {
   '--radius-xl': '0px',
   '--radius-2xl': '0px',
   '--radius-3xl': '0px',
-  '--radius-full': '0px',
+  '--radius-full': '9999px',
 };
 
 const SUBTLE_RADIUS_MAP: Record<string, string> = {
   '--radius-none': '0px',
-  '--radius-sm': '2px',
-  '--radius-md': '4px',
-  '--radius-lg': '6px',
-  '--radius-xl': '8px',
-  '--radius-2xl': '10px',
-  '--radius-3xl': '12px',
+  '--radius-sm': '3px',
+  '--radius-md': '6px',
+  '--radius-lg': '8px',
+  '--radius-xl': '12px',
+  '--radius-2xl': '16px',
+  '--radius-3xl': '20px',
   '--radius-full': '9999px',
 };
 
 const ROUNDED_RADIUS_MAP: Record<string, string> = {
   '--radius-none': '0px',
-  '--radius-sm': '4px',
-  '--radius-md': '8px',
-  '--radius-lg': '12px',
-  '--radius-xl': '16px',
-  '--radius-2xl': '20px',
-  '--radius-3xl': '24px',
+  '--radius-sm': '6px',
+  '--radius-md': '10px',
+  '--radius-lg': '14px',
+  '--radius-xl': '18px',
+  '--radius-2xl': '24px',
+  '--radius-3xl': '28px',
   '--radius-full': '9999px',
 };
 
@@ -143,7 +143,9 @@ const RADIUS_VARS = ['--radius-none', '--radius-sm', '--radius-md', '--radius-lg
 
 // Variables injectées dynamiquement (pour nettoyage éventuel)
 const ACCENT_VARS = [
-  '--brand-500', '--brand-600', '--brand-400',
+  '--brand-50', '--brand-100', '--brand-200', '--brand-300',
+  '--brand-400', '--brand-500', '--brand-600', '--brand-700',
+  '--brand-800', '--brand-900', '--brand-950', '--brand-rgb',
   '--border-focus', '--shadow-brand', '--shadow-brand-lg',
   '--sidebar-active-text', '--sidebar-active-border',
   '--sidebar-icon-hover', '--sidebar-active-bg', '--sidebar-item-active-bar',
@@ -172,12 +174,28 @@ export function applyThemeVariables(theme: ThemeConfig, mode: ResolvedTheme): vo
   if (accent) {
     const rgb = hexToRgb(accent);
     const isDark = mode === 'dark';
+    const brand50 = shiftHex(accent, 0.94);
+    const brand100 = shiftHex(accent, 0.86);
+    const brand200 = shiftHex(accent, 0.72);
+    const brand300 = shiftHex(accent, 0.50);
     const accent400 = shiftHex(accent, 0.20);   // teinte claire
-    const accent600 = shiftHex(accent, -0.12);  // teinte foncée
+    const accent600 = shiftHex(accent, -0.15);  // teinte foncée
+    const brand700 = shiftHex(accent, -0.28);
+    const brand800 = shiftHex(accent, -0.42);
+    const brand900 = shiftHex(accent, -0.55);
+    const brand950 = shiftHex(accent, -0.70);
 
+    root.style.setProperty('--brand-50', brand50);
+    root.style.setProperty('--brand-100', brand100);
+    root.style.setProperty('--brand-200', brand200);
+    root.style.setProperty('--brand-300', brand300);
+    root.style.setProperty('--brand-400', accent400);
     root.style.setProperty('--brand-500', accent);
     root.style.setProperty('--brand-600', accent600);
-    root.style.setProperty('--brand-400', accent400);
+    root.style.setProperty('--brand-700', brand700);
+    root.style.setProperty('--brand-800', brand800);
+    root.style.setProperty('--brand-900', brand900);
+    root.style.setProperty('--brand-950', brand950);
     if (rgb) root.style.setProperty('--brand-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
 
     root.style.setProperty('--border-focus', rgba(accent, isDark ? 0.6 : 0.45));
@@ -259,6 +277,7 @@ export function applyThemeVariables(theme: ThemeConfig, mode: ResolvedTheme): vo
   } else {
     RADIUS_VARS.forEach((v) => root.style.removeProperty(v));
   }
+  root.dataset.radius = theme.borderRadius || 'sharp';
 
   // 7) Accessibilité
   if (theme.reducedMotion) root.dataset.reducedMotion = 'true';
@@ -336,7 +355,7 @@ export const useThemeConfig = (): UseThemeConfigReturn => {
         setThemeConfig({
           ...DEFAULT_THEME_CONFIG,
           ...settings.themeConfig,
-          borderRadius: 'sharp',
+          borderRadius: settings.themeConfig.borderRadius || 'sharp',
           density: settings.themeConfig.density || 'comfortable',
         });
       } else {
@@ -361,7 +380,7 @@ export const useThemeConfig = (): UseThemeConfigReturn => {
     const merged: ThemeConfig = {
       ...DEFAULT_THEME_CONFIG,
       ...theme,
-      borderRadius: 'sharp',
+      borderRadius: theme.borderRadius || 'sharp',
       density: theme.density || 'comfortable',
     };
     setThemeConfig(merged);

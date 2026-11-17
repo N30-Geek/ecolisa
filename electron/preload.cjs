@@ -208,11 +208,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
   cleanMockData:  ()  => ipcRenderer.invoke('db:clean-mock-data'),
 
   // Sauvegardes locales SQLite
-  getDbPath:      ()                   => ipcRenderer.invoke('db-get-db-path'),
-  listBackups:    ()                   => ipcRenderer.invoke('db-list-backups'),
-  createBackup:   (type, compressed)   => ipcRenderer.invoke('db-create-backup', type, compressed),
-  restoreBackup:  (backupId)           => ipcRenderer.invoke('db-restore-backup', backupId),
-  deleteBackup:   (backupId)           => ipcRenderer.invoke('db-delete-backup', backupId),
+  getDbPath:          ()                   => ipcRenderer.invoke('db-get-db-path'),
+  listBackups:        ()                   => ipcRenderer.invoke('db-list-backups'),
+  createBackup:       (type, compressed)   => ipcRenderer.invoke('db-create-backup', type, compressed),
+  restoreBackup:      (backupId)           => ipcRenderer.invoke('db-restore-backup', backupId),
+  deleteBackup:       (backupId)           => ipcRenderer.invoke('db-delete-backup', backupId),
+  selectBackupDir:    ()                   => ipcRenderer.invoke('db-select-backup-dir'),
+  getBackupDir:       ()                   => ipcRenderer.invoke('db-get-backup-dir'),
+  setBackupDir:       (dir)                => ipcRenderer.invoke('db-set-backup-dir', dir),
+  openBackupFolder:   ()                   => ipcRenderer.invoke('db-open-backup-folder'),
 
   // Journal d'audit
   getAuditLog:    (filters)            => ipcRenderer.invoke('db-get-audit-log', filters),
