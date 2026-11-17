@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { X, BookOpen, School, UserCheck, Users, Save, AlertCircle } from 'lucide-react';
-import { ClasseScolaire, SalleConfig, MembrePersonnel, AnneeScolaireConfig } from '../../types';
+import { ClasseScolaire, SalleConfig, MembrePersonnel, AnneeScolaireConfig, OptionConfig } from '../../types';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
 import { NumberInput } from '../common/NumberInput';
 
@@ -14,6 +14,7 @@ interface ClassFormModalProps {
   teachers: MembrePersonnel[];
   schoolYears: AnneeScolaireConfig[];
   activeSchoolYearId?: string;
+  availableOptions?: OptionConfig[];
 }
 
 const cycleOptions: SelectOption[] = [
@@ -43,6 +44,7 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
   teachers,
   schoolYears,
   activeSchoolYearId,
+  availableOptions = [],
 }) => {
   const [nom, setNom] = useState('');
   const [cycleId, setCycleId] = useState('HUMANITES');
@@ -54,6 +56,38 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
   const [schoolYearId, setSchoolYearId] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const dynamicOptionList: SelectOption[] = useMemo(() => {
+    if (cycleId === 'MATERNELLE' || cycleId === 'PRIMAIRE' || cycleId === 'SECONDAIRE_CTEB') {
+      return [{ value: 'TRONC_COMMUN', label: 'Tronc Commun / Sans Option' }];
+    }
+    const map = new Map<string, string>();
+    map.set('TRONC_COMMUN', 'Tronc Commun / Sans Option');
+
+    if (availableOptions && availableOptions.length > 0) {
+      availableOptions
+        .filter(o => o.actif !== false && (o.cycleCode === cycleId || o.cycleCode === 'HUMANITES'))
+        .forEach(o => {
+          map.set(o.code, `${o.nom} (${o.code})`);
+        });
+    }
+
+    optionCodeList.forEach(o => {
+      if (!map.has(o.value)) map.set(o.value, o.label);
+    });
+
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [availableOptions, cycleId]);
+
+  const handleCycleChange = (val: string) => {
+    setCycleId(val);
+    if (val !== 'HUMANITES') {
+      setOptionCode('TRONC_COMMUN');
+    } else if (optionCode === 'TRONC_COMMUN') {
+      const firstOpt = dynamicOptionList.find(o => o.value !== 'TRONC_COMMUN');
+      if (firstOpt) setOptionCode(firstOpt.value);
+    }
+  };
 
   useEffect(() => {
     if (initialData) {
@@ -213,7 +247,7 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
               <CustomSelect
                 options={cycleOptions}
                 value={cycleId}
-                onChange={(val) => setCycleId(val)}
+                onChange={handleCycleChange}
                 placeholder="Sélectionner un cycle"
               />
             </div>
@@ -223,7 +257,7 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
                 Option / Section
               </label>
               <CustomSelect
-                options={optionCodeList}
+                options={dynamicOptionList}
                 value={optionCode}
                 onChange={(val) => setOptionCode(val)}
                 placeholder="Sélectionner une option"

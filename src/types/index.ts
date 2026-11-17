@@ -28,6 +28,11 @@ export interface OptionConfig {
   code: string;         // ex: "Math-Physique", "Biologie-Chimie", "TRONC_COMMUN"
   nom: string;          // libellé lisible
   cycleCode: 'MATERNELLE' | 'PRIMAIRE' | 'SECONDAIRE_CTEB' | 'HUMANITES';
+  filiere?: string;     // ex: "Humanités Générales", "Technique Industrielle", "Pédagogique", "Arts & Métiers"
+  promotions?: string[];// ex: ["1ère Humanités", "2ème Humanités", "3ème Humanités", "4ème Humanités"]
+  description?: string;
+  actif?: boolean;      // Activé pour l'année scolaire
+  schoolYearId?: string;// Année scolaire spécifique
 }
 
 export interface ClasseScolaire {
