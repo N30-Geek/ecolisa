@@ -49,7 +49,9 @@ import {
   BookMarked,
   Bus,
   Utensils,
-  Lock
+  Lock,
+  RefreshCw,
+  Loader2
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -1683,7 +1685,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
       add('students', 'Mes enfants', Users, 'students');
     }
 
-    return [{ id: 'refresh', label: 'Actualiser', icon: RotateCcw, onClick: refreshData, primary: false }, ...actions];
+    return [{ id: 'refresh', label: 'Actualiser', icon: RefreshCw, onClick: refreshData, primary: false }, ...actions];
   }, [userRole, onNavigate, onOpenRegistration, refreshData]);
 
   return (
@@ -1749,29 +1751,38 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
           {quickActions.map((action) => {
             const ActionIcon = action.icon;
             const isRefresh = action.id === 'refresh';
+            const isLoading = isRefresh && data.loading;
             return (
               <button
                 key={action.id}
                 onClick={action.onClick}
-                disabled={isRefresh && data.loading}
-                className={`group relative px-2.5 py-1.5 text-xs font-medium flex items-center gap-1.5 transition-all duration-150 cursor-pointer border overflow-hidden active:scale-[0.98] ${
+                disabled={isLoading}
+                className={`group relative h-8 px-3 rounded-none text-xs font-semibold flex items-center gap-2 transition-all duration-150 cursor-pointer border overflow-hidden active:scale-[0.98] disabled:opacity-70 ${
                   action.primary
-                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600'
-                    : 'text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400'
+                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-700 shadow-xs'
+                    : 'text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-500/40'
                 }`}
                 style={{
                   background: action.primary ? undefined : 'var(--bg-surface)',
                   borderColor: action.primary ? undefined : 'var(--border)',
-                  boxShadow: 'var(--elevation-1)',
+                  boxShadow: action.primary ? undefined : 'var(--shadow-xs)',
                 }}
                 title={action.label}
               >
                 <span
-                  className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
                   style={{ background: action.primary ? 'rgba(255,255,255,0.08)' : 'rgba(99,102,241,0.06)' }}
                 />
-                <ActionIcon className={`w-3.5 h-3.5 relative z-10 ${isRefresh && data.loading ? 'animate-spin' : ''}`} />
-                <span className="capitalize relative z-10">{action.label}</span>
+                {isLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 relative z-10 animate-spin shrink-0 text-indigo-500" />
+                ) : (
+                  <ActionIcon
+                    className={`w-3.5 h-3.5 relative z-10 shrink-0 transition-transform duration-150 group-hover:scale-105 ${
+                      action.primary ? 'text-white' : 'text-indigo-500 dark:text-indigo-400'
+                    }`}
+                  />
+                )}
+                <span className="relative z-10 whitespace-nowrap">{action.label}</span>
               </button>
             );
           })}

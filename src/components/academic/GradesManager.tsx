@@ -1642,7 +1642,7 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
                   }`}
                 >
                   {saving ? (
-                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-none animate-spin" />
+                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                   ) : saveSuccess ? (
                     <>
                       <Check className="w-3.5 h-3.5" />
@@ -1846,7 +1846,7 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
                     }`}
                   >
                     {saving ? (
-                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-none animate-spin" />
+                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : saveSuccess ? (
                       <>
                         <Check className="w-3.5 h-3.5" /> Enregistré !
@@ -2106,7 +2106,7 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
                 }`}
               >
                 {saving ? (
-                  <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-none animate-spin" />
+                  <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                 ) : saveSuccess ? (
                   <>
                     <Check className="w-3.5 h-3.5" /> Enregistré !

@@ -369,13 +369,13 @@ export const FinanceManager: React.FC<FinanceManagerProps> = ({ activeSubTab = '
                 type="button"
                 onClick={() => openQuick(a)}
                 onMouseEnter={() => a.tab && prefetchTab(a.tab)}
-                className={`group flex items-center gap-2 pl-2 pr-3.5 py-1.5 rounded-xl border text-xs font-black transition-all cursor-pointer shadow-xs ${c.ring} ${c.bg}`}
-                style={{ background: 'var(--bg-surface)' }}
+                className={`group h-8 flex items-center gap-2 pl-1.5 pr-3 rounded-none border text-xs font-semibold transition-all duration-150 cursor-pointer shadow-2xs active:scale-[0.98] ${c.ring} ${c.bg}`}
+                style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
               >
-                <div className={`p-1.5 rounded-lg transition-transform duration-200 group-hover:scale-110 shadow-xs ${c.icon}`}>
+                <div className={`w-5 h-5 flex items-center justify-center rounded-none transition-transform duration-150 group-hover:scale-105 shrink-0 ${c.icon}`}>
                   <Icon className="w-3.5 h-3.5" />
                 </div>
-                <span>{a.label}</span>
+                <span className="whitespace-nowrap">{a.label}</span>
               </button>
             );
           })}

@@ -386,7 +386,7 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
               {/* GRILLE DES COMPTES */}
               {loading ? (
                 <div className="py-12 flex flex-col items-center justify-center gap-2">
-                  <span className="w-5 h-5 border-2 border-indigo-500/30 border-t-indigo-500 rounded-none animate-spin" />
+                  <span className="w-5 h-5 border-2 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin" />
                   <span className="text-xs text-slate-400">Chargement des profils...</span>
                 </div>
               ) : filteredUsers.length === 0 ? (
@@ -561,7 +561,7 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
                   className="flex-1 h-8 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-60"
                 >
                   {isSubmitting ? (
-                    <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-none animate-spin" />
+                    <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                   ) : (
                     <>
                       <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />

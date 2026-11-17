@@ -368,7 +368,7 @@ export const TeacherDirectory: React.FC<TeacherDirectoryProps> = ({
     >
       {loading ? (
         <div className="flex items-center justify-center py-20 flex-1">
-          <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-none animate-spin" />
+          <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState isEnseignant={isEnseignant} onAdd={onAdd} canEdit={canEdit} />

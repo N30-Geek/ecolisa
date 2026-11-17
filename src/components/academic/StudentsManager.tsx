@@ -37,7 +37,9 @@ import {
   ChevronUp,
   ChevronDown,
   SlidersHorizontal,
-  RefreshCw
+  RefreshCw,
+  UserPlus,
+  UserCheck
 } from 'lucide-react';
 import { Eleve, ClasseScolaire } from '../../types';
 import { getStudentOption, getOptionLabel } from '../../utils/options';
@@ -625,19 +627,19 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => setIsFiltersCollapsed(prev => !prev)}
-              className="h-7.5 px-2.5 rounded-none text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border shadow-2xs hover:bg-slate-500/10 text-slate-600 dark:text-slate-300"
-              style={{ borderColor: 'var(--border)' }}
+              className="h-8 px-3 rounded-none text-xs font-semibold flex items-center gap-1.5 transition-all duration-150 cursor-pointer border shadow-2xs hover:border-indigo-500/40 hover:bg-indigo-500/5 active:scale-[0.98] text-slate-700 dark:text-slate-200"
+              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
               title={isFiltersCollapsed ? "Afficher les indicateurs et répartitions" : "Réduire les indicateurs pour maximiser la hauteur du tableau"}
             >
               {isFiltersCollapsed ? (
                 <>
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-500" />
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                   <span>Afficher Indicateurs</span>
-                  <ChevronDown className="w-3 h-3" />
+                  <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
                 </>
               ) : (
                 <>
-                  <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  <ChevronUp className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <span>Réduire Indicateurs</span>
                 </>
               )}
@@ -645,10 +647,13 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
 
             <button
               onClick={() => setShowBulkIdCardModal(true)}
-              className="h-7.5 px-2.5 rounded-none text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border shadow-2xs hover:bg-slate-500/10"
-              style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              className="h-8 px-3 rounded-none text-xs font-semibold flex items-center gap-2 transition-all duration-150 cursor-pointer border shadow-2xs hover:border-indigo-500/40 hover:bg-indigo-500/5 active:scale-[0.98]"
+              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              title="Générer et imprimer les cartes d'élèves avec QR Code par classe"
             >
-              <QrCode className="w-3.5 h-3.5 text-indigo-500" />
+              <span className="w-5 h-5 flex items-center justify-center bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
+                <QrCode className="w-3.5 h-3.5" />
+              </span>
               <span>Cartes QR par Classe</span>
             </button>
 
@@ -659,17 +664,19 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                     setEditingStudent(null);
                     setShowRegisterModal(true);
                   }}
-                  className="h-7.5 px-3 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-8 px-3.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs hover:shadow-md flex items-center gap-2 transition-all duration-150 active:scale-[0.98] cursor-pointer border border-indigo-700"
+                  title="Créer un nouveau dossier élève complet"
                 >
-                  <Plus className="w-3.5 h-3.5 text-white" />
-                  <span>Nouveau Dossier (Wizard)</span>
+                  <UserPlus className="w-3.5 h-3.5 text-white shrink-0" />
+                  <span>Nouveau Dossier</span>
                 </button>
 
                 <button
                   onClick={() => setShowReinscriptionPage(true)}
-                  className="h-7.5 px-3 rounded-none border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-8 px-3 rounded-none border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 hover:border-emerald-500/50 text-emerald-700 dark:text-emerald-300 text-xs font-semibold shadow-2xs flex items-center gap-2 transition-all duration-150 active:scale-[0.98] cursor-pointer"
+                  title="Réinscrire ou promouvoir un élève pour la nouvelle année scolaire"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>Réinscription</span>
                 </button>
               </>
@@ -873,7 +880,7 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
         <div className="flex-1">
           {loading ? (
             <div className="p-12 text-center">
-              <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-none animate-spin mx-auto mb-3" />
+              <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
               <p className="text-xs text-slate-500 dark:text-slate-400 font-bold">Chargement des dossiers élèves en cours...</p>
             </div>
           ) : filteredStudents.length === 0 ? (

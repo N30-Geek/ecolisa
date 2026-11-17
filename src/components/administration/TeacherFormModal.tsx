@@ -635,7 +635,7 @@ export const TeacherFormModal: React.FC<TeacherFormModalProps> = ({
               style={{ background: loading ? '#6366f1aa' : '#6366f1' }}
             >
               {loading ? (
-                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-none animate-spin" />
+                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
               ) : (
                 <Check className="w-4 h-4" />
               )}

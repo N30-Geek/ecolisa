@@ -32,7 +32,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Sparkles,
-  Loader,
+  Loader2,
   HelpCircle,
   LogOut,
   User,
@@ -605,16 +605,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => {
                   setIsSyncing(true);
                   handleSync();
-                  window.location.reload();
+                  setTimeout(() => window.location.reload(), 350);
                 }}
                 disabled={isSyncing}
-                className="w-8 h-8 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10 transition-colors cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10 transition-colors cursor-pointer disabled:opacity-70"
                 title="Actualiser les données de l'application (F5)"
               >
                 {isSyncing ? (
-                  <Loader className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500 shrink-0" />
                 ) : (
-                  <RefreshCw className="w-3.5 h-3.5" />
+                  <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                 )}
               </button>
             </div>
