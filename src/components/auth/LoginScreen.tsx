@@ -488,12 +488,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           )}
         </div>
 
-        {/* Droite: Widgets d'état, Réinitialisation & Thème */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Droite: Attribution du Poste & Thème */}
+        <div className="flex items-center gap-2.5 shrink-0">
           {/* Signalisation Ordinateur / Attribution du Poste */}
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-none border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 text-xs font-semibold shadow-2xs">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-none border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 text-xs font-semibold shadow-2xs">
             <Laptop className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            <span className="truncate max-w-[130px] sm:max-w-[180px] lg:max-w-[220px]">
+            <span className="truncate max-w-[140px] sm:max-w-[200px] lg:max-w-[240px]">
               {workstationAssignment?.mode === 'DEDICATED_USER' && workstationAssignment.assignedUserName
                 ? `Poste : ${workstationAssignment.assignedUserName}`
                 : workstationAssignment?.mode === 'DIRECTION_ONLY'
@@ -509,25 +509,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               Attribution
             </button>
           </div>
-
-          {/* Badge SQLite local */}
-          <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-none border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 text-xs font-semibold shadow-2xs">
-            <ShieldCheck className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            <span>SQLite Offline</span>
-          </div>
-
-          {/* Bouton Reconfigurer (Onboarding / Setup) */}
-          {onResetAndReconfigure && (
-            <button
-              type="button"
-              onClick={onResetAndReconfigure}
-              className="h-8 px-2.5 rounded-none border border-slate-300 dark:border-slate-700 hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
-              title="Relancer l'assistant de configuration initiale de l'école"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Configuration</span>
-            </button>
-          )}
 
           {/* Bascule Thème Clair / Sombre */}
           {toggleTheme && (
@@ -578,23 +559,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
           <div className="space-y-6 relative z-10">
             {/* LOGO ÉCOLE / ÉCOLISA */}
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-4">
               {schoolConfig?.logoUrl ? (
-                <img
-                  src={schoolConfig.logoUrl}
-                  alt="Logo"
-                  className="w-12 h-12 rounded-none object-contain border border-white/20 bg-white/5 p-1"
-                />
+                <div className="w-16 h-16 rounded-none border border-white/25 bg-white/10 p-1.5 flex items-center justify-center shrink-0 shadow-sm backdrop-blur-xs">
+                  <img
+                    src={schoolConfig.logoUrl}
+                    alt="Logo"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
               ) : (
-                <div className="w-12 h-12 rounded-none border border-white/20 flex items-center justify-center bg-indigo-600">
-                  <School className="w-6 h-6 text-white" />
+                <div className="w-16 h-16 rounded-none border border-white/25 flex items-center justify-center bg-indigo-600 shrink-0 shadow-sm">
+                  <School className="w-8 h-8 text-white" />
                 </div>
               )}
-              <div>
-                <h1 className="text-base font-bold tracking-tight leading-tight line-clamp-1">
+              <div className="min-w-0 flex-1">
+                <h1 className="text-base sm:text-lg font-bold tracking-tight leading-tight line-clamp-2">
                   {schoolConfig?.schoolName || 'ÉCOLISA ENTERPRISE'}
                 </h1>
-                <p className="text-xs text-indigo-300 tracking-wider uppercase font-semibold mt-0.5">
+                <p className="text-xs text-indigo-300 tracking-wider uppercase font-semibold mt-1">
                   {schoolConfig?.province ? `${schoolConfig.province} · RDC` : 'Système de Gestion Scolaire EPST'}
                 </p>
               </div>
@@ -1140,16 +1123,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           placeholder="Saisissez votre mot de passe..."
                           required
                           autoComplete="current-password"
-                          className={`w-full h-8.5 pl-3 pr-10 rounded-none border font-normal text-xs focus:ring-1 focus:ring-indigo-500/50 focus:border-indigo-500 transition-colors ${inputBase}`}
+                          className={`w-full h-10 pl-3.5 pr-11 rounded-none border font-normal text-xs sm:text-sm focus:ring-1 focus:ring-indigo-500/50 focus:border-indigo-500 transition-colors ${inputBase}`}
                         />
                         <button
                           type="button"
                           tabIndex={-1}
-                          aria-label="Afficher ou masquer le mot de passe"
+                          aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                          title={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                           onClick={() => setShowPassword((v) => !v)}
-                          className={`absolute right-3 top-1/2 -translate-y-1/2 transition-colors cursor-pointer ${textSec} hover:text-indigo-500`}
+                          className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-none flex items-center justify-center text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                         >
-                          {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          {showPassword ? <EyeOff className="w-4 h-4 stroke-[2]" /> : <Eye className="w-4 h-4 stroke-[2]" />}
                         </button>
                       </div>
                     </div>
@@ -1191,16 +1175,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           placeholder="••••"
                           required
                           autoComplete="one-time-code"
-                          className={`w-full h-8.5 pl-3 pr-10 rounded-none border font-mono font-bold text-center text-sm tracking-widest focus:ring-1 focus:ring-indigo-500/50 focus:border-indigo-500 ${inputBase}`}
+                          className={`w-full h-10 pl-3.5 pr-11 rounded-none border font-mono font-bold text-center text-sm tracking-widest focus:ring-1 focus:ring-indigo-500/50 focus:border-indigo-500 ${inputBase}`}
                         />
                         <button
                           type="button"
                           tabIndex={-1}
-                          aria-label="Afficher ou masquer le code PIN"
+                          aria-label={showPinCode ? 'Masquer le code PIN' : 'Afficher le code PIN'}
+                          title={showPinCode ? 'Masquer le code PIN' : 'Afficher le code PIN'}
                           onClick={() => setShowPinCode((v) => !v)}
-                          className={`absolute right-3 top-1/2 -translate-y-1/2 transition-colors cursor-pointer ${textSec} hover:text-indigo-500`}
+                          className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-none flex items-center justify-center text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                         >
-                          {showPinCode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          {showPinCode ? <EyeOff className="w-4 h-4 stroke-[2]" /> : <Eye className="w-4 h-4 stroke-[2]" />}
                         </button>
                       </div>
                     </div>
@@ -1210,7 +1195,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full h-8.5 min-h-[34px] rounded-none bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 border border-indigo-700/60 shadow-xs mt-2"
+                    className="w-full h-10 min-h-[40px] rounded-none bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 border border-indigo-700/60 shadow-xs mt-3"
                   >
                     {isSubmitting ? (
                       <>

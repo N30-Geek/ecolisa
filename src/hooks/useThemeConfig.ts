@@ -111,10 +111,32 @@ const ZERO_RADIUS_MAP: Record<string, string> = {
   '--radius-full': '0px',
 };
 
+const SUBTLE_RADIUS_MAP: Record<string, string> = {
+  '--radius-none': '0px',
+  '--radius-sm': '2px',
+  '--radius-md': '4px',
+  '--radius-lg': '6px',
+  '--radius-xl': '8px',
+  '--radius-2xl': '10px',
+  '--radius-3xl': '12px',
+  '--radius-full': '9999px',
+};
+
+const ROUNDED_RADIUS_MAP: Record<string, string> = {
+  '--radius-none': '0px',
+  '--radius-sm': '4px',
+  '--radius-md': '8px',
+  '--radius-lg': '12px',
+  '--radius-xl': '16px',
+  '--radius-2xl': '20px',
+  '--radius-3xl': '24px',
+  '--radius-full': '9999px',
+};
+
 const RADIUS_PRESETS: Record<NonNullable<ThemeConfig['borderRadius']>, Record<string, string> | null> = {
   sharp: ZERO_RADIUS_MAP,
-  rounded: ZERO_RADIUS_MAP,
-  extra: ZERO_RADIUS_MAP,
+  rounded: SUBTLE_RADIUS_MAP,
+  extra: ROUNDED_RADIUS_MAP,
 };
 
 const RADIUS_VARS = ['--radius-none', '--radius-sm', '--radius-md', '--radius-lg', '--radius-xl', '--radius-2xl', '--radius-3xl', '--radius-full'];
@@ -230,8 +252,13 @@ export function applyThemeVariables(theme: ThemeConfig, mode: ResolvedTheme): vo
   // 5) Densité → attribut consommé par index.css
   root.dataset.density = theme.density || 'compact';
 
-  // 6) Rayon de bordure : 0px strict partout
-  RADIUS_VARS.forEach((v) => root.style.setProperty(v, '0px'));
+  // 6) Rayon de bordure selon configuration sélectionnée
+  const radiusMap = RADIUS_PRESETS[theme.borderRadius || 'sharp'] || ZERO_RADIUS_MAP;
+  if (radiusMap) {
+    Object.entries(radiusMap).forEach(([k, val]) => root.style.setProperty(k, val));
+  } else {
+    RADIUS_VARS.forEach((v) => root.style.removeProperty(v));
+  }
 
   // 7) Accessibilité
   if (theme.reducedMotion) root.dataset.reducedMotion = 'true';

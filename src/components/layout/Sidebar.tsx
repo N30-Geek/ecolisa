@@ -193,33 +193,33 @@ const NavItem: React.FC<{
       <button
         onClick={onClick}
         title={label}
-        className={`w-10 h-10 mx-auto flex items-center justify-center transition-all duration-200 outline-none cursor-pointer border ${
+        className={`w-11 h-11 mx-auto flex items-center justify-center transition-all duration-200 outline-none cursor-pointer border ${
           active
             ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
             : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 border-transparent hover:border-slate-200 dark:hover:border-slate-700'
         }`}
       >
-        <Icon className={`w-4.5 h-4.5 shrink-0 transition-transform duration-200 ${active ? 'stroke-[2.2]' : 'stroke-[1.8] hover:scale-110'}`} />
+        <Icon className={`w-5 h-5 shrink-0 transition-transform duration-200 ${active ? 'stroke-[2.2]' : 'stroke-[1.8] hover:scale-110'}`} />
       </button>
     );
   }
   return (
     <button
       onClick={onClick}
-      className={`group w-full flex items-center gap-3 px-3 h-10 text-xs transition-all duration-200 outline-none cursor-pointer text-left border-l-3 select-none ${
+      className={`group w-full flex items-center gap-3 px-3 h-10.5 text-xs transition-all duration-200 outline-none cursor-pointer text-left border-l-3 select-none ${
         active
-          ? 'bg-indigo-50/90 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 font-semibold border-indigo-600 dark:border-indigo-400 shadow-2xs'
+          ? 'bg-indigo-50/90 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 font-bold border-indigo-600 dark:border-indigo-400 shadow-2xs'
           : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100/90 dark:hover:bg-slate-800/70 hover:text-slate-950 dark:hover:text-white font-medium border-transparent'
       }`}
     >
-      <div className={`w-6.5 h-6.5 flex items-center justify-center shrink-0 border transition-all duration-200 ${
+      <div className={`w-7 h-7 flex items-center justify-center shrink-0 border transition-all duration-200 ${
         active
           ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
           : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/60 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:border-indigo-200 dark:group-hover:border-indigo-800 group-hover:scale-105'
       }`}>
-        <Icon className="w-3.5 h-3.5 stroke-[2]" />
+        <Icon className="w-4 h-4 stroke-[2.2]" />
       </div>
-      <span className="flex-1 truncate tracking-tight text-[12px] group-hover:translate-x-0.5 transition-transform duration-200">
+      <span className="flex-1 truncate tracking-tight text-[12.5px] group-hover:translate-x-0.5 transition-transform duration-200">
         {label}
       </span>
       {active && <span className="w-1.5 h-4 bg-indigo-600 dark:bg-indigo-400 shrink-0 shadow-sm" />}
@@ -263,14 +263,14 @@ const Section: React.FC<{
       >
         <button
           onClick={onToggle}
-          className={`w-10 h-10 mx-auto flex items-center justify-center transition-all duration-200 outline-none cursor-pointer border ${
+          className={`w-11 h-11 mx-auto flex items-center justify-center transition-all duration-200 outline-none cursor-pointer border ${
             active
               ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 border-transparent hover:border-slate-200 dark:hover:border-slate-700'
           }`}
           title={section.title}
         >
-          <SectionIcon className={`w-4.5 h-4.5 shrink-0 transition-transform duration-200 ${active ? 'stroke-[2.2]' : 'stroke-[1.8] hover:scale-110'}`} />
+          <SectionIcon className={`w-5 h-5 shrink-0 transition-transform duration-200 ${active ? 'stroke-[2.2]' : 'stroke-[1.8] hover:scale-110'}`} />
         </button>
       </div>
     );
@@ -281,25 +281,25 @@ const Section: React.FC<{
       <button
         type="button"
         onClick={onToggle}
-        className={`group/header w-full flex items-center gap-2.5 px-3 h-9.5 text-left transition-all duration-200 outline-none cursor-pointer border-l-3 select-none ${
+        className={`group/header w-full flex items-center gap-3 px-3 h-10 text-left transition-all duration-200 outline-none cursor-pointer border-l-3 select-none ${
           active
             ? 'text-indigo-900 dark:text-indigo-100 font-bold bg-indigo-50/80 dark:bg-indigo-950/50 border-indigo-600 dark:border-indigo-400 shadow-2xs'
             : 'text-slate-800 dark:text-slate-200 hover:bg-slate-100/90 dark:hover:bg-slate-800/70 hover:text-slate-950 dark:hover:text-white font-semibold border-transparent'
         }`}
       >
-        <div className={`w-6.5 h-6.5 flex items-center justify-center shrink-0 border transition-all duration-200 ${
+        <div className={`w-7 h-7 flex items-center justify-center shrink-0 border transition-all duration-200 ${
           active
             ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
             : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 group-hover/header:bg-indigo-50 dark:group-hover/header:bg-indigo-950/60 group-hover/header:text-indigo-600 dark:group-hover/header:text-indigo-400 group-hover/header:border-indigo-200 dark:group-hover/header:border-indigo-800 group-hover/header:scale-105'
         }`}>
-          <SectionIcon className="w-3.5 h-3.5 stroke-[2]" />
+          <SectionIcon className="w-4 h-4 stroke-[2.2]" />
         </div>
-        <span className="flex-1 text-[11px] font-bold tracking-wider truncate uppercase group-hover/header:translate-x-0.5 transition-transform duration-200">
+        <span className="flex-1 text-[11.5px] font-bold tracking-wider truncate uppercase group-hover/header:translate-x-0.5 transition-transform duration-200">
           {section.title}
         </span>
 
         <div className="w-5 h-5 flex items-center justify-center shrink-0">
-          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-250 ease-out ${expanded ? 'rotate-180 text-indigo-600 dark:text-indigo-400' : 'text-slate-400 group-hover/header:text-slate-600 dark:group-hover/header:text-slate-300'}`} />
+          <ChevronDown className={`w-4 h-4 transition-transform duration-250 ease-out ${expanded ? 'rotate-180 text-indigo-600 dark:text-indigo-400' : 'text-slate-400 group-hover/header:text-slate-600 dark:group-hover/header:text-slate-300'}`} />
         </div>
       </button>
 
@@ -312,18 +312,18 @@ const Section: React.FC<{
               <button
                 key={sub.id}
                 onClick={() => onSelect(sub.id)}
-                className={`group w-full flex items-center gap-2.5 px-2.5 h-8.5 text-xs transition-all duration-200 outline-none cursor-pointer text-left border-l-2 select-none ${
+                className={`group w-full flex items-center gap-2.5 px-3 h-9 text-xs transition-all duration-200 outline-none cursor-pointer text-left border-l-2 select-none ${
                   isActive
-                    ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold border-indigo-600 dark:border-indigo-400 pl-2 shadow-2xs'
+                    ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-bold border-indigo-600 dark:border-indigo-400 pl-2.5 shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white font-medium border-transparent hover:translate-x-0.5'
                 }`}
               >
-                <SubIcon className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${isActive ? 'text-indigo-600 dark:text-indigo-400 stroke-[2.2]' : 'text-slate-400 dark:text-slate-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 stroke-[1.8] group-hover:scale-110'}`} />
-                <span className="flex-1 truncate tracking-tight text-[11.5px]">
+                <SubIcon className={`w-4 h-4 shrink-0 transition-transform duration-200 ${isActive ? 'text-indigo-600 dark:text-indigo-400 stroke-[2.2]' : 'text-slate-400 dark:text-slate-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 stroke-[1.8] group-hover:scale-110'}`} />
+                <span className="flex-1 truncate tracking-tight text-[12px]">
                   {sub.label}
                 </span>
                 {sub.badge !== undefined && (
-                  <span className={`px-1.5 py-0.5 leading-none font-semibold shrink-0 text-[10px] tabular-nums border ${
+                  <span className={`px-2 py-0.5 leading-none font-bold shrink-0 text-[10.5px] tabular-nums border ${
                     sub.badgeColor || 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60'
                   }`}>
                     {sub.badge}
@@ -603,7 +603,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       <aside
         className={`h-full flex flex-col select-none shrink-0 z-30 transition-all duration-300 relative border-r overflow-hidden ${
-          isCollapsed ? 'w-[64px]' : 'w-[264px]'
+          isCollapsed ? 'w-[68px]' : 'w-[276px]'
         }`}
         style={{
           background: 'var(--sidebar-bg)',
@@ -623,14 +623,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   onClick={toggleSidebar}
                   title="Déplier le menu latéral (Ctrl+B)"
-                  className="w-10 h-10 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/70 border border-slate-200 dark:border-slate-800 transition-all duration-200 cursor-pointer"
+                  className="w-11 h-11 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/70 border border-slate-200 dark:border-slate-800 transition-all duration-200 cursor-pointer"
                 >
-                  <PanelLeftOpen className="w-4.5 h-4.5 stroke-[2]" />
+                  <PanelLeftOpen className="w-5 h-5 stroke-[2]" />
                 </button>
               )}
 
               <div
-                className="w-11 h-11 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center overflow-hidden cursor-pointer group shadow-2xs shrink-0 hover:border-indigo-500 transition-all duration-200"
+                className="w-12 h-12 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center overflow-hidden cursor-pointer group shadow-2xs shrink-0 hover:border-indigo-500 transition-all duration-200"
                 onClick={() => setActiveTab('dashboard')}
                 title={schoolName}
               >
@@ -642,7 +642,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     style={{ maxWidth: '100%', maxHeight: '100%' }}
                   />
                 ) : (
-                  <School className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                  <School className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
                 )}
               </div>
             </div>
@@ -668,38 +668,38 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
               {/* Showcase Box: Logo large et mis en valeur occupant la largeur disponible */}
               <div
-                className="group flex flex-col items-center justify-center p-3 bg-white/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 hover:border-indigo-400/80 dark:hover:border-indigo-700 shadow-2xs hover:shadow-xs transition-all duration-300 cursor-pointer"
+                className="group flex flex-col items-center justify-center p-3.5 bg-white/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 hover:border-indigo-400/80 dark:hover:border-indigo-700 shadow-2xs hover:shadow-xs transition-all duration-300 cursor-pointer"
                 onClick={() => setActiveTab('dashboard')}
                 title="Aller au Tableau de Bord"
               >
-                <div className="w-full flex items-center justify-center min-h-[90px] max-h-[115px] py-1 overflow-hidden">
+                <div className="w-full flex items-center justify-center min-h-[110px] max-h-[145px] py-1.5 overflow-hidden">
                   {config?.logoUrl ? (
                     <img
                       src={config.logoUrl}
                       alt={schoolName}
-                      className="w-auto h-auto max-h-[105px] max-w-[215px] object-contain block transition-transform duration-300 group-hover:scale-105 filter drop-shadow-sm"
-                      style={{ maxWidth: '100%', maxHeight: '105px' }}
+                      className="w-auto h-auto max-h-[130px] max-w-[235px] object-contain block transition-transform duration-300 group-hover:scale-105 filter drop-shadow-md"
+                      style={{ maxWidth: '100%', maxHeight: '130px' }}
                     />
                   ) : (
-                    <div className="w-16 h-16 bg-indigo-50 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform duration-300">
-                      <School className="w-8 h-8" />
+                    <div className="w-18 h-18 bg-indigo-50 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform duration-300">
+                      <School className="w-9 h-9" />
                     </div>
                   )}
                 </div>
 
                 <h1
-                  className="mt-2 text-center font-bold text-xs tracking-tight text-slate-900 dark:text-slate-100 uppercase line-clamp-2 leading-tight group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors"
+                  className="mt-2.5 text-center font-bold text-[12.5px] tracking-tight text-slate-900 dark:text-slate-100 uppercase line-clamp-2 leading-tight group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors"
                   title={schoolName}
                 >
                   {schoolName}
                 </h1>
 
                 <div className="flex items-center justify-center gap-1.5 mt-1.5">
-                  <span className="px-1.5 py-0.5 text-[9.5px] font-bold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80 uppercase tracking-wide">
+                  <span className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80 uppercase tracking-wide">
                     {counts.yearName}
                   </span>
                   <span className="text-slate-300 dark:text-slate-700">·</span>
-                  <span className="text-[9.5px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                     RDC EPST
                   </span>
                 </div>
@@ -708,7 +708,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {/* Barre sous-titre date / heure aérée */}
               <div className="flex items-center justify-between px-2.5 py-1.5 bg-slate-100/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800/80 text-[10.5px]">
                 <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-medium">
-                  <Clock className="w-3 h-3 text-indigo-500 shrink-0" />
+                  <Clock className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                   <span className="capitalize">{formattedDate}</span>
                 </div>
                 <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">

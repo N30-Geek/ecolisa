@@ -36,7 +36,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isOnline }) => {
         borderColor: 'var(--titlebar-border)',
       }}
     >
-      {/* ── Left: Branding + Status Pill ── */}
+      {/* ── Left: Branding ── */}
       <div className="flex items-center gap-2.5 min-w-0" style={noDragStyle}>
         <div className="w-4 h-4 rounded-none bg-indigo-600 flex items-center justify-center shrink-0">
           <span className="text-white text-[10px] font-bold leading-none">E</span>
@@ -50,15 +50,6 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isOnline }) => {
           style={{ borderColor: 'var(--titlebar-border)', color: 'var(--titlebar-text)' }}
         >
           ERP Scolaire · EPST RDC
-        </span>
-
-        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
-          isOnline
-            ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-            : 'bg-slate-500/15 text-slate-400 border border-slate-500/30'
-        }`}>
-          <span className={`w-1.5 h-1.5 rounded-none ${isOnline ? 'bg-emerald-400' : 'bg-slate-400'}`} />
-          {isOnline ? 'En ligne' : 'Hors-ligne'}
         </span>
       </div>
 

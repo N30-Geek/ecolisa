@@ -100,13 +100,19 @@ const MAIN_TAB_LABELS: Record<string, string> = {
   settings: 'Paramètres', users: 'Utilisateurs', audit: 'Audit',
 };
 
+import { SecurityConfirmModal } from '../common/SecurityConfirmModal';
+
 const ACCENT_PRESETS: { name: string; value: string }[] = [
-  { name: 'Indigo', value: '#6366f1' },
-  { name: 'Émeraude', value: '#10b981' },
-  { name: 'Rose', value: '#f43f5e' },
-  { name: 'Ambre', value: '#f59e0b' },
-  { name: 'Bleu Ciel', value: '#0ea5e9' },
-  { name: 'Violet', value: '#8b5cf6' },
+  { name: 'Indigo Élysée', value: '#6366f1' },
+  { name: 'Bleu Royal', value: '#2563eb' },
+  { name: 'Bleu Marine Nuit', value: '#1e293b' },
+  { name: 'Émeraude Académie', value: '#059669' },
+  { name: 'Vert Forêt Sombre', value: '#065f46' },
+  { name: 'Bordeaux EPST', value: '#991b1b' },
+  { name: 'Ambre Trésorerie', value: '#d97706' },
+  { name: 'Cuivre & Bronze', value: '#c2410c' },
+  { name: 'Violet Impérial', value: '#7c3aed' },
+  { name: 'Graphite & Ardoise', value: '#475569' },
 ];
 
 export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboarding }) => {
@@ -127,6 +133,28 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
   const [isSavingCards, setIsSavingCards] = useState(false);
   const [cardsDirty, setCardsDirty] = useState(false);
   const [systemPrinters, setSystemPrinters] = useState<SelectOption[]>([]);
+
+  // Modale de confirmation de sécurité stricte contre la perte accidentelle
+  const [securityModal, setSecurityModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    description: string;
+    warningNote?: string;
+    confirmKeyword: string;
+    confirmButtonText: string;
+    isDestructive: boolean;
+    createSafetyBackup: boolean;
+    onConfirm: () => Promise<void> | void;
+  }>({
+    isOpen: false,
+    title: '',
+    description: '',
+    confirmKeyword: 'CONFIRMER',
+    confirmButtonText: 'Confirmer',
+    isDestructive: true,
+    createSafetyBackup: true,
+    onConfirm: () => {},
+  });
 
   // Onglets visibles selon le rôle de l'utilisateur connecté
   const isAdminRole = !currentUser || userRole === 'PROMOTEUR_ADMIN' || ROLE_DETAILS[userRole]?.canEditConfig === true;
@@ -477,26 +505,48 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
     }
   };
 
-  const handleRestoreBackup = async (entry: BackupEntry) => {
-    if (!confirm(`Restaurer la sauvegarde du ${new Date(entry.createdAt).toLocaleString('fr-FR')} ?\nL'application va redémarrer avec cette base.`)) return;
-    const ok = await LocalDatabaseService.restoreBackup(entry.id);
-    if (ok) {
-      showToast('Base restaurée', 'L\'application va être rechargée.', 'success');
-      window.location.reload();
-    } else {
-      showToast('Échec', 'Impossible de restaurer la sauvegarde.', 'error');
-    }
+  const handleRestoreBackup = (entry: BackupEntry) => {
+    setSecurityModal({
+      isOpen: true,
+      title: 'Restaurer une sauvegarde SQLite',
+      description: `Vous vous apprêtez à restaurer l'état de la base "${entry.name}" (${formatSize(entry.size)}) créée le ${new Date(entry.createdAt).toLocaleString('fr-FR')}. Les données actuelles seront remplacées par cette archive.`,
+      warningNote: 'Cette opération recharge les tables de la base de données. Un point de restauration automatique de l\'état actuel est créé immédiatement avant pour garantir zéro perte.',
+      confirmKeyword: 'RESTAURER',
+      confirmButtonText: 'Restaurer la base',
+      isDestructive: true,
+      createSafetyBackup: true,
+      onConfirm: async () => {
+        const ok = await LocalDatabaseService.restoreBackup(entry.id);
+        if (ok) {
+          showToast('Base restaurée avec succès', 'L\'application va être rechargée...', 'success');
+          setTimeout(() => window.location.reload(), 1200);
+        } else {
+          showToast('Échec de la restauration', 'Impossible d\'appliquer la sauvegarde.', 'error');
+        }
+      },
+    });
   };
 
-  const handleDeleteBackup = async (entry: BackupEntry) => {
-    if (!confirm(`Supprimer la sauvegarde ${entry.name} ?`)) return;
-    const ok = await LocalDatabaseService.deleteBackup(entry.id);
-    if (ok) {
-      showToast('Sauvegarde supprimée', '', 'success');
-      await refreshBackups();
-    } else {
-      showToast('Échec', 'Impossible de supprimer la sauvegarde.', 'error');
-    }
+  const handleDeleteBackup = (entry: BackupEntry) => {
+    setSecurityModal({
+      isOpen: true,
+      title: 'Supprimer une sauvegarde SQLite',
+      description: `Confirmez-vous la suppression du fichier de sauvegarde "${entry.name}" (${formatSize(entry.size)}) ?`,
+      warningNote: 'Ce fichier de sauvegarde locale sera définitivement retiré du stockage.',
+      confirmKeyword: 'SUPPRIMER',
+      confirmButtonText: 'Supprimer définitivement',
+      isDestructive: true,
+      createSafetyBackup: false,
+      onConfirm: async () => {
+        const ok = await LocalDatabaseService.deleteBackup(entry.id);
+        if (ok) {
+          showToast('Sauvegarde supprimée', '', 'success');
+          await refreshBackups();
+        } else {
+          showToast('Échec', 'Impossible de supprimer la sauvegarde.', 'error');
+        }
+      },
+    });
   };
 
   const formatSize = (bytes: number) => {
@@ -1145,10 +1195,13 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                     { id: 'mono', label: 'Mono' },
                   ] },
                   { id: 'density', label: 'Densité d’affichage', options: [
-                    { id: 'compact', label: 'Haute Densité ERP' },
+                    { id: 'compact', label: 'Haute Densité (Compact)' },
+                    { id: 'comfortable', label: 'Confort Bureau (Aéré)' },
                   ] },
                   { id: 'borderRadius', label: 'Rayon des bordures', options: [
-                    { id: 'sharp', label: 'Droit (0px Rectangulaire net)' },
+                    { id: 'sharp', label: 'Droit (0px)' },
+                    { id: 'rounded', label: 'Discret (4px)' },
+                    { id: 'extra', label: 'Arrondi (8px)' },
                   ] },
                 ].map((row) => (
                   <div key={row.id} className="space-y-1">
@@ -1555,16 +1608,26 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
               </p>
               <button
                 type="button"
-                onClick={async () => {
-                  if (confirm('Voulez-vous vraiment supprimer toutes les données de test et remettre l’application à zéro (0 élève, 0 enseignant) ?')) {
-                    const res = await LocalDatabaseService.cleanMockData();
-                    if (res.success) {
-                      alert('Succès ! L’application a été entièrement nettoyée.');
-                      window.location.reload();
-                    } else {
-                      alert(`Erreur : ${res.error || 'Impossible de nettoyer la base.'}`);
-                    }
-                  }
+                onClick={() => {
+                  setSecurityModal({
+                    isOpen: true,
+                    title: 'Nettoyage & Remise à Zéro des Données de Test',
+                    description: 'Cette opération va purger l\'ensemble des élèves et enseignants factices de démonstration. La structure académique officielle (classes EPST, options, années scolaires, plan comptable) sera rigoureusement préservée.',
+                    warningNote: 'Tous les faux dossiers d\'élèves seront supprimés. Un point de restauration SQLite de secours est créé automatiquement avant l\'exécution pour prévenir toute erreur.',
+                    confirmKeyword: 'NETTOYER',
+                    confirmButtonText: 'Nettoyer la base de données',
+                    isDestructive: true,
+                    createSafetyBackup: true,
+                    onConfirm: async () => {
+                      const res = await LocalDatabaseService.cleanMockData();
+                      if (res.success) {
+                        showToast('Succès', 'L’application a été entièrement nettoyée.', 'success');
+                        setTimeout(() => window.location.reload(), 1000);
+                      } else {
+                        showToast('Erreur', res.error || 'Impossible de nettoyer la base.', 'error');
+                      }
+                    },
+                  });
                 }}
                 className="px-4 py-2.5 rounded-none bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
               >
@@ -1577,23 +1640,33 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                   Supprimez uniquement les transactions financières (factures, paiements, reçus, caisse, écritures comptables et dépenses) sans toucher aux élèves, classes, personnel ni frais scolaires.
                 </p>
                 <button
-                type="button"
-                onClick={async () => {
-                  if (confirm('Cette action supprime toutes les factures, paiements, reçus, caisse et écritures comptables.\n\nConfirmer ?')) {
-                    const res = await LocalDatabaseService.resetFinancialData();
-                    if (res.ok) {
-                      alert('Données financières réinitialisées avec succès.');
-                      window.location.reload();
-                    } else {
-                      alert(`Erreur : ${res.error || 'Impossible de réinitialiser les données financières.'}`);
-                    }
-                  }
-                }}
-                className="px-4 py-2.5 rounded-none bg-rose-500/80 hover:bg-rose-600/80 text-white font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>Réinitialiser les données financières (Factures, Paiements, Caisse, Comptabilité)</span>
-              </button>
+                  type="button"
+                  onClick={() => {
+                    setSecurityModal({
+                      isOpen: true,
+                      title: 'Réinitialisation des Données Financières',
+                      description: 'Cette action supprime l\'ensemble des factures, paiements, reçus, opérations de caisse et écritures comptables pour repartir sur une trésorerie neuve sans toucher aux élèves, enseignants ni classes.',
+                      warningNote: 'Toutes les factures et reçus émis seront effacés. Un point de sauvegarde de sécurité SQLite est automatiquement créé avant l\'exécution pour garantir zéro perte.',
+                      confirmKeyword: 'REINITIALISER',
+                      confirmButtonText: 'Réinitialiser la trésorerie',
+                      isDestructive: true,
+                      createSafetyBackup: true,
+                      onConfirm: async () => {
+                        const res = await LocalDatabaseService.resetFinancialData();
+                        if (res.ok) {
+                          showToast('Succès', 'Données financières réinitialisées avec succès.', 'success');
+                          setTimeout(() => window.location.reload(), 1000);
+                        } else {
+                          showToast('Erreur', res.error || 'Impossible de réinitialiser les données financières.', 'error');
+                        }
+                      },
+                    });
+                  }}
+                  className="px-4 py-2.5 rounded-none bg-rose-500/80 hover:bg-rose-600/80 text-white font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Réinitialiser les données financières (Factures, Paiements, Caisse, Comptabilité)</span>
+                </button>
               </div>
             </div>
           </div>
@@ -1608,6 +1681,20 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
       users={systemUsers}
       currentAssignment={workstationAssignment}
       onSave={handleSaveWorkstationAssignment}
+    />
+
+    {/* MODALE DE SÉCURITÉ STRICTE (SUPPRESSION ET RESTAURATION SÉCURISÉES) */}
+    <SecurityConfirmModal
+      isOpen={securityModal.isOpen}
+      onClose={() => setSecurityModal((prev) => ({ ...prev, isOpen: false }))}
+      onConfirm={securityModal.onConfirm}
+      title={securityModal.title}
+      description={securityModal.description}
+      warningNote={securityModal.warningNote}
+      confirmKeyword={securityModal.confirmKeyword}
+      confirmButtonText={securityModal.confirmButtonText}
+      isDestructive={securityModal.isDestructive}
+      createSafetyBackup={securityModal.createSafetyBackup}
     />
   </div>
 );
