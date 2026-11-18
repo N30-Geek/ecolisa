@@ -1,38 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Calendar,
-  Clock,
-  Plus,
-  Search,
-  Edit3,
-  Trash2,
-  Printer,
-  Download,
-  Users,
-  BookOpen,
-  Filter,
-  CheckCircle2,
-  X,
-  Sparkles,
-  Layers,
-  Sun,
-  Sunset,
-  Moon,
-  Settings,
-  Coffee,
-  School,
-  GraduationCap,
-  Award,
-  Zap,
-  MapPin,
-  User,
-  ArrowUpDown,
-  SlidersHorizontal,
-  FileText,
+  Calendar, Clock, Plus, Search, Edit3, Trash2, Printer, Download,
+  Users, BookOpen, Filter, CheckCircle2, X, Sparkles, Layers,
+  Sun, Sunset, Moon, Settings, Coffee, School, GraduationCap,
+  Award, Zap, MapPin, User, ArrowUpDown, SlidersHorizontal, FileText,
+  AlertTriangle, ShieldCheck, Flag, Dumbbell, Beaker, Check, HelpCircle,
+  Eye, RefreshCw, Info, CheckCircle
 } from 'lucide-react';
 import { LocalDatabaseService } from '../../services/localDatabase';
-import type { ClasseScolaire, Discipline, MembrePersonnel, ScheduleSlot, HoraireCreneau, RôleSystème } from '../../types';
+import type { ClasseScolaire, Discipline, MembrePersonnel, ScheduleSlot, HoraireCreneau, RôleSystème, TypeActiviteHoraire, VacationHoraire } from '../../types';
 import { UserSession } from '../../services/localDatabase';
 import { CustomSelect } from '../common/CustomSelect';
 import { normalizeNiveau, getCoursesForContext } from '../../data/referentielEpstData';
@@ -44,6 +21,7 @@ import {
   dedupeClassesByName,
   formatClassSelectOptions,
 } from '../../utils/academicContext';
+import { getOptionLabel } from '../../utils/options';
 import { ScheduleExportModal } from './ScheduleExportModal';
 
 const uuid = () => {
@@ -55,27 +33,53 @@ const uuid = () => {
 
 const DAYS_OF_WEEK = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
 
-// ── MODÈLES OFFICIELS RDC ───────────────────────────────────────────────
+// ── TYPES D'ACTIVITÉS PÉDAGOGIQUES ──────────────────────────────────────────
+
+interface ActivityTypeConfig {
+  value: TypeActiviteHoraire;
+  label: string;
+  color: string;
+  bg: string;
+  border: string;
+  abbr: string;
+  icon: React.FC<any>;
+}
+
+const ACTIVITY_TYPES: ActivityTypeConfig[] = [
+  { value: 'COURS',        label: 'Cours régulier',                      color: '#6366f1', bg: 'bg-indigo-500/10 dark:bg-indigo-500/20',   border: 'border-indigo-500/30', abbr: 'COURS', icon: BookOpen      },
+  { value: 'SPORT',        label: 'Éducation Physique & Sportive (EPS)',  color: '#10b981', bg: 'bg-emerald-500/10 dark:bg-emerald-500/20', border: 'border-emerald-500/30', abbr: 'EPS',   icon: Dumbbell      },
+  { value: 'TP_LABO',      label: 'Travaux Pratiques / Labo & Atelier',  color: '#06b6d4', bg: 'bg-cyan-500/10 dark:bg-cyan-500/20',       border: 'border-cyan-500/30',    abbr: 'TP',    icon: Beaker        },
+  { value: 'RASSEMBLEMENT', label: 'Rassemblement & Montée des Couleurs', color: '#f59e0b', bg: 'bg-amber-500/10 dark:bg-amber-500/20',     border: 'border-amber-500/30',   abbr: 'RASS',  icon: Flag          },
+  { value: 'ETUDE',        label: 'Étude Dirigée / Devoirs Surveillés',  color: '#8b5cf6', bg: 'bg-purple-500/10 dark:bg-purple-500/20',   border: 'border-purple-500/30',  abbr: 'ÉTUDE', icon: GraduationCap },
+  { value: 'CULTE',        label: 'Culte & Pastorale Scolaire',          color: '#ec4899', bg: 'bg-pink-500/10 dark:bg-pink-500/20',       border: 'border-pink-500/30',    abbr: 'CULTE', icon: School        },
+  { value: 'AUTRE',        label: 'Activité Parascolaire / Club',        color: '#64748b', bg: 'bg-slate-500/10 dark:bg-slate-500/20',     border: 'border-slate-500/30',   abbr: 'ACT',   icon: Award         },
+];
+
+const getActivityConfig = (type?: TypeActiviteHoraire): ActivityTypeConfig => {
+  return ACTIVITY_TYPES.find(a => a.value === type) || ACTIVITY_TYPES[0];
+};
+
+// ── MODÈLES OFFICIELS RDC (AVANT-MIDI & APRÈS-MIDI) ──────────────────────────
 
 // Secondaire / CTEB / Humanités : 6 heures de 45 min avec UNE SEULE pause
 const SLOTS_MATIN_SECOND: HoraireCreneau[] = [
   { id: 'sec-m1', debut: '07:30', fin: '08:15', label: '1ère Heure (07h30 - 08h15)' },
   { id: 'sec-m2', debut: '08:15', fin: '09:00', label: '2ème Heure (08h15 - 09h00)' },
   { id: 'sec-m3', debut: '09:00', fin: '09:45', label: '3ème Heure (09h00 - 09h45)' },
-  { id: 'sec-m-b1', debut: '09:45', fin: '10:00', label: 'Récréation (09h45 - 10h00)', isBreak: true, breakType: 'PAUSE_1' },
-  { id: 'sec-m4', debut: '10:00', fin: '10:45', label: '4ème Heure (10h00 - 10h45)' },
-  { id: 'sec-m5', debut: '10:45', fin: '11:30', label: '5ème Heure (10h45 - 11h30)' },
-  { id: 'sec-m6', debut: '11:30', fin: '12:15', label: '6ème Heure (11h30 - 12h15)' },
+  { id: 'sec-m-b1', debut: '09:45', fin: '10:05', label: 'Récréation Générale (09h45 - 10h05)', isBreak: true, breakType: 'PAUSE_1' },
+  { id: 'sec-m4', debut: '10:05', fin: '10:50', label: '4ème Heure (10h05 - 10h50)' },
+  { id: 'sec-m5', debut: '10:50', fin: '11:35', label: '5ème Heure (10h50 - 11h35)' },
+  { id: 'sec-m6', debut: '11:35', fin: '12:20', label: '6ème Heure (11h35 - 12h20)' },
 ];
 
 const SLOTS_APRES_MIDI_SECOND: HoraireCreneau[] = [
   { id: 'sec-a1', debut: '12:30', fin: '13:15', label: '1ère Heure (12h30 - 13h15)' },
   { id: 'sec-a2', debut: '13:15', fin: '14:00', label: '2ème Heure (13h15 - 14h00)' },
   { id: 'sec-a3', debut: '14:00', fin: '14:45', label: '3ème Heure (14h00 - 14h45)' },
-  { id: 'sec-a-b1', debut: '14:45', fin: '15:00', label: 'Récréation (14h45 - 15h00)', isBreak: true, breakType: 'PAUSE_1' },
-  { id: 'sec-a4', debut: '15:00', fin: '15:45', label: '4ème Heure (15h00 - 15h45)' },
-  { id: 'sec-a5', debut: '15:45', fin: '16:30', label: '5ème Heure (15h45 - 16h30)' },
-  { id: 'sec-a6', debut: '16:30', fin: '17:15', label: '6ème Heure (16h30 - 17h15)' },
+  { id: 'sec-a-b1', debut: '14:45', fin: '15:05', label: 'Récréation Générale (14h45 - 15h05)', isBreak: true, breakType: 'PAUSE_1' },
+  { id: 'sec-a4', debut: '15:05', fin: '15:50', label: '4ème Heure (15h05 - 15h50)' },
+  { id: 'sec-a5', debut: '15:50', fin: '16:35', label: '5ème Heure (15h50 - 16h35)' },
+  { id: 'sec-a6', debut: '16:35', fin: '17:20', label: '6ème Heure (16h35 - 17h20)' },
 ];
 
 // Primaire : 8h00 - 12h15 avec DEUX pauses (5 heures de 45 min)
@@ -112,9 +116,14 @@ const SLOTS_MATERNELLE_9H: HoraireCreneau[] = [
   { id: 'mat9-5', debut: '12:00', fin: '12:30', label: '5ème Activité / Conte (12h00 - 12h30)' },
 ];
 
-// Alias généraux conservés pour compatibilité (secondaire par défaut)
 const SLOTS_MATIN = SLOTS_MATIN_SECOND;
 const SLOTS_APRES_MIDI = SLOTS_APRES_MIDI_SECOND;
+
+const AVATAR_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16'];
+
+// ── COMPOSANT PRINCIPAL ───────────────────────────────────────────────────────
+
+type ScheduleTab = 'grid' | 'teachers' | 'config' | 'activities';
 
 interface ScheduleManagerProps {
   activeSchoolYear?: string;
@@ -129,12 +138,14 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
   const [currentStaff, setCurrentStaff] = useState<MembrePersonnel | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // ── MODES DE FILTRAGE AVANCÉS ──
-  // Mode d'affichage principal : CLASS (Par Classe), TEACHER (Par Enseignant), ROOM (Par Salle), SUBJECT (Par Matière)
+  // Onglet principal
+  const [activeTab, setActiveTab] = useState<ScheduleTab>('grid');
+
+  // Mode de filtrage de la grille
   const [viewMode, setViewMode] = useState<'CLASS' | 'TEACHER' | 'ROOM' | 'SUBJECT'>('CLASS');
 
-  // Filtres
-  const [vacation, setVacation] = useState<'MATIN' | 'APRES_MIDI' | 'SOIR' | 'SUR_MESURE'>('MATIN');
+  // Vacation / Groupe : Avant-Midi vs Après-Midi
+  const [vacation, setVacation] = useState<VacationHoraire>('MATIN');
   const [selectedCycle, setSelectedCycle] = useState<string>('ALL');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('ALL');
@@ -143,7 +154,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
   const [selectedDay, setSelectedDay] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Tranches Horaires Actives pour la Vacation choisie (Totalement modifiables par l'utilisateur)
+  // Tranches Horaires Actives pour chaque Vacation
   const [customTimeSlots, setCustomTimeSlots] = useState<Record<string, HoraireCreneau[]>>({
     MATIN: SLOTS_MATIN,
     APRES_MIDI: SLOTS_APRES_MIDI,
@@ -160,23 +171,28 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
   const [showModal, setShowModal] = useState(false);
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
   const [editingSlot, setEditingSlot] = useState<ScheduleSlot | null>(null);
 
+  // Formulaire d'ajout / modification de créneau
   const [formData, setFormData] = useState({
     jour: 'Lundi' as any,
     heureDebut: '07:30',
-    heureFin: '08:20',
+    heureFin: '08:15',
     classeId: '',
     matiereId: '',
     professeurId: '',
     salle: '',
+    typeActivite: 'COURS' as TypeActiviteHoraire,
+    remarque: '',
+    vacation: 'MATIN' as VacationHoraire,
   });
 
-  // Pour la modale d'ajout/édition d'une tranche horaire sur mesure
+  // Pour la modale de configuration des tranches horaires
   const [editingTimeSlotId, setEditingTimeSlotId] = useState<string | null>(null);
   const [newSlotTime, setNewSlotTime] = useState({
     debut: '07:30',
-    fin: '08:20',
+    fin: '08:15',
     label: '',
     isBreak: false,
   });
@@ -196,7 +212,6 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
         LocalDatabaseService.getScheduleTimeSlots({ schoolYearId: activeSchoolYear }),
       ]);
 
-      // Identifier le staff connecté
       let staff: MembrePersonnel | null = null;
       if (user) {
         const userFullName = (user.nom || '').toLowerCase().trim();
@@ -220,24 +235,23 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
         );
       }
 
-      setClasses(dedupeClassesByName(filteredCls));
+      const dedupedClasses = dedupeClassesByName(filteredCls);
+      setClasses(dedupedClasses);
       setSubjects(subs || []);
       setTeachers(stf || []);
 
-      // Enseignant connecté : ne voit que SON emploi du temps
-      const isTeacher = user?.role === 'ENSEIGNANT' || user?.role === 'TITULAIRE';
-      if (isTeacher && staff) {
+      const isTeacherRole = user?.role === 'ENSEIGNANT' || user?.role === 'TITULAIRE';
+      if (isTeacherRole && staff) {
         setViewMode('TEACHER');
         setSelectedTeacherId(staff.id);
         setSlots((savedSlots || []).filter(s =>
-          s.professeurId === staff.id ||
-          (s.nomProfesseur || '').toLowerCase().includes((staff.nom || '').toLowerCase())
+          s.professeurId === staff!.id ||
+          (s.nomProfesseur || '').toLowerCase().includes((staff!.nom || '').toLowerCase())
         ));
       } else {
         setSlots(savedSlots || []);
       }
 
-      // Default time slots if none saved
       const grouped: Record<string, HoraireCreneau[]> = {
         MATIN: SLOTS_MATIN,
         APRES_MIDI: SLOTS_APRES_MIDI,
@@ -253,11 +267,11 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
       }
       setCustomTimeSlots(grouped);
 
-      if (filteredCls.length > 0) {
-        setSelectedClassId(prev => (prev && filteredCls.some(c => c.id === prev) ? prev : filteredCls[0].id));
+      if (dedupedClasses.length > 0) {
+        setSelectedClassId(prev => (prev && dedupedClasses.some(c => c.id === prev) ? prev : dedupedClasses[0].id));
       }
     } catch (e) {
-      console.error(e);
+      console.error('[ScheduleManager] Erreur chargement :', e);
     } finally {
       setLoading(false);
     }
@@ -273,7 +287,6 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     return classes.filter(c => c.cycleId === selectedCycle || c.nom.toUpperCase().includes(selectedCycle));
   }, [classes, selectedCycle]);
 
-  // AUTO-SELECTION DE LA 1ÈRE CLASSE
   useEffect(() => {
     if (filteredClasses.length > 0) {
       const isValid = filteredClasses.some(c => c.id === selectedClassId);
@@ -281,12 +294,12 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
         setSelectedClassId(filteredClasses[0].id);
       }
     }
-  }, [filteredClasses]);
+  }, [filteredClasses, selectedClassId]);
 
   const currentClassObj = useMemo(() => classes.find(c => c.id === selectedClassId), [classes, selectedClassId]);
   const modalClassObj = useMemo(() => classes.find(c => c.id === (formData.classeId || selectedClassId)), [classes, formData.classeId, selectedClassId]);
 
-  // Matières filtrées selon le contexte (classe / option / cycle)
+  // Matières disponibles selon le contexte
   const availableModalSubjects = useMemo(() => {
     if (!modalClassObj) return subjects;
     return getAvailableSubjectsForContext(
@@ -298,14 +311,11 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     );
   }, [subjects, modalClassObj, classes]);
 
-  // Auto-chargement des cours EPST si aucun n'est disponible pour cette classe / option
+  // Auto-chargement des cours EPST si aucun n'est disponible
   useEffect(() => {
     if (!modalClassObj || availableModalSubjects.length > 0) return;
     const classCycle = modalClassObj.cycleId;
-    const activeOption = (classCycle || '').toUpperCase() === 'HUMANITES'
-      ? (modalClassObj.optionCode || 'TRONC_COMMUN')
-      : (modalClassObj.optionCode || 'TRONC_COMMUN');
-
+    const activeOption = modalClassObj.optionCode || 'TRONC_COMMUN';
     const key = `${classCycle}-${activeOption}-${normalizeNiveau(modalClassObj.nom) || ''}`;
     if (seededContexts.current.has(key)) return;
 
@@ -346,7 +356,6 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     })();
   }, [modalClassObj, availableModalSubjects, subjects]);
 
-  // Enseignants pertinents selon la classe et/ou matière sélectionnées
   const relevantTeachers = useMemo(() => {
     const selectedSub = subjects.find(s => s.id === formData.matiereId);
     const targetCl = modalClassObj || classes[0];
@@ -373,7 +382,6 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     return teachers;
   }, [teachers, subjects, formData.matiereId, modalClassObj, classes]);
 
-  // Salles physiques uniques disponibles
   const availableRooms = useMemo(() => {
     const roomSet = new Set<string>();
     classes.forEach(c => {
@@ -386,32 +394,93 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     return Array.from(roomSet);
   }, [classes, slots]);
 
-  // Obtenir la liste des tranches horaires pour la vacation actuelle (triées chronologiquement)
   const activeTimeSlots = useMemo(() => {
     const currentList = customTimeSlots[vacation] || SLOTS_MATIN;
     return [...currentList].sort((a, b) => a.debut.localeCompare(b.debut));
   }, [customTimeSlots, vacation]);
 
-  // ── FILTRAGE AVANCÉ DES CRÉNEAUX SELON LE MODE ET LES RECHERCHES ──
+  // ── DÉTECTION EN DIRECT DES CONFLITS HORAIRES ──────────────────────────────
+  const activeConflicts = useMemo(() => {
+    const conflicts: { slot1: ScheduleSlot; slot2: ScheduleSlot; type: 'TEACHER' | 'ROOM'; description: string }[] = [];
+    for (let i = 0; i < slots.length; i++) {
+      for (let j = i + 1; j < slots.length; j++) {
+        const s1 = slots[i];
+        const s2 = slots[j];
+        if (s1.jour !== s2.jour) continue;
+        const overlaps = s1.heureDebut < s2.heureFin && s1.heureFin > s2.heureDebut;
+        if (!overlaps) continue;
+
+        // Conflit Enseignant (même enseignant dans 2 classes différentes au même moment)
+        if (s1.professeurId && s2.professeurId && s1.professeurId === s2.professeurId && s1.classeId !== s2.classeId) {
+          conflicts.push({
+            slot1: s1,
+            slot2: s2,
+            type: 'TEACHER',
+            description: `${s1.nomProfesseur} est programmé à la fois en ${s1.nomClasse} (${s1.nomMatiere}) et en ${s2.nomClasse} (${s2.nomMatiere}) le ${s1.jour} (${s1.heureDebut}-${s1.heureFin}).`
+          });
+        }
+        // Conflit Salle (même salle occupée par 2 classes différentes au même moment)
+        else if (s1.salle && s2.salle && s1.salle.trim().toLowerCase() === s2.salle.trim().toLowerCase() && s1.classeId !== s2.classeId) {
+          conflicts.push({
+            slot1: s1,
+            slot2: s2,
+            type: 'ROOM',
+            description: `La salle "${s1.salle}" est occupée simultanément par ${s1.nomClasse} et ${s2.nomClasse} le ${s1.jour} (${s1.heureDebut}-${s1.heureFin}).`
+          });
+        }
+      }
+    }
+    return conflicts;
+  }, [slots]);
+
+  // ── CALCUL DES CHARGES HORAIRES DES ENSEIGNANTS ─────────────────────────────
+  const teacherWorkloadData = useMemo(() => {
+    const parseMinutes = (timeStr?: string): number => {
+      if (!timeStr) return 0;
+      const [h, m] = timeStr.split(':').map(Number);
+      if (isNaN(h) || isNaN(m)) return 0;
+      return h * 60 + m;
+    };
+
+    return teachers.map(teacher => {
+      const teacherSlots = slots.filter(s => s.professeurId === teacher.id);
+      const totalMinutes = teacherSlots.reduce((acc, s) => {
+        const diff = parseMinutes(s.heureFin) - parseMinutes(s.heureDebut);
+        return acc + (diff > 0 ? diff : 45);
+      }, 0);
+      const weeklyHours = Math.round((totalMinutes / 60) * 10) / 10;
+      const assignedClasses = Array.from(new Set(teacherSlots.map(s => s.nomClasse).filter(Boolean)));
+      const assignedSubjects = Array.from(new Set(teacherSlots.map(s => s.nomMatiere).filter(Boolean)));
+      const teacherConflicts = activeConflicts.filter(c => c.slot1.professeurId === teacher.id || c.slot2.professeurId === teacher.id);
+
+      let status: 'NORMAL' | 'UNDERLOAD' | 'OVERLOAD' = 'NORMAL';
+      if (weeklyHours < 12 && teacherSlots.length > 0) status = 'UNDERLOAD';
+      else if (weeklyHours > 22) status = 'OVERLOAD';
+
+      return {
+        teacher,
+        weeklyHours,
+        totalSlots: teacherSlots.length,
+        assignedClasses,
+        assignedSubjects,
+        hasConflicts: teacherConflicts.length > 0,
+        conflicts: teacherConflicts,
+        status,
+        slots: teacherSlots,
+      };
+    }).sort((a, b) => b.weeklyHours - a.weeklyHours);
+  }, [teachers, slots, activeConflicts]);
+
+  // Créneaux filtrés pour la grille active
   const classSlots = useMemo(() => {
     return slots.filter(s => {
       if (s.vacation !== vacation) return false;
 
-      // Filtre selon le mode de vue principal
-      if (viewMode === 'CLASS' && selectedClassId && s.classeId !== selectedClassId) {
-        return false;
-      }
-      if (viewMode === 'TEACHER' && selectedTeacherId !== 'ALL' && s.professeurId !== selectedTeacherId) {
-        return false;
-      }
-      if (viewMode === 'ROOM' && selectedRoomName !== 'ALL' && s.salle !== selectedRoomName) {
-        return false;
-      }
-      if (viewMode === 'SUBJECT' && selectedSubjectId !== 'ALL' && s.matiereId !== selectedSubjectId) {
-        return false;
-      }
+      if (viewMode === 'CLASS' && selectedClassId && s.classeId !== selectedClassId) return false;
+      if (viewMode === 'TEACHER' && selectedTeacherId !== 'ALL' && s.professeurId !== selectedTeacherId) return false;
+      if (viewMode === 'ROOM' && selectedRoomName !== 'ALL' && s.salle !== selectedRoomName) return false;
+      if (viewMode === 'SUBJECT' && selectedSubjectId !== 'ALL' && s.matiereId !== selectedSubjectId) return false;
 
-      // Filtre Recherche textuelle globale
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const match =
@@ -426,7 +495,12 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     });
   }, [slots, vacation, viewMode, selectedClassId, selectedTeacherId, selectedRoomName, selectedSubjectId, searchQuery]);
 
-  // STATISTIQUES DE L'EMPLOI DU TEMPS (durée réelle en minutes / 60)
+  // Activités spéciales seules (hors cours réguliers)
+  const specialActivitiesSlots = useMemo(() => {
+    return slots.filter(s => s.typeActivite && s.typeActivite !== 'COURS');
+  }, [slots]);
+
+  // Statistiques de la grille affichée
   const scheduleStats = useMemo(() => {
     const parseMinutes = (timeStr?: string): number => {
       if (!timeStr) return 0;
@@ -439,19 +513,18 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
       const diff = parseMinutes(s.heureFin) - parseMinutes(s.heureDebut);
       return sum + (diff > 0 ? diff : 45);
     }, 0);
-    const courseHours = totalMinutes / 60;
-    const uniqueSubjects = new Set(classSlots.map(s => s.matiereId)).size;
+    const courseHours = Math.round((totalMinutes / 60) * 10) / 10;
+    const uniqueSubjects = new Set(classSlots.map(s => s.nomMatiere)).size;
     const uniqueTeachers = new Set(classSlots.map(s => s.professeurId).filter(Boolean)).size;
 
     return {
       totalSlots,
-      courseHours: Math.round(courseHours * 10) / 10,
+      courseHours,
       uniqueSubjects,
       uniqueTeachers,
     };
   }, [classSlots]);
 
-  // OUVRIR LA MODALE SUR UNE CELLULE SPÉCIFIQUE
   const handleOpenAddForCell = (day: string, timeStart: string, timeEnd: string) => {
     setEditingSlot(null);
     const targetCl = currentClassObj || classes[0];
@@ -462,7 +535,27 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
       classeId: targetCl?.id || '',
       matiereId: '',
       professeurId: '',
-      salle: targetCl?.salle || 'Salle B-06',
+      salle: targetCl?.salle || 'Salle principale',
+      typeActivite: 'COURS',
+      remarque: '',
+      vacation: vacation,
+    });
+    setShowModal(true);
+  };
+
+  const handleOpenEditSlot = (slot: ScheduleSlot) => {
+    setEditingSlot(slot);
+    setFormData({
+      jour: slot.jour,
+      heureDebut: slot.heureDebut,
+      heureFin: slot.heureFin,
+      classeId: slot.classeId,
+      matiereId: slot.matiereId,
+      professeurId: slot.professeurId || '',
+      salle: slot.salle,
+      typeActivite: slot.typeActivite || 'COURS',
+      remarque: slot.remarque || '',
+      vacation: slot.vacation,
     });
     setShowModal(true);
   };
@@ -493,9 +586,26 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     }));
   };
 
-  const handleOpenAdd = () => {
-    const firstCourseTime = activeTimeSlots.find(t => !t.isBreak) || activeTimeSlots[0];
-    handleOpenAddForCell('Lundi', firstCourseTime?.debut || '07:30', firstCourseTime?.fin || '08:20');
+  const handleActivityTypeChange = (type: TypeActiviteHoraire) => {
+    let defaultTitle = formData.matiereId;
+    let defaultRoom = formData.salle;
+    if (type === 'SPORT') {
+      defaultRoom = 'Terrain de Sport / Gymnase';
+    } else if (type === 'TP_LABO') {
+      defaultRoom = 'Laboratoire Scientifique / Salle Informatique';
+    } else if (type === 'RASSEMBLEMENT') {
+      defaultRoom = "Cour d'Honneur";
+    } else if (type === 'CULTE') {
+      defaultRoom = 'Chapelle / Salle Polyvalente';
+    } else if (type === 'ETUDE') {
+      defaultRoom = "Salle d'Étude Surveillée";
+    }
+
+    setFormData(prev => ({
+      ...prev,
+      typeActivite: type,
+      salle: defaultRoom,
+    }));
   };
 
   const handleSaveSlot = async () => {
@@ -507,7 +617,14 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     const selectedProf = teachers.find(t => t.id === formData.professeurId);
     const roomName = (formData.salle || modalClassObj?.salle || currentClassObj?.salle || 'Salle principale').trim();
 
-    // Vérification de conflit horaire (enseignant ou salle déjà occupé le même jour avec chevauchement d'heures)
+    // Détermination de l'intitulé de la matière ou de l'activité
+    let subjectName = selectedSub?.nom || 'Discipline';
+    if (formData.typeActivite === 'SPORT' && !formData.matiereId) subjectName = 'Éducation Physique & Sportive (EPS)';
+    else if (formData.typeActivite === 'RASSEMBLEMENT') subjectName = 'Rassemblement & Montée des Couleurs';
+    else if (formData.typeActivite === 'ETUDE' && !formData.matiereId) subjectName = 'Étude Dirigée / Devoirs Surveillés';
+    else if (formData.typeActivite === 'CULTE' && !formData.matiereId) subjectName = 'Culte & Pastorale Scolaire';
+
+    // Vérification stricte des conflits horaires
     const allSchedules = await LocalDatabaseService.getSchedules({ schoolYearId: activeSchoolYear });
     const checkPool = (allSchedules && allSchedules.length > 0) ? allSchedules : slots;
     const conflict = checkPool.find((slot) => {
@@ -515,6 +632,10 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
       if (slot.jour !== formData.jour) return false;
       const overlaps = formData.heureDebut < slot.heureFin && formData.heureFin > slot.heureDebut;
       if (!overlaps) return false;
+
+      // Rassemblement général : autorisé à partager la cour
+      if (formData.typeActivite === 'RASSEMBLEMENT' && slot.typeActivite === 'RASSEMBLEMENT') return false;
+
       const sameTeacher = Boolean(formData.professeurId && slot.professeurId && slot.professeurId === formData.professeurId);
       const sameRoom = Boolean(roomName && slot.salle && slot.salle.trim().toLowerCase() === roomName.toLowerCase() && slot.classeId !== targetClassId);
       return sameTeacher || sameRoom;
@@ -534,16 +655,18 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
       schoolYearId: activeSchoolYear,
       classeId: targetClassId,
       nomClasse: targetClassName,
-      vacation: vacation,
+      vacation: formData.vacation || vacation,
       jour: formData.jour,
       heureDebut: formData.heureDebut,
       heureFin: formData.heureFin,
-      matiereId: formData.matiereId,
-      nomMatiere: selectedSub?.nom || 'Discipline',
+      matiereId: formData.matiereId || `act-${formData.typeActivite.toLowerCase()}`,
+      nomMatiere: subjectName,
       professeurId: formData.professeurId,
-      nomProfesseur: selectedProf ? `${selectedProf.prenom} ${selectedProf.nom}` : 'Enseignant',
+      nomProfesseur: selectedProf ? `${selectedProf.prenom} ${selectedProf.nom}` : (formData.typeActivite === 'RASSEMBLEMENT' ? 'Direction / Discipline' : 'Non assigné'),
       salle: roomName,
-      couleurBg: 'bg-indigo-500/15 border-indigo-500/30 text-indigo-700 dark:text-indigo-300',
+      couleurBg: getActivityConfig(formData.typeActivite).bg,
+      typeActivite: formData.typeActivite,
+      remarque: formData.remarque,
     };
 
     try {
@@ -574,10 +697,9 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     }
   };
 
-  // AJOUTER OU MODIFIER UNE TRANCHE HORAIRE / PAUSE SOIS-MÊME
   const handleSaveCustomTimeSlot = async () => {
     if (!newSlotTime.debut || !newSlotTime.fin) return alert('Veuillez entrer l\'heure de début et de fin.');
-    const labelText = newSlotTime.label || (newSlotTime.isBreak ? `Pause (${newSlotTime.debut} - ${newSlotTime.fin})` : `Heure (${newSlotTime.debut} - ${newSlotTime.fin})`);
+    const labelText = newSlotTime.label || (newSlotTime.isBreak ? `Pause (${newSlotTime.debut} - ${newSlotTime.fin})` : `Période (${newSlotTime.debut} - ${newSlotTime.fin})`);
 
     const updated: HoraireCreneau = {
       id: editingTimeSlotId || uuid(),
@@ -612,7 +734,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
       alert('Erreur lors de la sauvegarde de la tranche horaire.');
     }
 
-    setNewSlotTime({ debut: '12:00', fin: '12:45', label: '', isBreak: false });
+    setNewSlotTime({ debut: '07:30', fin: '08:15', label: '', isBreak: false });
   };
 
   const handleEditTimeSlot = (ts: HoraireCreneau) => {
@@ -642,7 +764,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
   };
 
   const handleRemoveCustomTimeSlot = async (id: string) => {
-    const next = customTimeSlots[vacation].filter(t => t.id !== id);
+    const next = (customTimeSlots[vacation] || []).filter(t => t.id !== id);
     setCustomTimeSlots(prev => ({ ...prev, [vacation]: next }));
     await syncTimeSlots(next, vacation);
   };
@@ -666,574 +788,828 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     await syncTimeSlots(presetList, vacation);
   };
 
-  const handleExportPDF = () => setShowExportModal(true);
-
   return (
     <div className="space-y-5 animate-fade-in">
-      {/* BARRE EN-TÊTE DU MODULE */}
+      {/* ═══ EN-TÊTE PRINCIPAL DU MODULE ═══ */}
       <div
-        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border shadow-xs"
+        className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-5 rounded-2xl border shadow-md"
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-500/20 shrink-0">
-            <Calendar className="w-5 h-5" />
+          <div className="p-3 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/30">
+            <Calendar className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-lg font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
-              Emplois du Temps & Plannings Hebdomadaires
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Contrôle intégral des heures & pauses, filtrages avancés (Classe, Prof, Salle)
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                Emplois du Temps & Plannings Scolaires
+              </h1>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
+                EPST · Grilles & Horaires
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Définition des vacations Avant-Midi / Après-Midi, assignation des cours aux enseignants et impression officielle.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {!isReadOnly && (
-            <button
-              onClick={() => setShowConfigModal(true)}
-              className="px-3.5 py-2 rounded-xl bg-slate-500/10 hover:bg-slate-500/20 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer border border-slate-500/20"
-            >
-              <Settings className="w-4 h-4 text-indigo-500" /> Configurer Heures & Pauses
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={() => setShowPrintModal(true)}
+            className="px-3.5 py-2.5 rounded-xl border text-xs font-black flex items-center gap-1.5 hover:bg-slate-500/10 transition-all cursor-pointer shadow-xs"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+            title="Aperçu et impression directe A4"
+          >
+            <Printer className="w-4 h-4 text-indigo-500" /> Imprimer Grille (A4)
+          </button>
 
           <button
-            onClick={handleExportPDF}
-            className="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs shadow-md flex items-center gap-2 transition-all cursor-pointer"
+            onClick={() => setShowExportModal(true)}
+            className="px-3.5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-black text-xs shadow-md flex items-center gap-1.5 transition-all cursor-pointer"
           >
-            <FileText className="w-4 h-4" /> Exporter / Imprimer Planning
+            <FileText className="w-4 h-4" /> Exporter PDF
           </button>
 
           {!isReadOnly && (
             <button
-              onClick={handleOpenAdd}
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md shadow-indigo-600/30 flex items-center gap-1.5 transition-all cursor-pointer"
+              onClick={() => handleOpenAddForCell('Lundi', activeTimeSlots.find(t => !t.isBreak)?.debut || '07:30', activeTimeSlots.find(t => !t.isBreak)?.fin || '08:15')}
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-black text-xs shadow-md shadow-indigo-500/25 flex items-center gap-1.5 transition-all cursor-pointer"
             >
-              <Plus className="w-4 h-4" /> Nouveau Créneau
+              <Plus className="w-4 h-4" /> Nouveau Créneau / Activité
             </button>
           )}
         </div>
       </div>
 
-      {/* CARTES INDICATEURS / KPIS DE L'EMPLOI DU TEMPS */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-3.5 rounded-2xl border flex items-center gap-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-          <div className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-600 flex items-center justify-center shrink-0">
-            <Clock className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-slate-400 font-bold uppercase">Volume Horaire</p>
-            <p className="text-base font-black font-mono" style={{ color: 'var(--text-primary)' }}>{scheduleStats.courseHours} hrs/sem</p>
-          </div>
-        </div>
-
-        <div className="p-3.5 rounded-2xl border flex items-center gap-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-          <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0">
-            <BookOpen className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-slate-400 font-bold uppercase">Matières Enseignées</p>
-            <p className="text-base font-black font-mono text-amber-600 dark:text-amber-400">{scheduleStats.uniqueSubjects} cours</p>
-          </div>
-        </div>
-
-        <div className="p-3.5 rounded-2xl border flex items-center gap-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-          <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-slate-400 font-bold uppercase">Profs Intervenants</p>
-            <p className="text-base font-black font-mono text-emerald-600 dark:text-emerald-400">{scheduleStats.uniqueTeachers} profs</p>
-          </div>
-        </div>
-
-        <div className="p-3.5 rounded-2xl border flex items-center gap-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-          <div className="w-9 h-9 rounded-xl bg-purple-500/15 text-purple-600 flex items-center justify-center shrink-0">
-            <Coffee className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-slate-400 font-bold uppercase">Pauses Configuées</p>
-            <p className="text-base font-black font-mono text-purple-600 dark:text-purple-400">{activeTimeSlots.filter(t => t.isBreak).length} pauses</p>
-          </div>
-        </div>
+      {/* ═══ ONGLETS PRINCIPAUX DU MODULE ═══ */}
+      <div className="flex items-center gap-1.5 p-1.5 rounded-2xl border shadow-xs overflow-x-auto"
+        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+        {[
+          { id: 'grid',       label: 'Grille Hebdomadaire',               icon: Calendar, count: classSlots.length },
+          { id: 'teachers',   label: 'Affectations & Charges Enseignants', icon: Users,    count: teacherWorkloadData.length, alert: activeConflicts.length > 0 },
+          { id: 'config',     label: 'Définition des Horaires & Groupes',  icon: Settings },
+          { id: 'activities', label: 'Autres Activités & Événements',     icon: Zap,      count: specialActivitiesSlots.length },
+        ].map(tab => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button key={tab.id} onClick={() => setActiveTab(tab.id as ScheduleTab)}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black whitespace-nowrap transition-all duration-200 cursor-pointer ${
+                isActive ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25'
+                         : 'text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10'
+              }`}>
+              <Icon className="w-3.5 h-3.5" />
+              <span>{tab.label}</span>
+              {tab.alert && (
+                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-mono bg-rose-500 text-white animate-pulse">
+                  {activeConflicts.length} conflit(s)
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {/* SÉLECTEUR DU MODE D'AFFICHAGE & FILTRAGE AVANCÉ */}
-      <div
-        className="p-4 rounded-2xl border space-y-4 shadow-xs"
-        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
-      >
-        {/* SWAP DES MODES DE VUE PRINCIPAUX (CLASSE vs ENSEIGNANT vs SALLE vs DISCIPLINE) */}
-        <div className="flex items-center justify-between flex-wrap gap-3 pb-3 border-b" style={{ borderColor: 'var(--border)' }}>
-          {!isReadOnly ? (
-            <div className="flex rounded-xl p-1 border gap-1 bg-slate-500/10" style={{ borderColor: 'var(--border)' }}>
-              <button
-                onClick={() => setViewMode('CLASS')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === 'CLASS' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <School className="w-4 h-4" /> Vue par Classe
-              </button>
-              <button
-                onClick={() => setViewMode('TEACHER')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === 'TEACHER' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <User className="w-4 h-4" /> Vue par Enseignant
-              </button>
-              <button
-                onClick={() => setViewMode('ROOM')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === 'ROOM' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <MapPin className="w-4 h-4" /> Vue par Salle / Local
-              </button>
-              <button
-                onClick={() => setViewMode('SUBJECT')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === 'SUBJECT' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <BookOpen className="w-4 h-4" /> Vue par Discipline
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 text-xs font-black text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-3 py-1.5 rounded-xl border border-indigo-500/20">
-              <User className="w-4 h-4" /> Mon emploi du temps (lecture seule)
-            </div>
-          )}
-
-          {/* SÉLECTION DE VACATION */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-bold text-slate-500 shrink-0">Vacation :</span>
-            <button
-              onClick={() => setVacation('MATIN')}
-              className={`px-3 py-1 rounded-xl text-[11px] font-black flex items-center gap-1 transition-all cursor-pointer ${
-                vacation === 'MATIN' ? 'bg-amber-500 text-white shadow-xs' : 'bg-slate-500/10 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Sun className="w-3.5 h-3.5 text-amber-200" /> Matin
-            </button>
-            <button
-              onClick={() => setVacation('APRES_MIDI')}
-              className={`px-3 py-1 rounded-xl text-[11px] font-black flex items-center gap-1 transition-all cursor-pointer ${
-                vacation === 'APRES_MIDI' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-500/10 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Sunset className="w-3.5 h-3.5 text-indigo-200" /> Après-Midi
-            </button>
-            <button
-              onClick={() => setVacation('SUR_MESURE')}
-              className={`px-3 py-1 rounded-xl text-[11px] font-black flex items-center gap-1 transition-all cursor-pointer ${
-                vacation === 'SUR_MESURE' ? 'bg-purple-600 text-white shadow-xs' : 'bg-slate-500/10 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5 text-purple-200" /> Sur Mesure
-            </button>
-          </div>
-        </div>
-
-        {/* FILTRES DYNAMIQUES SELON LE MODE SÉLECTIONNÉ */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          {/* Cible selon le mode */}
-          {viewMode === 'CLASS' && (
-            <div>
-              <label className="text-[11px] font-bold text-slate-500 mb-1 block">Classe / Promotion</label>
-              <CustomSelect
-                value={selectedClassId}
-                onChange={(v) => setSelectedClassId(v)}
-                options={formatClassSelectOptions(filteredClasses)}
-                placeholder="Sélectionner une classe..."
-              />
-            </div>
-          )}
-
-          {viewMode === 'TEACHER' && !isReadOnly && (
-            <div>
-              <label className="text-[11px] font-bold text-slate-500 mb-1 block">Professeur / Enseignant</label>
-              <CustomSelect
-                value={selectedTeacherId}
-                onChange={(v) => setSelectedTeacherId(v)}
-                options={[
-                  { value: 'ALL', label: 'Tous les professeurs' },
-                  ...teachers.map(t => ({ value: t.id, label: `${t.prenom} ${t.nom} (${t.role})` }))
-                ]}
-              />
-            </div>
-          )}
-
-          {viewMode === 'TEACHER' && isReadOnly && currentStaff && (
-            <div>
-              <label className="text-[11px] font-bold text-slate-500 mb-1 block">Enseignant</label>
-              <div className="px-3 py-2 rounded-xl border bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-xs font-bold" style={{ borderColor: 'var(--border)' }}>
-                {currentStaff.prenom} {currentStaff.nom}
+      {/* ═══ ONGLET 1 : GRILLE HEBDOMADAIRE INTERACTIVE ═══ */}
+      {activeTab === 'grid' && (
+        <div className="space-y-5 animate-fade-in">
+          {/* CARTES INDICATEURS / KPIS DE L'EMPLOI DU TEMPS */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-3.5 rounded-xl border flex items-center gap-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+              <div className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-600 flex items-center justify-center shrink-0">
+                <Clock className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[10px] text-slate-400 font-black uppercase">Volume Horaire</p>
+                <p className="text-base font-black font-mono" style={{ color: 'var(--text-primary)' }}>{scheduleStats.courseHours} hrs / sem</p>
               </div>
             </div>
-          )}
 
-          {viewMode === 'ROOM' && (
-            <div>
-              <label className="text-[11px] font-bold text-slate-500 mb-1 block">Salle Physique / Local</label>
-              <CustomSelect
-                value={selectedRoomName}
-                onChange={(v) => setSelectedRoomName(v)}
-                options={[
-                  { value: 'ALL', label: 'Toutes les salles' },
-                  ...availableRooms.map(r => ({ value: r, label: `Local / ${r}` }))
-                ]}
-              />
+            <div className="p-3.5 rounded-xl border flex items-center gap-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0">
+                <BookOpen className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[10px] text-slate-400 font-black uppercase">Cours & Activités</p>
+                <p className="text-base font-black font-mono text-amber-600 dark:text-amber-400">{scheduleStats.uniqueSubjects} matières</p>
+              </div>
             </div>
-          )}
 
-          {viewMode === 'SUBJECT' && (
-            <div>
-              <label className="text-[11px] font-bold text-slate-500 mb-1 block">Matière / Discipline</label>
-              <CustomSelect
-                value={selectedSubjectId}
-                onChange={(v) => setSelectedSubjectId(v)}
-                options={[
-                  { value: 'ALL', label: 'Toutes les matières' },
-                  ...subjects.map(s => ({ value: s.id, label: s.nom }))
-                ]}
-              />
+            <div className="p-3.5 rounded-xl border flex items-center gap-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0">
+                <Users className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[10px] text-slate-400 font-black uppercase">Profs Mobilisés</p>
+                <p className="text-base font-black font-mono text-emerald-600 dark:text-emerald-400">{scheduleStats.uniqueTeachers} enseignants</p>
+              </div>
             </div>
-          )}
 
-          {/* Cycle */}
-          <div>
-            <label className="text-[11px] font-bold text-slate-500 mb-1 block">Cycle Scolaire</label>
-            <CustomSelect
-              value={selectedCycle}
-              onChange={(v) => setSelectedCycle(v)}
-              options={[
-                { value: 'ALL', label: 'Tous les Cycles' },
-                { value: 'MATERNELLE', label: 'Cycle Maternelle' },
-                { value: 'PRIMAIRE', label: 'Cycle Primaire' },
-                { value: 'SECONDAIRE_CTEB', label: 'Cycle CTEB (7è / 8è EB)' },
-                { value: 'HUMANITES', label: 'Cycle Humanités' },
-              ]}
-            />
+            <div className="p-3.5 rounded-xl border flex items-center gap-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+              <div className="w-9 h-9 rounded-xl bg-purple-500/15 text-purple-600 flex items-center justify-center shrink-0">
+                <Coffee className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[10px] text-slate-400 font-black uppercase">Pauses & Récréations</p>
+                <p className="text-base font-black font-mono text-purple-600 dark:text-purple-400">{activeTimeSlots.filter(t => t.isBreak).length} pauses</p>
+              </div>
+            </div>
           </div>
 
-          {/* Jour */}
-          <div>
-            <label className="text-[11px] font-bold text-slate-500 mb-1 block">Jour de la Semaine</label>
-            <CustomSelect
-              value={selectedDay}
-              onChange={(v) => setSelectedDay(v)}
-              options={[
-                { value: 'ALL', label: 'Toute la Semaine (Grille Complète)' },
-                ...DAYS_OF_WEEK.map(d => ({ value: d, label: d }))
-              ]}
-            />
-          </div>
-
-          {/* Recherche textuelle rapide avec bouton X */}
-          <div>
-            <label className="text-[11px] font-bold text-slate-500 mb-1 block">Recherche Filtre</label>
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Recherche Prof, Salle, Cours..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-8 py-1.5 rounded-xl border text-xs bg-slate-500/10 focus:outline-none focus:border-indigo-500 font-medium"
-                style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+          {/* SÉLECTEUR DU MODE D'AFFICHAGE & FILTRAGE AVANCÉ */}
+          <div className="p-4 rounded-2xl border space-y-4 shadow-xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div className="flex items-center justify-between flex-wrap gap-3 pb-3 border-b" style={{ borderColor: 'var(--border)' }}>
+              {!isReadOnly ? (
+                <div className="flex rounded-xl p-1 border gap-1 bg-slate-500/10" style={{ borderColor: 'var(--border)' }}>
+                  <button
+                    onClick={() => setViewMode('CLASS')}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                      viewMode === 'CLASS' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <School className="w-4 h-4" /> Vue par Classe
+                  </button>
+                  <button
+                    onClick={() => setViewMode('TEACHER')}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                      viewMode === 'TEACHER' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <User className="w-4 h-4" /> Vue par Enseignant
+                  </button>
+                  <button
+                    onClick={() => setViewMode('ROOM')}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                      viewMode === 'ROOM' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <MapPin className="w-4 h-4" /> Vue par Salle / Local
+                  </button>
+                  <button
+                    onClick={() => setViewMode('SUBJECT')}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                      viewMode === 'SUBJECT' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <BookOpen className="w-4 h-4" /> Vue par Discipline
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-xs font-black text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-3 py-1.5 rounded-xl border border-indigo-500/20">
+                  <User className="w-4 h-4" /> Mon emploi du temps (lecture seule)
+                </div>
               )}
+
+              {/* SÉLECTION DE VACATION : AVANT-MIDI vs APRÈS-MIDI */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs font-bold text-slate-500 shrink-0">Groupe d'Horaires :</span>
+                <button
+                  onClick={() => setVacation('MATIN')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
+                    vacation === 'MATIN' ? 'bg-amber-500 text-white shadow-xs' : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 hover:bg-slate-500/20'
+                  }`}
+                >
+                  <Sun className="w-3.5 h-3.5" /> Groupe d'Avant-Midi (Matin)
+                </button>
+                <button
+                  onClick={() => setVacation('APRES_MIDI')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
+                    vacation === 'APRES_MIDI' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 hover:bg-slate-500/20'
+                  }`}
+                >
+                  <Sunset className="w-3.5 h-3.5" /> Groupe d'Après-Midi
+                </button>
+                <button
+                  onClick={() => setVacation('SUR_MESURE')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
+                    vacation === 'SUR_MESURE' ? 'bg-purple-600 text-white shadow-xs' : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 hover:bg-slate-500/20'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" /> Sur Mesure / Soir
+                </button>
+              </div>
+            </div>
+
+            {/* FILTRES DYNAMIQUES */}
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              {viewMode === 'CLASS' && (
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 mb-1 block">Classe / Promotion</label>
+                  <CustomSelect
+                    value={selectedClassId}
+                    onChange={(v) => setSelectedClassId(v)}
+                    options={formatClassSelectOptions(filteredClasses)}
+                    placeholder="Sélectionner une classe..."
+                  />
+                </div>
+              )}
+
+              {viewMode === 'TEACHER' && !isReadOnly && (
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 mb-1 block">Professeur / Enseignant</label>
+                  <CustomSelect
+                    value={selectedTeacherId}
+                    onChange={(v) => setSelectedTeacherId(v)}
+                    options={[
+                      { value: 'ALL', label: 'Tous les professeurs' },
+                      ...teachers.map(t => ({ value: t.id, label: `${t.prenom} ${t.nom}` }))
+                    ]}
+                  />
+                </div>
+              )}
+
+              {viewMode === 'TEACHER' && isReadOnly && currentStaff && (
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 mb-1 block">Enseignant</label>
+                  <div className="px-3 py-2 rounded-xl border bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-xs font-bold" style={{ borderColor: 'var(--border)' }}>
+                    {currentStaff.prenom} {currentStaff.nom}
+                  </div>
+                </div>
+              )}
+
+              {viewMode === 'ROOM' && (
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 mb-1 block">Salle Physique / Local</label>
+                  <CustomSelect
+                    value={selectedRoomName}
+                    onChange={(v) => setSelectedRoomName(v)}
+                    options={[
+                      { value: 'ALL', label: 'Toutes les salles' },
+                      ...availableRooms.map(r => ({ value: r, label: `Local : ${r}` }))
+                    ]}
+                  />
+                </div>
+              )}
+
+              {viewMode === 'SUBJECT' && (
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 mb-1 block">Matière / Discipline</label>
+                  <CustomSelect
+                    value={selectedSubjectId}
+                    onChange={(v) => setSelectedSubjectId(v)}
+                    options={[
+                      { value: 'ALL', label: 'Toutes les matières' },
+                      ...subjects.map(s => ({ value: s.id, label: s.nom }))
+                    ]}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-500 mb-1 block">Cycle Scolaire</label>
+                <CustomSelect
+                  value={selectedCycle}
+                  onChange={(v) => setSelectedCycle(v)}
+                  options={[
+                    { value: 'ALL', label: 'Tous les Cycles' },
+                    { value: 'MATERNELLE', label: 'Cycle Maternelle' },
+                    { value: 'PRIMAIRE', label: 'Cycle Primaire' },
+                    { value: 'SECONDAIRE_CTEB', label: 'Cycle CTEB (7è / 8è EB)' },
+                    { value: 'HUMANITES', label: 'Cycle Humanités' },
+                  ]}
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-500 mb-1 block">Jour de la Semaine</label>
+                <CustomSelect
+                  value={selectedDay}
+                  onChange={(v) => setSelectedDay(v)}
+                  options={[
+                    { value: 'ALL', label: 'Toute la Semaine (Grille Complète)' },
+                    ...DAYS_OF_WEEK.map(d => ({ value: d, label: d }))
+                  ]}
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-500 mb-1 block">Recherche Filtre</label>
+                <div className="relative">
+                  <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Recherche Prof, Salle, Cours..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-8 py-1.5 rounded-xl border text-xs bg-slate-500/10 focus:outline-none focus:border-indigo-500 font-medium"
+                    style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                  />
+                  {searchQuery && (
+                    <button
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* TABLEAU HEBDOMADAIRE PRINCIPAL */}
+          <div
+            className="rounded-2xl border overflow-hidden shadow-xs"
+            id="schedule-print-section"
+            style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+          >
+            <div className="p-4 border-b flex items-center justify-between" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
+              <h3 className="font-black text-xs uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+                <Clock className="w-4 h-4 text-indigo-500" />
+                <span>
+                  Planning Hebdomadaire · {viewMode === 'CLASS' ? (currentClassObj?.nom || 'Classe') : viewMode === 'TEACHER' ? `Prof: ${teachers.find(t => t.id === selectedTeacherId)?.nom || 'Tous'}` : viewMode === 'ROOM' ? `Salle: ${selectedRoomName}` : `Matière: ${subjects.find(s => s.id === selectedSubjectId)?.nom || 'Toutes'}`} · {vacation === 'MATIN' ? "Groupe d'Avant-Midi" : "Groupe d'Après-Midi"}
+                </span>
+              </h3>
+              <span className="text-xs text-slate-400 font-medium">
+                {activeTimeSlots.filter(t => t.isBreak).length} Pauses configurées
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[850px]">
+                <thead>
+                  <tr className="border-b text-[11px] font-black uppercase text-slate-500" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
+                    <th className="p-3 w-44 text-center border-r" style={{ borderColor: 'var(--border)' }}>Tranche Horaire</th>
+                    {(selectedDay === 'ALL' ? DAYS_OF_WEEK : [selectedDay]).map(day => (
+                      <th key={day} className="p-3 text-center border-r font-black text-indigo-600 dark:text-indigo-400" style={{ borderColor: 'var(--border)' }}>
+                        {day}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y text-xs font-medium" style={{ borderColor: 'var(--border)' }}>
+                  {activeTimeSlots.map((slotTime, idx) => {
+                    if (slotTime.isBreak) {
+                      return (
+                        <tr key={idx} className="bg-amber-500/10 text-amber-700 dark:text-amber-300 font-bold border-y" style={{ borderColor: 'var(--border)' }}>
+                          <td className="p-3 text-center font-mono font-black border-r" style={{ borderColor: 'var(--border)' }}>
+                            {slotTime.debut} - {slotTime.fin}
+                          </td>
+                          <td colSpan={selectedDay === 'ALL' ? DAYS_OF_WEEK.length : 1} className="p-3 text-center tracking-wider text-xs font-black uppercase flex items-center justify-center gap-2">
+                            <Coffee className="w-4 h-4 text-amber-500" />
+                            <span>{slotTime.label}</span>
+                          </td>
+                        </tr>
+                      );
+                    }
+
+                    return (
+                      <tr key={idx} className="hover:bg-slate-500/5 transition-colors">
+                        <td className="p-3 text-center font-mono font-bold text-slate-500 border-r" style={{ borderColor: 'var(--border)' }}>
+                          <div>{slotTime.debut} - {slotTime.fin}</div>
+                          <span className="text-[9px] text-slate-400 font-normal">{slotTime.label}</span>
+                        </td>
+
+                        {(selectedDay === 'ALL' ? DAYS_OF_WEEK : [selectedDay]).map(day => {
+                          const matchingSlot = classSlots.find(s => s.jour === day && s.heureDebut === slotTime.debut);
+                          const actConfig = matchingSlot ? getActivityConfig(matchingSlot.typeActivite) : null;
+
+                          return (
+                            <td key={day} className="p-2 border-r align-top" style={{ borderColor: 'var(--border)' }}>
+                              {matchingSlot ? (
+                                <div className={`p-2.5 rounded-xl border space-y-1 relative group ${actConfig ? actConfig.bg : 'bg-indigo-500/15'} ${actConfig ? actConfig.border : 'border-indigo-500/30'}`}>
+                                  <div className="flex items-start justify-between gap-1">
+                                    <div className="min-w-0">
+                                      {matchingSlot.typeActivite && matchingSlot.typeActivite !== 'COURS' && (
+                                        <span className="inline-block px-1.5 py-0.2 rounded text-[9px] font-black uppercase mb-0.5 border"
+                                          style={{ background: `${actConfig?.color}20`, color: actConfig?.color, borderColor: `${actConfig?.color}40` }}>
+                                          {actConfig?.abbr}
+                                        </span>
+                                      )}
+                                      <span className="font-bold text-xs tracking-tight truncate block" style={{ color: 'var(--text-primary)' }}>
+                                        {matchingSlot.nomMatiere}
+                                      </span>
+                                    </div>
+                                    {!isReadOnly && (
+                                      <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-all">
+                                        <button
+                                          onClick={() => handleOpenEditSlot(matchingSlot)}
+                                          className="p-1 rounded text-indigo-500 hover:bg-indigo-500/20 cursor-pointer"
+                                          title="Modifier"
+                                        >
+                                          <Edit3 className="w-3 h-3" />
+                                        </button>
+                                        <button
+                                          onClick={() => handleDeleteSlot(matchingSlot.id)}
+                                          className="p-1 rounded text-rose-500 hover:bg-rose-500/20 cursor-pointer"
+                                          title="Supprimer"
+                                        >
+                                          <Trash2 className="w-3 h-3" />
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                  <p className="text-[10.5px] opacity-80 font-medium truncate flex items-center gap-1">
+                                    <User className="w-3 h-3 text-indigo-500" />
+                                    <span>{matchingSlot.nomProfesseur}</span>
+                                  </p>
+                                  <div className="flex items-center justify-between text-[9.5px] opacity-75 font-mono pt-0.5">
+                                    <span className="flex items-center gap-0.5">
+                                      <MapPin className="w-3 h-3 text-amber-500" />
+                                      <span>{matchingSlot.salle}</span>
+                                    </span>
+                                    <span>{matchingSlot.heureDebut}</span>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div
+                                  className={`h-16 rounded-xl border border-dashed flex items-center justify-center text-slate-400 opacity-40 ${isReadOnly ? '' : 'hover:opacity-100 hover:bg-indigo-500/10 cursor-pointer'}`}
+                                  style={{ borderColor: 'var(--border)' }}
+                                  onClick={!isReadOnly ? () => handleOpenAddForCell(day, slotTime.debut, slotTime.fin) : undefined}
+                                  title={isReadOnly ? 'Créneau libre' : 'Cliquer pour ajouter un cours ou une activité'}
+                                >
+                                  {!isReadOnly && <Plus className="w-4 h-4" />}
+                                </div>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* GRILLE HEBDOMADAIRE INTERACTIVE D'EMPLOI DU TEMPS */}
-      <div
-        className="rounded-2xl border overflow-hidden shadow-xs"
-        id="schedule-print-section"
-        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
-      >
-        <div className="p-4 border-b flex items-center justify-between" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
-          <h3 className="font-black text-xs uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
-            <Clock className="w-4 h-4 text-indigo-500" />
-            <span>
-              Planning Hebdomadaire · {viewMode === 'CLASS' ? (currentClassObj?.nom || 'Classe') : viewMode === 'TEACHER' ? `Prof: ${teachers.find(t => t.id === selectedTeacherId)?.nom || 'Tous'}` : viewMode === 'ROOM' ? `Salle: ${selectedRoomName}` : `Matière: ${subjects.find(s => s.id === selectedSubjectId)?.nom || 'Toutes'}`} · {vacation === 'MATIN' ? 'Équipe Matin' : 'Équipe Après-Midi'}
-            </span>
-          </h3>
-          <span className="text-xs text-slate-400 font-medium">
-            {activeTimeSlots.filter(t => t.isBreak).length} Pauses configurées
-          </span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[850px]">
-            <thead>
-              <tr className="border-b text-[11px] font-black uppercase text-slate-500" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
-                <th className="p-3 w-44 text-center border-r" style={{ borderColor: 'var(--border)' }}>Tranche Horaire</th>
-                {(selectedDay === 'ALL' ? DAYS_OF_WEEK : [selectedDay]).map(day => (
-                  <th key={day} className="p-3 text-center border-r font-black text-indigo-600 dark:text-indigo-400" style={{ borderColor: 'var(--border)' }}>
-                    {day}
-                  </th>
+      {/* ═══ ONGLET 2 : AFFECTATIONS & CHARGES ENSEIGNANTS ═══ */}
+      {activeTab === 'teachers' && (
+        <div className="space-y-4 animate-fade-in">
+          {activeConflicts.length > 0 && (
+            <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 space-y-2">
+              <div className="flex items-center gap-2 font-black text-sm">
+                <AlertTriangle className="w-5 h-5 animate-pulse" />
+                <span>{activeConflicts.length} conflit(s) d'horaire détecté(s) dans l'établissement !</span>
+              </div>
+              <ul className="text-xs space-y-1 pl-7 list-disc">
+                {activeConflicts.map((c, i) => (
+                  <li key={i}>{c.description}</li>
                 ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y text-xs font-medium" style={{ borderColor: 'var(--border)' }}>
-              {activeTimeSlots.map((slotTime, idx) => {
-                if (slotTime.isBreak) {
-                  return (
-                    <tr key={idx} className="bg-amber-500/10 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 font-bold border-y" style={{ borderColor: 'var(--border)' }}>
-                      <td className="p-3 text-center font-mono font-black border-r" style={{ borderColor: 'var(--border)' }}>
-                        {slotTime.debut} - {slotTime.fin}
-                      </td>
-                      <td colSpan={selectedDay === 'ALL' ? DAYS_OF_WEEK.length : 1} className="p-3 text-center tracking-wider text-xs font-black uppercase flex items-center justify-center gap-2">
-                        <Coffee className="w-4 h-4 text-amber-500" />
-                        <span>{slotTime.label}</span>
-                      </td>
-                    </tr>
-                  );
-                }
+              </ul>
+            </div>
+          )}
 
-                return (
-                  <tr key={idx} className="hover:bg-slate-500/5 transition-colors">
-                    {/* TRANCHE HORAIRE */}
-                    <td className="p-3 text-center font-mono font-bold text-slate-500 border-r" style={{ borderColor: 'var(--border)' }}>
-                      <div>{slotTime.debut} - {slotTime.fin}</div>
-                      <span className="text-[9px] text-slate-400 font-normal">{slotTime.label}</span>
-                    </td>
+          <div className="p-4 rounded-2xl border shadow-xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+                  Suivi de la Charge Horaire & Conflits des Enseignants ({teacherWorkloadData.length})
+                </h3>
+                <p className="text-[10px] text-slate-400">
+                  Contrôle des heures hebdomadaires attribuées à chaque professeur et détection immédiate des chevauchements.
+                </p>
+              </div>
+            </div>
 
-                    {/* JOURS DE LA SEMAINE */}
-                    {(selectedDay === 'ALL' ? DAYS_OF_WEEK : [selectedDay]).map(day => {
-                      const matchingSlot = classSlots.find(s => s.jour === day && s.heureDebut === slotTime.debut);
-
-                      return (
-                        <td key={day} className="p-2 border-r align-top" style={{ borderColor: 'var(--border)' }}>
-                          {matchingSlot ? (
-                            <div className={`p-2.5 rounded-xl border space-y-1 relative group ${matchingSlot.couleurBg || 'bg-indigo-500/15 border-indigo-500/30 text-indigo-700 dark:text-indigo-300'}`}>
-                              <div className="flex items-start justify-between gap-1">
-                                <span className="font-bold text-xs tracking-tight truncate block">{matchingSlot.nomMatiere}</span>
-                                {!isReadOnly && (
-                                  <button
-                                    onClick={() => handleDeleteSlot(matchingSlot.id)}
-                                    className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-rose-500 hover:bg-rose-500/20 transition-all cursor-pointer"
-                                    title="Supprimer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                              <p className="text-[10.5px] opacity-80 font-medium truncate flex items-center gap-1">
-                                <User className="w-3 h-3 text-indigo-500" />
-                                <span>{matchingSlot.nomProfesseur}</span>
+            <div className="overflow-x-auto">
+              <table className="modern-table w-full">
+                <thead>
+                  <tr className="table-sticky-header">
+                    <th className="text-left font-black">Enseignant</th>
+                    <th className="text-left font-black">Classes & Cours Attribués</th>
+                    <th className="text-center font-black">Volume Horaire (Semaine)</th>
+                    <th className="text-center font-black">Statut Charge</th>
+                    <th className="text-center font-black">Conflits Horaires</th>
+                    <th className="text-right font-black">Actions de Pilotage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {teacherWorkloadData.map((tw, idx) => {
+                    const aColor = AVATAR_COLORS[idx % AVATAR_COLORS.length];
+                    return (
+                      <tr key={tw.teacher.id} className="hover:bg-slate-500/5 transition-colors">
+                        <td>
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-[10px] font-black shrink-0 shadow-xs"
+                              style={{ background: aColor }}>
+                              {(tw.teacher.prenom[0] || '').toUpperCase()}{(tw.teacher.nom[0] || '').toUpperCase()}
+                            </div>
+                            <div>
+                              <p className="font-bold text-xs" style={{ color: 'var(--text-primary)' }}>
+                                {tw.teacher.prenom} {tw.teacher.nom}
                               </p>
-                              <div className="flex items-center justify-between text-[9.5px] opacity-75 font-mono pt-0.5">
-                                <span className="flex items-center gap-0.5">
-                                  <MapPin className="w-3 h-3 text-amber-500" />
-                                  <span>{matchingSlot.salle}</span>
+                              <p className="text-[10px] text-slate-400 font-mono">{tw.teacher.matricule || tw.teacher.role}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="max-w-xs space-y-1">
+                            <div className="flex items-center gap-1 flex-wrap">
+                              {tw.assignedClasses.slice(0, 3).map(c => (
+                                <span key={c} className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-300">
+                                  {c}
                                 </span>
-                                <span>{matchingSlot.heureDebut}</span>
-                              </div>
+                              ))}
+                              {tw.assignedClasses.length > 3 && (
+                                <span className="text-[9px] text-slate-400">+{tw.assignedClasses.length - 3}</span>
+                              )}
+                              {tw.assignedClasses.length === 0 && <span className="text-[10px] text-slate-400">Aucune classe</span>}
                             </div>
+                          </div>
+                        </td>
+                        <td className="text-center">
+                          <span className="font-black text-sm font-mono" style={{ color: tw.weeklyHours > 22 ? '#ef4444' : tw.weeklyHours >= 12 ? '#10b981' : '#f59e0b' }}>
+                            {tw.weeklyHours}h
+                          </span>
+                          <span className="text-[10px] text-slate-400 block font-medium">({tw.totalSlots} créneau{tw.totalSlots !== 1 ? 'x' : ''})</span>
+                        </td>
+                        <td className="text-center">
+                          {tw.status === 'OVERLOAD' ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/15 text-rose-600 border border-rose-500/30">
+                              Surcharge ({tw.weeklyHours}h)
+                            </span>
+                          ) : tw.status === 'UNDERLOAD' ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/15 text-amber-600 border border-amber-500/30">
+                              Sous-chargé ({tw.weeklyHours}h)
+                            </span>
                           ) : (
-                            <div
-                              className={`h-16 rounded-xl border border-dashed flex items-center justify-center text-slate-400 opacity-40 ${isReadOnly ? '' : 'hover:opacity-100 hover:bg-indigo-500/10 cursor-pointer'}`}
-                              style={{ borderColor: 'var(--border)' }}
-                              onClick={!isReadOnly ? () => handleOpenAddForCell(day, slotTime.debut, slotTime.fin) : undefined}
-                              title={isReadOnly ? 'Créneau libre' : 'Cliquer pour ajouter un cours'}
-                            >
-                              {!isReadOnly && <Plus className="w-4 h-4" />}
-                            </div>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-600 border border-emerald-500/30">
+                              Normale ({tw.weeklyHours}h)
+                            </span>
                           )}
                         </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                        <td className="text-center">
+                          {tw.hasConflicts ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white animate-pulse">
+                              <AlertTriangle className="w-3 h-3" /> {tw.conflicts.length} Conflit(s)
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-500">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Aucun
+                            </span>
+                          )}
+                        </td>
+                        <td className="text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => {
+                                setViewMode('TEACHER');
+                                setSelectedTeacherId(tw.teacher.id);
+                                setActiveTab('grid');
+                              }}
+                              className="px-2.5 py-1 rounded-lg border text-[10px] font-bold hover:bg-slate-500/10 cursor-pointer"
+                              style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                              title="Afficher la grille de cet enseignant"
+                            >
+                              Voir la Grille
+                            </button>
+                            {!isReadOnly && (
+                              <button
+                                onClick={() => {
+                                  setEditingSlot(null);
+                                  setFormData({
+                                    jour: 'Lundi',
+                                    heureDebut: activeTimeSlots.find(t => !t.isBreak)?.debut || '07:30',
+                                    heureFin: activeTimeSlots.find(t => !t.isBreak)?.fin || '08:15',
+                                    classeId: classes[0]?.id || '',
+                                    matiereId: '',
+                                    professeurId: tw.teacher.id,
+                                    salle: 'Salle principale',
+                                    typeActivite: 'COURS',
+                                    remarque: '',
+                                    vacation: vacation,
+                                  });
+                                  setShowModal(true);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black cursor-pointer inline-flex items-center gap-1"
+                              >
+                                <Plus className="w-3 h-3" /> Assigner Cours
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* MODALE DE CONFIGURATION DES HEURES ET PAUSES (CONTRÔLE INTÉGRAL PAR L'UTILISATEUR) */}
-      {showConfigModal &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in"
-            onClick={() => setShowConfigModal(false)}
-          >
-            <div
-              className="w-full max-w-xl rounded-2xl border shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
-              style={{ background: 'var(--sidebar-popover-bg)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-                <div className="flex items-center gap-2">
-                  <Settings className="w-5 h-5 text-indigo-500" />
-                  <h3 className="font-black text-base">Contrôle des Horaires & Pauses</h3>
-                </div>
-                <button onClick={() => setShowConfigModal(false)} className="p-1 rounded-lg hover:bg-slate-500/20 cursor-pointer">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="space-y-4 text-xs">
-                <p className="text-slate-400 font-medium">
-                  Définissez vous-même les tranches d'heures de cours et insérez les heures de pause pour la vacation <strong className="text-indigo-400">{vacation}</strong>.
+      {/* ═══ ONGLET 3 : CONFIGURATION DES HEURES & GROUPES (AVANT-MIDI / APRÈS-MIDI) ═══ */}
+      {activeTab === 'config' && (
+        <div className="space-y-4 animate-fade-in">
+          <div className="p-5 rounded-2xl border shadow-xs space-y-4" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b" style={{ borderColor: 'var(--border)' }}>
+              <div>
+                <h3 className="text-sm font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                  Définition des Horaires & Tranches par Groupe
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Configurez les heures de début, de fin et insérez les récréations pour le groupe actif.
                 </p>
-
-                {/* BOUTONS PRÉRÉGLAGES OFFICIELS RDC */}
-                <div className="flex items-center gap-2 pt-1 pb-2 flex-wrap">
-                  <span className="font-bold text-slate-500 text-[11px]">Modèles officiels RDC :</span>
-                  <button
-                    onClick={() => handleApplyPreset('SECONDAIRE')}
-                    className="px-2.5 py-1 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-bold text-[10.5px] cursor-pointer"
-                  >
-                    Secondaire (45 min · 1 pause)
-                  </button>
-                  <button
-                    onClick={() => handleApplyPreset('PRIMAIRE')}
-                    className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 font-bold text-[10.5px] cursor-pointer"
-                  >
-                    Primaire (08h-12h15 · 2 pauses)
-                  </button>
-                  <button
-                    onClick={() => handleApplyPreset('MATERNELLE')}
-                    className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-300 font-bold text-[10.5px] cursor-pointer"
-                  >
-                    Maternelle 8h (3 pauses)
-                  </button>
-                  <button
-                    onClick={() => handleApplyPreset('MATERNELLE_9H')}
-                    className="px-2.5 py-1 rounded-lg bg-pink-500/15 text-pink-600 dark:text-pink-300 font-bold text-[10.5px] cursor-pointer"
-                  >
-                    Maternelle 9h (3 pauses)
-                  </button>
-                </div>
-
-                {/* LISTE DES TRANCHES DÉFINIES AVEC BOUTON D'ÉDITION DIRECTE */}
-                <div className="space-y-2 max-h-60 overflow-y-auto p-2 rounded-xl border bg-slate-500/5" style={{ borderColor: 'var(--border)' }}>
-                  {activeTimeSlots.map(ts => (
-                    <div
-                      key={ts.id}
-                      className={`p-2.5 rounded-xl border flex items-center justify-between font-mono text-xs ${
-                        ts.isBreak ? 'bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-400 font-bold' : 'bg-slate-500/10 border-slate-500/20'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="font-black text-sm">{ts.debut} - {ts.fin}</span>
-                        <span>· {ts.label}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => handleEditTimeSlot(ts)}
-                          className="p-1 rounded text-indigo-500 hover:bg-indigo-500/20 cursor-pointer"
-                          title="Modifier cette tranche"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleRemoveCustomTimeSlot(ts.id)}
-                          className="p-1 rounded text-rose-500 hover:bg-rose-500/20 cursor-pointer"
-                          title="Supprimer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* FORMULAIRE D'AJOUT / ÉDITION D'UNE TRANCHE HORAIRE / PAUSE */}
-                <div className="p-4 rounded-xl border space-y-3 bg-slate-500/5" style={{ borderColor: 'var(--border)' }}>
-                  <h4 className="font-bold text-xs uppercase tracking-wider text-indigo-500">
-                    {editingTimeSlotId ? 'Modifier la Tranche Horaire' : 'Définir une Nouvelle Tranche Horaire / Pause'}
-                  </h4>
-                  
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="font-bold mb-1 block">Heure Début (ex: 07:30)</label>
-                      <input
-                        type="text"
-                        value={newSlotTime.debut}
-                        onChange={(e) => setNewSlotTime({ ...newSlotTime, debut: e.target.value })}
-                        placeholder="07:30"
-                        className="w-full px-3 py-1.5 rounded-xl border font-mono font-bold bg-slate-500/10 focus:outline-none"
-                        style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-                      />
-                    </div>
-                    <div>
-                      <label className="font-bold mb-1 block">Heure Fin (ex: 08:20)</label>
-                      <input
-                        type="text"
-                        value={newSlotTime.fin}
-                        onChange={(e) => setNewSlotTime({ ...newSlotTime, fin: e.target.value })}
-                        placeholder="08:20"
-                        className="w-full px-3 py-2 rounded-xl border font-mono font-bold bg-slate-500/10 focus:outline-none"
-                        style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="font-bold mb-1 block">Intitulé / Libellé de l'heure</label>
-                    <input
-                      type="text"
-                      value={newSlotTime.label}
-                      onChange={(e) => setNewSlotTime({ ...newSlotTime, label: e.target.value })}
-                      placeholder="ex: 1ère Heure de Math ou 2ème Pause Récréation"
-                      className="w-full px-3 py-2 rounded-xl border font-medium bg-slate-500/10 focus:outline-none"
-                      style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-1">
-                    <input
-                      type="checkbox"
-                      id="chk-break"
-                      checked={newSlotTime.isBreak}
-                      onChange={(e) => setNewSlotTime({ ...newSlotTime, isBreak: e.target.checked })}
-                      className="w-4 h-4 rounded text-indigo-600 cursor-pointer"
-                    />
-                    <label htmlFor="chk-break" className="font-bold text-amber-600 dark:text-amber-400 cursor-pointer">
-                      Marquer comme Pause / Récréation (Détente)
-                    </label>
-                  </div>
-
-                  <button
-                    onClick={handleSaveCustomTimeSlot}
-                    className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md cursor-pointer flex items-center justify-center gap-1.5"
-                  >
-                    <Plus className="w-4 h-4" /> {editingTimeSlotId ? 'Mettre à jour la Tranche' : 'Ajouter la Tranche Horaire'}
-                  </button>
-                </div>
               </div>
 
-              <div className="flex items-center justify-end pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
-                <button
-                  onClick={() => setShowConfigModal(false)}
-                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md cursor-pointer"
-                >
-                  Fermer & Appliquer
+              {/* Sélection du groupe pour configuration */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs font-bold text-slate-500">Groupe cible :</span>
+                <button onClick={() => setVacation('MATIN')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${vacation === 'MATIN' ? 'bg-amber-500 text-white shadow-xs' : 'bg-slate-500/10 text-slate-500'}`}>
+                  Avant-Midi (Matin)
+                </button>
+                <button onClick={() => setVacation('APRES_MIDI')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${vacation === 'APRES_MIDI' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-500/10 text-slate-500'}`}>
+                  Après-Midi
+                </button>
+                <button onClick={() => setVacation('SUR_MESURE')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${vacation === 'SUR_MESURE' ? 'bg-purple-600 text-white shadow-xs' : 'bg-slate-500/10 text-slate-500'}`}>
+                  Sur Mesure
                 </button>
               </div>
             </div>
-          </div>,
-          document.body
-        )}
 
-      {/* MODALE D'AJOUT / ÉDITION DE CRÉNEAU HORAIRE COURS */}
+            {/* Modèles officiels RDC en 1 clic */}
+            <div className="flex items-center gap-2 flex-wrap pt-1 pb-2">
+              <span className="font-bold text-slate-500 text-xs">Modèles officiels RDC :</span>
+              <button onClick={() => handleApplyPreset('SECONDAIRE')}
+                className="px-3 py-1 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-bold text-xs hover:bg-indigo-500/25 transition-all cursor-pointer">
+                Secondaire / Humanités (6h de 45 min · 1 récréation)
+              </button>
+              <button onClick={() => handleApplyPreset('PRIMAIRE')}
+                className="px-3 py-1 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 font-bold text-xs hover:bg-emerald-500/25 transition-all cursor-pointer">
+                Primaire (5h de 45 min · 2 récréations)
+              </button>
+              <button onClick={() => handleApplyPreset('MATERNELLE')}
+                className="px-3 py-1 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-300 font-bold text-xs hover:bg-rose-500/25 transition-all cursor-pointer">
+                Maternelle 8h (3 pauses)
+              </button>
+            </div>
+
+            {/* Liste des tranches actuelles */}
+            <div className="space-y-2 max-h-72 overflow-y-auto p-3 rounded-xl border bg-slate-500/5" style={{ borderColor: 'var(--border)' }}>
+              {activeTimeSlots.map(ts => (
+                <div key={ts.id}
+                  className={`p-3 rounded-xl border flex items-center justify-between font-mono text-xs ${
+                    ts.isBreak ? 'bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-400 font-bold' : 'bg-slate-500/10 border-slate-500/20'
+                  }`}>
+                  <div className="flex items-center gap-3">
+                    <span className="font-black text-sm">{ts.debut} - {ts.fin}</span>
+                    <span className="font-sans font-bold">· {ts.label}</span>
+                    {ts.isBreak && <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 font-sans font-black">Pause / Récréation</span>}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button onClick={() => handleEditTimeSlot(ts)}
+                      className="p-1 rounded text-indigo-500 hover:bg-indigo-500/20 cursor-pointer" title="Modifier">
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={() => handleRemoveCustomTimeSlot(ts.id)}
+                      className="p-1 rounded text-rose-500 hover:bg-rose-500/20 cursor-pointer" title="Supprimer">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Formulaire ajout / édition d'une tranche */}
+            <div className="p-4 rounded-xl border space-y-3 bg-slate-500/5" style={{ borderColor: 'var(--border)' }}>
+              <h4 className="font-bold text-xs uppercase tracking-wider text-indigo-500">
+                {editingTimeSlotId ? 'Modifier la Tranche Horaire' : 'Définir une Nouvelle Tranche Horaire / Pause'}
+              </h4>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-xs font-bold mb-1 block">Heure Début (ex: 07:30)</label>
+                  <input type="text" value={newSlotTime.debut} onChange={(e) => setNewSlotTime({ ...newSlotTime, debut: e.target.value })}
+                    placeholder="07:30" className="w-full px-3 py-2 rounded-xl border font-mono font-bold bg-slate-500/10 focus:outline-none" style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }} />
+                </div>
+                <div>
+                  <label className="text-xs font-bold mb-1 block">Heure Fin (ex: 08:15)</label>
+                  <input type="text" value={newSlotTime.fin} onChange={(e) => setNewSlotTime({ ...newSlotTime, fin: e.target.value })}
+                    placeholder="08:15" className="w-full px-3 py-2 rounded-xl border font-mono font-bold bg-slate-500/10 focus:outline-none" style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }} />
+                </div>
+                <div>
+                  <label className="text-xs font-bold mb-1 block">Libellé (ex: 1ère Heure ou Récréation)</label>
+                  <input type="text" value={newSlotTime.label} onChange={(e) => setNewSlotTime({ ...newSlotTime, label: e.target.value })}
+                    placeholder="1ère Heure..." className="w-full px-3 py-2 rounded-xl border font-medium bg-slate-500/10 focus:outline-none" style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }} />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <label className="flex items-center gap-2 cursor-pointer text-xs font-bold">
+                  <input type="checkbox" checked={newSlotTime.isBreak} onChange={(e) => setNewSlotTime({ ...newSlotTime, isBreak: e.target.checked })}
+                    className="w-4 h-4 rounded text-indigo-600 focus:ring-0 cursor-pointer" />
+                  <span>Marquer comme Pause / Récréation (aucun cours pendant cette tranche)</span>
+                </label>
+
+                <div className="flex items-center gap-2">
+                  {editingTimeSlotId && (
+                    <button onClick={() => { setEditingTimeSlotId(null); setNewSlotTime({ debut: '07:30', fin: '08:15', label: '', isBreak: false }); }}
+                      className="px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer" style={{ borderColor: 'var(--border)' }}>
+                      Annuler
+                    </button>
+                  )}
+                  <button onClick={handleSaveCustomTimeSlot}
+                    className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-xs cursor-pointer">
+                    {editingTimeSlotId ? 'Mettre à jour la tranche' : 'Ajouter la tranche'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ ONGLET 4 : AUTRES ACTIVITÉS & ÉVÉNEMENTS ═══ */}
+      {activeTab === 'activities' && (
+        <div className="space-y-4 animate-fade-in">
+          <div className="p-4 rounded-2xl border shadow-xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+                  Activités Spéciales & Parascolaires ({specialActivitiesSlots.length})
+                </h3>
+                <p className="text-[10px] text-slate-400">
+                  Rassemblements, séances de sport, ateliers en laboratoire, études dirigées et cultes scolaires.
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  setEditingSlot(null);
+                  setFormData({
+                    jour: 'Lundi',
+                    heureDebut: '07:15',
+                    heureFin: '07:45',
+                    classeId: classes[0]?.id || '',
+                    matiereId: '',
+                    professeurId: '',
+                    salle: "Cour d'Honneur",
+                    typeActivite: 'RASSEMBLEMENT',
+                    remarque: 'Montée des Couleurs et communication de la direction',
+                    vacation: vacation,
+                  });
+                  setShowModal(true);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-xs font-black shadow-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Programmer une Activité
+              </button>
+            </div>
+
+            {specialActivitiesSlots.length === 0 ? (
+              <div className="p-8 text-center rounded-xl border text-xs text-slate-400" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                Aucune activité spéciale programmée. Utilisez le bouton ci-dessus pour planifier un rassemblement, du sport ou une séance de labo.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {specialActivitiesSlots.map(slot => {
+                  const cfg = getActivityConfig(slot.typeActivite);
+                  const Icon = cfg.icon;
+                  return (
+                    <div key={slot.id} className={`p-4 rounded-2xl border space-y-2 ${cfg.bg} ${cfg.border}`}>
+                      <div className="flex items-center justify-between">
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase border"
+                          style={{ background: `${cfg.color}25`, color: cfg.color, borderColor: `${cfg.color}40` }}>
+                          {cfg.label}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button onClick={() => handleOpenEditSlot(slot)} className="p-1 rounded text-indigo-500 hover:bg-indigo-500/20 cursor-pointer">
+                            <Edit3 className="w-3 h-3" />
+                          </button>
+                          <button onClick={() => handleDeleteSlot(slot.id)} className="p-1 rounded text-rose-500 hover:bg-rose-500/20 cursor-pointer">
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <h4 className="font-black text-sm" style={{ color: 'var(--text-primary)' }}>{slot.nomMatiere}</h4>
+
+                      <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold">{slot.jour}</span>
+                          <span className="font-mono">{slot.heureDebut} - {slot.heureFin}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                          <span>Classe : <strong className="text-indigo-400">{slot.nomClasse}</strong></span>
+                          <span>Lieu : {slot.salle}</span>
+                        </div>
+                        {slot.nomProfesseur && (
+                          <div className="text-[11px] text-slate-500 pt-1 border-t border-slate-500/20">
+                            Encadrant : {slot.nomProfesseur}
+                          </div>
+                        )}
+                        {slot.remarque && (
+                          <p className="text-[10px] italic text-slate-400 pt-0.5">
+                            "{slot.remarque}"
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ═══ MODALE D'AJOUT / ÉDITION DE CRÉNEAU / ACTIVITÉ ═══ */}
       {showModal &&
         createPortal(
           <div
@@ -1241,47 +1617,81 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
             onClick={() => setShowModal(false)}
           >
             <div
-              className="w-full max-w-md rounded-2xl border shadow-2xl p-6 space-y-4"
-              style={{ background: 'var(--sidebar-popover-bg)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              className="w-full max-w-xl rounded-2xl border shadow-2xl p-6 space-y-4 max-h-[92vh] overflow-y-auto"
+              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-                <h3 className="font-black text-base">Ajouter un Créneau Horaire</h3>
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-indigo-500" />
+                  <h3 className="font-black text-base">
+                    {editingSlot ? 'Modifier le Créneau' : 'Programmer un Cours ou une Activité'}
+                  </h3>
+                </div>
                 <button onClick={() => setShowModal(false)} className="p-1 rounded-lg hover:bg-slate-500/20 cursor-pointer">
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="space-y-3 text-xs">
+              <div className="space-y-3.5 text-xs">
+                {/* Choix du type de créneau (Cours vs Activités spéciales) */}
                 <div>
-                  <label className="font-bold mb-1 block">Classe / Promotion</label>
-                  <CustomSelect
-                    value={formData.classeId}
-                    onChange={(v) => {
-                      const cl = classes.find(c => c.id === v);
-                      setFormData(prev => ({
-                        ...prev,
-                        classeId: v,
-                        matiereId: '',
-                        professeurId: '',
-                        salle: prev.salle || cl?.salle || currentClassObj?.salle || 'Salle B-06',
-                      }));
-                    }}
-                    options={formatClassSelectOptions(classes)}
-                    placeholder="Sélectionner une classe..."
-                  />
+                  <label className="font-bold mb-1.5 block">Nature du créneau</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {ACTIVITY_TYPES.map(act => (
+                      <button
+                        key={act.value}
+                        type="button"
+                        onClick={() => handleActivityTypeChange(act.value)}
+                        className={`p-2 rounded-xl text-left border transition-all cursor-pointer ${
+                          formData.typeActivite === act.value
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : 'border-slate-200 dark:border-slate-800 hover:bg-slate-500/10'
+                        }`}
+                      >
+                        <span className="font-black text-[11px] block truncate">{act.abbr}</span>
+                        <span className={`text-[9px] truncate block ${formData.typeActivite === act.value ? 'text-indigo-100' : 'text-slate-400'}`}>
+                          {act.label}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                <div>
-                  <label className="font-bold mb-1 block">Jour de la Semaine</label>
-                  <CustomSelect
-                    value={formData.jour}
-                    onChange={(v) => setFormData({ ...formData, jour: v as any })}
-                    options={DAYS_OF_WEEK.map(d => ({ value: d, label: d }))}
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold mb-1 block">Groupe d'Horaires</label>
+                    <CustomSelect
+                      value={formData.vacation}
+                      onChange={(v) => setFormData({ ...formData, vacation: v as any })}
+                      options={[
+                        { value: 'MATIN', label: "Avant-Midi (Matin)" },
+                        { value: 'APRES_MIDI', label: "Après-Midi" },
+                        { value: 'SUR_MESURE', label: "Sur Mesure" },
+                      ]}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold mb-1 block">Classe / Promotion</label>
+                    <CustomSelect
+                      value={formData.classeId || selectedClassId}
+                      onChange={(v) => setFormData({ ...formData, classeId: v })}
+                      options={formatClassSelectOptions(classes)}
+                      placeholder="Sélectionner une classe..."
+                    />
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="font-bold mb-1 block">Jour de la Semaine</label>
+                    <CustomSelect
+                      value={formData.jour}
+                      onChange={(v) => setFormData({ ...formData, jour: v as any })}
+                      options={DAYS_OF_WEEK.map(d => ({ value: d, label: d }))}
+                    />
+                  </div>
                   <div>
                     <label className="font-bold mb-1 block">Heure Début</label>
                     <CustomSelect
@@ -1300,42 +1710,78 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                   </div>
                 </div>
 
-                <div>
-                  <label className="font-bold mb-1 flex items-center gap-1">
-                    <span className="font-bold">Cours / Matière</span>
-                    <span className="text-[10px] text-slate-500">({availableModalSubjects.length} trouvé(s) pour {modalClassObj?.nom || 'cette classe'})</span>
-                  </label>
-                  <CustomSelect
-                    value={formData.matiereId}
-                    onChange={handleMatiereChange}
-                    options={[
-                      { value: '', label: '— Choisir un cours —' },
-                      ...availableModalSubjects.map(s => ({ value: s.id, label: `${s.nom} (Max ${s.maxScore} pts)` }))
-                    ]}
-                    placeholder="Choisir le cours..."
-                  />
+                {formData.typeActivite === 'COURS' || formData.typeActivite === 'TP_LABO' ? (
+                  <div>
+                    <label className="font-bold mb-1 flex items-center justify-between">
+                      <span>Cours / Discipline académique</span>
+                      <span className="text-[10px] text-slate-400">({availableModalSubjects.length} disponible(s))</span>
+                    </label>
+                    <CustomSelect
+                      value={formData.matiereId}
+                      onChange={handleMatiereChange}
+                      options={[
+                        { value: '', label: '— Choisir un cours —' },
+                        ...availableModalSubjects.map(s => ({ value: s.id, label: `${s.nom} (Max ${s.maxScore} pts)` }))
+                      ]}
+                      placeholder="Choisir le cours..."
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="font-bold mb-1 block">Intitulé de l'Activité Spéciale</label>
+                    <input
+                      type="text"
+                      value={formData.matiereId ? subjects.find(s => s.id === formData.matiereId)?.nom || '' : ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormData(prev => ({ ...prev, matiereId: val }));
+                      }}
+                      placeholder={
+                        formData.typeActivite === 'SPORT' ? 'Ex: Football & Athlétisme (Gymnase)' :
+                        formData.typeActivite === 'RASSEMBLEMENT' ? 'Ex: Rassemblement & Montée des Couleurs' :
+                        formData.typeActivite === 'ETUDE' ? 'Ex: Étude Dirigée & Préparation Devoirs' :
+                        'Ex: Pastorale & Méditation'
+                      }
+                      className="w-full px-3 py-2 rounded-xl border font-bold bg-slate-500/10 focus:outline-none"
+                      style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold mb-1 block">Enseignant / Encadrant Titulaire</label>
+                    <CustomSelect
+                      value={formData.professeurId}
+                      onChange={(v) => setFormData({ ...formData, professeurId: v })}
+                      options={[
+                        { value: '', label: '— Choisir un enseignant —' },
+                        ...relevantTeachers.map(t => ({ value: t.id, label: `${t.prenom} ${t.nom}` }))
+                      ]}
+                      placeholder="Sélectionner l'enseignant..."
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold mb-1 block">Salle / Local / Terrain</label>
+                    <input
+                      type="text"
+                      value={formData.salle}
+                      onChange={(e) => setFormData({ ...formData, salle: e.target.value })}
+                      placeholder="ex: Salle B-06, Labo Info, Terrain de sport"
+                      className="w-full px-3 py-2 rounded-xl border font-medium bg-slate-500/10 focus:outline-none"
+                      style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                    />
+                  </div>
                 </div>
 
                 <div>
-                  <label className="font-bold mb-1 block">Enseignant / Professeur Titulaire</label>
-                  <CustomSelect
-                    value={formData.professeurId}
-                    onChange={(v) => setFormData({ ...formData, professeurId: v })}
-                    options={[
-                      { value: '', label: '— Choisir un enseignant —' },
-                      ...relevantTeachers.map(t => ({ value: t.id, label: `${t.prenom} ${t.nom} (${t.role})` }))
-                    ]}
-                    placeholder="Sélectionner l'enseignant..."
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold mb-1 block">Salle / Local d'Étude</label>
+                  <label className="font-bold mb-1 block">Remarque ou consignes particulières (optionnel)</label>
                   <input
                     type="text"
-                    value={formData.salle}
-                    onChange={(e) => setFormData({ ...formData, salle: e.target.value })}
-                    placeholder="ex: Salle B-06 ou Labo Info"
+                    value={formData.remarque}
+                    onChange={(e) => setFormData({ ...formData, remarque: e.target.value })}
+                    placeholder="Ex: Tenue de sport exigée, blouse de laboratoire, etc."
                     className="w-full px-3 py-2 rounded-xl border font-medium bg-slate-500/10 focus:outline-none"
                     style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
@@ -1354,7 +1800,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                   onClick={handleSaveSlot}
                   className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md cursor-pointer"
                 >
-                  Enregistrer le Créneau
+                  {editingSlot ? 'Mettre à jour le créneau' : 'Enregistrer le créneau'}
                 </button>
               </div>
             </div>
@@ -1362,6 +1808,171 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
           document.body
         )}
 
+      {/* ═══ MODALE APERÇU IMPRESSION DIRECTE (FORMAT PAPIER A4 PAYSAGE) ═══ */}
+      {showPrintModal &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-[2px] animate-fade-in"
+            onClick={() => setShowPrintModal(false)}
+          >
+            <div
+              className="w-full max-w-5xl rounded-2xl border shadow-2xl p-6 space-y-4 max-h-[95vh] overflow-y-auto"
+              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b no-print" style={{ borderColor: 'var(--border)' }}>
+                <div className="flex items-center gap-2">
+                  <Printer className="w-5 h-5 text-indigo-500" />
+                  <h3 className="font-black text-base" style={{ color: 'var(--text-primary)' }}>
+                    Aperçu avant Impression · Grille Officielle A4
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => window.print()}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4" /> Lancer l'Impression
+                  </button>
+                  <button onClick={() => setShowPrintModal(false)} className="p-1 rounded-lg hover:bg-slate-500/20 text-slate-400">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* DOCUMENT IMPRIMABLE OFFICIEL (CLASS printable-document) */}
+              <div className="printable-document p-6 bg-white text-slate-900 rounded-xl border border-slate-300 shadow-sm space-y-4 font-sans">
+                {/* En-tête officiel RDC EPST */}
+                <div className="border-b-2 border-slate-900 pb-3">
+                  <div className="flex items-start justify-between text-left">
+                    <div>
+                      <p className="text-[10px] font-black uppercase tracking-wider text-slate-700">RÉPUBLIQUE DÉMOCRATIQUE DU CONGO</p>
+                      <p className="text-[9px] font-bold text-slate-600">MINISTÈRE DE L'ÉDUCATION NATIONALE ET NOUVELLE CITOYENNETÉ</p>
+                      <p className="text-[9px] text-slate-500">PROVINCE ÉDUCATIONNELLE DE KINSHASA · ÉTABLISSEMENT ECOLISA</p>
+                    </div>
+                    <div className="text-center">
+                      <h2 className="text-base font-black tracking-tight uppercase text-slate-900">GRILLE HORAIRE & EMPLOI DU TEMPS OFFICIEL</h2>
+                      <p className="text-xs font-black text-indigo-800">
+                        {vacation === 'MATIN' ? "GROUPE D'AVANT-MIDI (MATIN)" : vacation === 'APRES_MIDI' ? "GROUPE D'APRÈS-MIDI" : "HORAIRE SPÉCIAL"}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] font-bold text-slate-700">{activeSchoolYear || 'Année 2026-2027'}</p>
+                      <p className="text-[9px] text-slate-500">Établi le {new Date().toLocaleDateString('fr-CD')}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-300 text-xs">
+                    <div>
+                      <span className="font-bold text-slate-600">Classe / Promotion : </span>
+                      <strong className="text-slate-900">{currentClassObj?.nom || 'Toutes classes'}</strong>
+                      {currentClassObj?.optionCode && currentClassObj.optionCode !== 'TRONC_COMMUN' && (
+                        <span className="text-slate-600 font-medium"> ({getOptionLabel(currentClassObj.optionCode)})</span>
+                      )}
+                    </div>
+                    {currentClassObj?.professeurTitulaire && (
+                      <div>
+                        <span className="font-bold text-slate-600">Titulaire : </span>
+                        <strong className="text-slate-900">{currentClassObj.professeurTitulaire}</strong>
+                      </div>
+                    )}
+                    {currentClassObj?.salle && (
+                      <div>
+                        <span className="font-bold text-slate-600">Local fixe : </span>
+                        <span className="font-mono font-bold text-slate-900">{currentClassObj.salle}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Grille complète avec toutes les heures et cours */}
+                <table className="w-full border-collapse border border-slate-400 text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 border-b border-slate-400 text-[10px] font-black uppercase text-slate-800">
+                      <th className="border border-slate-400 p-2 text-center w-32">Heure & Période</th>
+                      {DAYS_OF_WEEK.map(d => (
+                        <th key={d} className="border border-slate-400 p-2 text-center font-black">
+                          {d}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeTimeSlots.map(ts => {
+                      if (ts.isBreak) {
+                        return (
+                          <tr key={ts.id} className="bg-amber-50/70 border border-slate-400 text-center font-bold">
+                            <td className="border border-slate-400 p-2 font-mono font-black text-[10px] text-amber-900">
+                              {ts.debut} - {ts.fin}
+                            </td>
+                            <td colSpan={DAYS_OF_WEEK.length} className="border border-slate-400 p-2 font-black uppercase text-amber-900 tracking-wider">
+                              — {ts.label || 'RÉCRÉATION / PAUSE GÉNÉRALE'} —
+                            </td>
+                          </tr>
+                        );
+                      }
+
+                      return (
+                        <tr key={ts.id} className="border border-slate-400">
+                          <td className="border border-slate-400 p-2 text-center font-mono font-bold text-[10px] bg-slate-50">
+                            <div>{ts.debut} - {ts.fin}</div>
+                            <div className="text-[9px] text-slate-500 font-normal">{ts.label}</div>
+                          </td>
+                          {DAYS_OF_WEEK.map(day => {
+                            const slot = classSlots.find(s => s.jour === day && s.heureDebut === ts.debut);
+                            if (!slot) return <td key={day} className="border border-slate-400 p-2 text-center text-slate-300">—</td>;
+
+                            return (
+                              <td key={day} className="border border-slate-400 p-2 align-top text-center">
+                                <div className="font-bold text-slate-900 text-xs">
+                                  {slot.typeActivite && slot.typeActivite !== 'COURS' && (
+                                    <span className="font-black text-[9px] uppercase mr-1 text-indigo-800">
+                                      [{slot.typeActivite}]
+                                    </span>
+                                  )}
+                                  {slot.nomMatiere}
+                                </div>
+                                {slot.nomProfesseur && (
+                                  <div className="text-[10px] text-slate-600 mt-0.5">
+                                    {slot.nomProfesseur}
+                                  </div>
+                                )}
+                                {slot.salle && (
+                                  <div className="text-[9px] font-mono text-slate-500 mt-0.5">
+                                    {slot.salle}
+                                  </div>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+
+                {/* Bloc des signatures officielles EPST */}
+                <div className="pt-6 border-t border-slate-300 grid grid-cols-3 gap-6 text-center text-xs">
+                  <div>
+                    <p className="font-bold text-slate-700 mb-10">Le Délégué de Classe</p>
+                    <p className="text-[10px] text-slate-400 font-mono">(Signature)</p>
+                  </div>
+                  <div>
+                    <p className="font-bold text-slate-700 mb-10">Le Professeur Titulaire</p>
+                    <p className="text-[10px] text-slate-400 font-mono">(Signature)</p>
+                  </div>
+                  <div>
+                    <p className="font-bold text-slate-700 mb-10">Le Préfet des Études / Directeur</p>
+                    <p className="text-[10px] text-slate-400 font-mono">(Sceau & Visa Officiel)</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* ═══ MODALE D'EXPORTATION PDF ═══ */}
       <ScheduleExportModal
         isOpen={showExportModal}
         onClose={() => setShowExportModal(false)}

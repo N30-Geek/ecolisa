@@ -22,10 +22,10 @@ interface ScheduleExportModalProps {
 }
 
 const VACATION_OPTIONS = [
-  { value: 'MATIN', label: 'Matin' },
-  { value: 'APRES_MIDI', label: 'Après-Midi' },
-  { value: 'SOIR', label: 'Soir' },
-  { value: 'SUR_MESURE', label: 'Sur Mesure' },
+  { value: 'MATIN', label: "Groupe d'Avant-Midi (Matin)" },
+  { value: 'APRES_MIDI', label: "Groupe d'Après-Midi" },
+  { value: 'SOIR', label: "Groupe du Soir" },
+  { value: 'SUR_MESURE', label: "Sur Mesure" },
 ];
 
 const DAYS_OF_WEEK = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
@@ -309,16 +309,17 @@ async function exportScheduleToPDF(job: ScheduleExportJob) {
   doc.text(title, pageWidth / 2, 15, { align: 'center' });
 
   doc.setFontSize(10);
-  const subtitle = `Vacation : ${job.vacation} — Généré le ${new Date().toLocaleDateString('fr-FR')}`;
+  const vacationLabel = job.vacation === 'MATIN' ? "Groupe d'Avant-Midi (Matin)" : job.vacation === 'APRES_MIDI' ? "Groupe d'Après-Midi" : job.vacation === 'SOIR' ? "Groupe du Soir" : "Sur Mesure";
+  const subtitle = `RDC · EPST · ${vacationLabel} · ${job.activeSchoolYear || 'Année Scolaire'} · Généré le ${new Date().toLocaleDateString('fr-CD')}`;
   doc.text(subtitle, pageWidth / 2, 22, { align: 'center' });
 
   const days = DAYS_OF_WEEK;
-  const head = ['Horaire', ...days];
+  const head = ['Horaire / Période', ...days];
 
   const body: any[] = [];
   for (const ts of timeSlots) {
     if (ts.isBreak) {
-      const row = [`${ts.debut} - ${ts.fin}\n${ts.label}`, ...Array(days.length).fill('— PAUSE —')];
+      const row = [`${ts.debut} - ${ts.fin}\n${ts.label || 'Pause'}`, ...Array(days.length).fill('— RÉCRÉATION / PAUSE —')];
       body.push(row);
       continue;
     }
@@ -327,19 +328,27 @@ async function exportScheduleToPDF(job: ScheduleExportJob) {
     for (const day of days) {
       const slot = slots.find(s => s.jour === day && s.heureDebut === ts.debut && !ts.isBreak);
       if (!slot) {
-        row.push('');
+        row.push('—');
         continue;
       }
 
       const subject = job.subjects.find(s => s.id === slot.matiereId);
-      const matiere = slot.nomMatiere || (subject?.nom) || 'Matière';
-      const code = subject?.code ? `\n${subject.code}` : '';
+      const isSpecial = slot.typeActivite && slot.typeActivite !== 'COURS';
+      const actPrefix = slot.typeActivite === 'SPORT' ? '[EPS] ' :
+        slot.typeActivite === 'TP_LABO' ? '[TP/Labo] ' :
+        slot.typeActivite === 'RASSEMBLEMENT' ? '[Rassemblement] ' :
+        slot.typeActivite === 'ETUDE' ? '[Étude] ' :
+        slot.typeActivite === 'CULTE' ? '[Culte] ' :
+        slot.typeActivite === 'AUTRE' ? '[Activité] ' : '';
+
+      const matiere = `${actPrefix}${slot.nomMatiere || (subject?.nom) || 'Matière'}`;
+      const code = subject?.code && !isSpecial ? `\n(${subject.code})` : '';
 
       let cell = `${matiere}${code}`;
 
       if (profile === 'ENSEIGNANT') {
         const cls = job.classes.find(c => c.id === slot.classeId);
-        const room = slot.salle ? `\nSalle ${slot.salle}` : '';
+        const room = slot.salle ? `\nSalle: ${slot.salle}` : '';
         const className = cls ? `\n${cls.nom}` : '';
         cell += `${className}${room}`;
       }
@@ -347,7 +356,7 @@ async function exportScheduleToPDF(job: ScheduleExportJob) {
       if (profile === 'CHEF') {
         const prof = job.teachers.find(t => t.id === slot.professeurId);
         const profName = slot.nomProfesseur || (prof ? `${prof.prenom} ${prof.nom}` : 'Enseignant');
-        const room = slot.salle ? `\nSalle ${slot.salle}` : '';
+        const room = slot.salle ? `\nSalle: ${slot.salle}` : '';
         cell += `\n${profName}${room}`;
       }
 

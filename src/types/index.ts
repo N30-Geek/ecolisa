@@ -48,6 +48,7 @@ export interface ClasseScolaire {
   nombreEleves: number;
   capacite?: number;
   professeurTitulaire: string;
+  vacationDefaut?: VacationHoraire;
 
   // Gestion multi-salles / multi-options / multi-promotions
   salles?: string[];
@@ -355,6 +356,8 @@ export interface HoraireCreneau {
   ordre?: number;
 }
 
+export type TypeActiviteHoraire = 'COURS' | 'SPORT' | 'TP_LABO' | 'RASSEMBLEMENT' | 'ETUDE' | 'CULTE' | 'AUTRE';
+
 export interface ScheduleSlot {
   id: string;
   schoolYearId?: string;
@@ -370,6 +373,8 @@ export interface ScheduleSlot {
   nomProfesseur: string;
   salle: string;
   couleurBg?: string;
+  typeActivite?: TypeActiviteHoraire;
+  remarque?: string;
 }
 
 export interface BulletinEleve {
