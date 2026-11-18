@@ -1246,7 +1246,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 return (
                   <div
                     key={c.id}
-                    className="p-5 rounded-none border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5 group"
+                    className="p-5 rounded-none border shadow-sm hover:shadow-md hover:border-indigo-500/40 transition-all duration-150 space-y-3.5 group"
                     style={{ background: 'var(--bg-surface)' }}
                   >
                     <div className="flex items-center justify-between">
@@ -1357,7 +1357,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
           {/* Grille des 4 Cycles EPST */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Cycle Maternelle */}
-            <div className="p-6 rounded-none border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
+            <div className="p-6 rounded-none border shadow-sm hover:shadow-md hover:border-indigo-500/40 transition-all duration-150 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
               <div className="flex items-center justify-between">
                 <span className="px-2.5 py-0.5 rounded-none text-[10px] font-semibold uppercase bg-rose-500/15 text-rose-600 dark:text-rose-400">
                   Cycle Maternelle
@@ -1375,7 +1375,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
             </div>
 
             {/* Cycle Primaire */}
-            <div className="p-6 rounded-none border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
+            <div className="p-6 rounded-none border shadow-sm hover:shadow-md hover:border-indigo-500/40 transition-all duration-150 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
               <div className="flex items-center justify-between">
                 <span className="px-2.5 py-0.5 rounded-none text-[10px] font-semibold uppercase bg-sky-500/15 text-sky-600 dark:text-sky-400">
                   Cycle Primaire
@@ -1393,7 +1393,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
             </div>
 
             {/* Cycle Terminal d'Éducation de Base (CTEB) */}
-            <div className="p-6 rounded-none border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
+            <div className="p-6 rounded-none border shadow-sm hover:shadow-md hover:border-indigo-500/40 transition-all duration-150 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
               <div className="flex items-center justify-between">
                 <span className="px-2.5 py-0.5 rounded-none text-[10px] font-semibold uppercase bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
                   Cycle CTEB (7e & 8e)
@@ -1411,7 +1411,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
             </div>
 
             {/* Cycle Humanités Générales & Techniques */}
-            <div className="p-6 rounded-none border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
+            <div className="p-6 rounded-none border shadow-sm hover:shadow-md hover:border-indigo-500/40 transition-all duration-150 space-y-3.5" style={{ background: 'var(--bg-surface)' }}>
               <div className="flex items-center justify-between">
                 <span className="px-2.5 py-0.5 rounded-none text-[10px] font-semibold uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                   Humanités Générales & Tech.
@@ -1990,7 +1990,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 {sallesPagination.paginated.map(s => (
                   <div
                     key={s.id}
-                    className="p-5 rounded-none border-0 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-3.5"
+                    className="p-5 rounded-none border shadow-sm hover:shadow-md hover:border-indigo-500/40 transition-all duration-150 space-y-3.5"
                     style={{ background: 'var(--bg-surface)' }}
                   >
                     <div className="flex items-center justify-between">
@@ -2052,11 +2052,11 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
       {/* ── MODALE DÉTAIL CLASSE : LISTE ÉLÈVES INSCRITS DANS LA PROMOTION ── */}
       {selectedClassDetail && createPortal(
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in select-none"
           onClick={() => setSelectedClassDetail(null)}
         >
           <div
-            className="w-full max-w-3xl rounded-none border shadow-xs overflow-hidden flex flex-col max-h-[85vh] transition-all"
+            className="w-full max-w-4xl rounded-none border shadow-2xl overflow-hidden animate-scale-in flex flex-col max-h-[85vh] transition-all"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
             onClick={e => e.stopPropagation()}
           >
@@ -2180,11 +2180,11 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
       {/* ── MODALE RECONDUCTION DE STRUCTURE SCOLAIRE ── */}
       {isReconductModalOpen && createPortal(
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in select-none"
           onClick={() => setIsReconductModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-none shadow-2xl border p-6 space-y-5"
+            className="w-full max-w-2xl rounded-none shadow-2xl border p-6 space-y-5 animate-scale-in"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
             onClick={e => e.stopPropagation()}
           >
@@ -2303,7 +2303,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
 
       {/* ── CONFIRMATION SUPPRESSION OPTION ── */}
       {deleteOptionCode && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none" onClick={() => setDeleteOptionCode(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in select-none" onClick={() => setDeleteOptionCode(null)}>
           <div
             className="w-full max-w-md rounded-none shadow-2xl border p-6 space-y-4 text-center"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
@@ -2340,7 +2340,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
 
       {/* ── CONFIRMATION SUPPRESSION CLASSE ── */}
       {deleteClassId && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none" onClick={() => setDeleteClassId(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in select-none" onClick={() => setDeleteClassId(null)}>
           <div
             className="w-full max-w-md rounded-none shadow-2xl border p-6 space-y-4 text-center"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
@@ -2377,7 +2377,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
 
       {/* ── CONFIRMATION SUPPRESSION SALLE ── */}
       {deleteRoomId && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none" onClick={() => setDeleteRoomId(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in select-none" onClick={() => setDeleteRoomId(null)}>
           <div
             className="w-full max-w-md rounded-none shadow-2xl border p-6 space-y-4 text-center"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}

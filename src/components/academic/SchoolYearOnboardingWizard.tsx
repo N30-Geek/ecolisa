@@ -471,7 +471,7 @@ export const SchoolYearOnboardingWizard: React.FC<SchoolYearOnboardingWizardProp
   ];
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none" onClick={onClose}>
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in select-none" onClick={onClose}>
       <div
         className="w-full max-w-5xl rounded-3xl shadow-2xl border overflow-hidden flex flex-col max-h-[94vh]"
         style={{ background: 'var(--sidebar-popover-bg)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}

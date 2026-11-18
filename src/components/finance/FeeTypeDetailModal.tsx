@@ -680,7 +680,7 @@ export const FeeTypeDetailModal: React.FC<FeeTypeDetailModalProps> = ({
         )}
 
         {receiptsInvoice && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in" onClick={() => setReceiptsInvoice(null)}>
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] animate-fade-in" onClick={() => setReceiptsInvoice(null)}>
             <div
               className="w-full max-w-4xl max-h-[85vh] overflow-y-auto rounded-none border shadow-2xl p-6"
               style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}

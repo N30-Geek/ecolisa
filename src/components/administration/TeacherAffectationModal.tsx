@@ -394,10 +394,10 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
   // Options pour le sélecteur de classe pour affectation
   const classeSelectOptions: SelectOption[] = useMemo(() => {
     return [
-      { value: 'TOUTES', label: '🌐 Toutes les classes du cycle (Transversal / Général)' },
+      { value: 'TOUTES', label: 'Toutes les classes du cycle (Transversal / Général)' },
       ...filteredClassesByCycle.map(c => ({
         value: c,
-        label: `🏫 ${c}`,
+        label: `${c}`,
       })),
     ];
   }, [filteredClassesByCycle]);
@@ -412,7 +412,7 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
           const occ = titularMap[c.trim().toLowerCase()];
           return {
             value: c,
-            label: occ ? `⚠ ${c} (Actuel Titulaire: ${occ.name})` : `✓ ${c} (Disponible)`,
+            label: occ ? `${c} (Actuel Titulaire: ${occ.name})` : `${c} (Disponible)`,
           };
         }),
     ];
@@ -422,7 +422,7 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
   const salleUniqueOptions: SelectOption[] = useMemo(() => {
     return [
       { value: '', label: `— Choisir la salle de ${cycle === 'MATERNELLE' ? 'Maternelle' : 'Primaire'} —` },
-      ...filteredClassesByCycle.map(c => ({ value: c, label: `🏫 ${c}` })),
+      ...filteredClassesByCycle.map(c => ({ value: c, label: `${c}` })),
     ];
   }, [cycle, filteredClassesByCycle]);
 
@@ -521,7 +521,7 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
   const toggleSubjectForSelectedClass = (matiere: string) => {
     const conflict = getSubjectConflict(matiere, selClasse);
     if (conflict) {
-      setErrorMsg(`⚠ Ce cours est déjà attribué à ${conflict} pour la classe "${selClasse}". Règle EPST : 1 seul professeur par matière.`);
+      setErrorMsg(`Ce cours est déjà attribué à ${conflict} pour la classe "${selClasse}". Règle EPST : 1 seul professeur par matière.`);
       setTimeout(() => setErrorMsg(null), 4500);
       return;
     }
@@ -554,7 +554,7 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
     }
 
     setCourseEntries(prev => [...prev, ...toAdd]);
-    setSuccessMsg(`✓ ${toAdd.length} matière(s) affectée(s) en 1 clic pour ${selClasse === 'TOUTES' ? 'le tronc commun' : selClasse}.`);
+    setSuccessMsg(`${toAdd.length} matière(s) affectée(s) en 1 clic pour ${selClasse === 'TOUTES' ? 'le tronc commun' : selClasse}.`);
     setTimeout(() => setSuccessMsg(null), 3500);
   };
 
@@ -663,7 +663,7 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
   const isPrimMat = cycle === 'MATERNELLE' || cycle === 'PRIMAIRE';
 
   return createPortal(
-    <div className="fixed inset-0 w-full h-full z-[9999] bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fade-in select-none">
+    <div className="fixed inset-0 w-full h-full z-[9999] bg-slate-950/70 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fade-in select-none">
       <div
         className="w-full max-w-6xl max-h-[92vh] flex flex-col rounded-none border shadow-2xl overflow-hidden animate-scale-in"
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
@@ -842,7 +842,7 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
                   {[
                     { id: 'MATERNELLE', label: 'Maternelle', sub: 'Éveil Préscolaire (1ère→3ème)', icon: Baby, color: 'text-amber-500' },
                     { id: 'PRIMAIRE', label: 'Primaire', sub: 'Éducation de Base (1ère→6ème)', icon: School, color: 'text-emerald-500' },
-                    { id: 'SECONDAIRE', label: 'Secondaire', sub: '7è CTEB ➔ 4è Humanités', icon: GraduationCap, color: 'text-indigo-500' },
+                    { id: 'SECONDAIRE', label: 'Secondaire', sub: '7è CTEB -> 4è Humanités', icon: GraduationCap, color: 'text-indigo-500' },
                   ].map(c => {
                     const active = cycle === c.id;
                     const Icon = c.icon;
@@ -909,7 +909,7 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
 
                   {salleUnique && (
                     <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] flex items-center justify-between">
-                      <span>✓ Salle attribuée : <strong>{salleUnique}</strong> · Régime titulaire unique complet</span>
+                      <span>Salle attribuée : <strong>{salleUnique}</strong> · Régime titulaire unique complet</span>
                       <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                     </div>
                   )}
@@ -1109,7 +1109,7 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
 
                               {isAssigned ? (
                                 <span className="text-[10px] font-black bg-white/20 text-white px-2 py-0.5 rounded-md shrink-0">
-                                  Affecté ✓
+                                  Affecté
                                 </span>
                               ) : conflict ? (
                                 <span className="text-[9.5px] font-bold bg-rose-500/20 text-rose-500 px-1.5 py-0.5 rounded-md shrink-0">
@@ -1331,7 +1331,7 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
                             ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                             : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
                         }`}>
-                          {isSurplus ? '⚡ Charge Renforcée / Heures Supp.' : isPlein ? '✓ Temps Plein Standard' : '⏱️ Charge Partielle'}
+                          {isSurplus ? 'Charge Renforcée / Heures Supp.' : isPlein ? 'Temps Plein Standard' : 'Charge Partielle'}
                         </span>
                       </div>
 

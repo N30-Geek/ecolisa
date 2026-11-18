@@ -96,13 +96,13 @@
     --border-strong: rgba(255, 255, 255, 0.16);
     --border-focus:  #6366f1;
 
-    /* ── Desktop Shadows (Subtle & Crisp, No Heavy Blur) ── */
-    --shadow-xs:  0 1px 2px 0 rgba(0, 0, 0, 0.25);
-    --shadow-sm:  0 1px 2px 0 rgba(0, 0, 0, 0.30);
-    --shadow-md:  0 2px 6px -1px rgba(0, 0, 0, 0.35);
-    --shadow-lg:  0 4px 12px -2px rgba(0, 0, 0, 0.45);
-    --shadow-xl:  0 8px 20px -3px rgba(0, 0, 0, 0.55);
-    --shadow-2xl: 0 16px 32px -6px rgba(0, 0, 0, 0.65);
+    /* ── Desktop Shadows (Crisp Multi-Layered Drop Shadows) ── */
+    --shadow-xs:  0 1px 2px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(255, 255, 255, 0.04);
+    --shadow-sm:  0 2px 4px -1px rgba(0, 0, 0, 0.38), 0 1px 2px rgba(0, 0, 0, 0.24);
+    --shadow-md:  0 4px 10px -2px rgba(0, 0, 0, 0.45), 0 2px 4px -1px rgba(0, 0, 0, 0.28);
+    --shadow-lg:  0 10px 22px -4px rgba(0, 0, 0, 0.55), 0 4px 8px -2px rgba(0, 0, 0, 0.32);
+    --shadow-xl:  0 18px 34px -6px rgba(0, 0, 0, 0.65), 0 6px 12px -3px rgba(0, 0, 0, 0.38);
+    --shadow-2xl: 0 24px 48px -8px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.08);
 
     /* Elevation Levels (Dark Desktop) */
     --elevation-0: none;
@@ -178,13 +178,13 @@
     --border-strong: rgba(15, 23, 42, 0.18);
     --border-focus:  #4f46e5;
 
-    /* ── Shadows (Light Desktop) ── */
-    --shadow-xs:  0 1px 2px 0 rgba(15, 23, 42, 0.05);
-    --shadow-sm:  0 1px 3px 0 rgba(15, 23, 42, 0.07);
-    --shadow-md:  0 2px 6px -1px rgba(15, 23, 42, 0.08);
-    --shadow-lg:  0 4px 12px -2px rgba(15, 23, 42, 0.10);
-    --shadow-xl:  0 8px 20px -3px rgba(15, 23, 42, 0.12);
-    --shadow-2xl: 0 16px 32px -6px rgba(15, 23, 42, 0.14);
+    /* ── Shadows (Crisp Multi-Layered Light Desktop) ── */
+    --shadow-xs:  0 1px 2px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(15, 23, 42, 0.04);
+    --shadow-sm:  0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px -1px rgba(15, 23, 42, 0.05);
+    --shadow-md:  0 4px 10px -2px rgba(15, 23, 42, 0.09), 0 2px 4px -1px rgba(15, 23, 42, 0.05);
+    --shadow-lg:  0 10px 22px -4px rgba(15, 23, 42, 0.12), 0 4px 8px -2px rgba(15, 23, 42, 0.06);
+    --shadow-xl:  0 18px 34px -6px rgba(15, 23, 42, 0.15), 0 6px 12px -3px rgba(15, 23, 42, 0.08);
+    --shadow-2xl: 0 24px 48px -8px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.06);
 
     /* Elevation Levels (Light Desktop) */
     --elevation-0: none;
@@ -1755,9 +1755,9 @@ html[data-high-contrast="true"] .dark * {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-4px); }
 }
-.animate-fade-in { animation: fade-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-scale-in { animation: scale-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-slide-up { animation: slide-up 0.25s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-fade-in { animation: fade-in 0.14s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-scale-in { animation: scale-in 0.14s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-slide-up { animation: slide-up 0.16s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .animate-shimmer { animation: shimmer 1.8s infinite; }
 .animate-spin-slow { animation: spin 8s linear infinite; }
 .animate-bounce-subtle { animation: bounce-subtle 2.5s ease-in-out infinite; }

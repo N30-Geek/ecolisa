@@ -833,7 +833,7 @@ export const SchoolCalendar: React.FC<SchoolCalendarProps> = ({ events = [], def
 
       {/* ═══ DIALOGUE MODAL DE DÉTAIL D'UN ÉVÉNEMENT ═══ */}
       {activeEventDetail && createPortal(
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-[2px] animate-fade-in">
           <div
             className="w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden animate-scale-in"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
@@ -940,7 +940,7 @@ export const SchoolCalendar: React.FC<SchoolCalendarProps> = ({ events = [], def
       )}
 
       {showModal && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-[2px] animate-fade-in">
           <div
             className="w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}

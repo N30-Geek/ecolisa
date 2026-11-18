@@ -119,7 +119,7 @@ const RELIGION_OPTIONS: SelectOption[] = [
   { value: 'Orthodoxe', label: 'Orthodoxe' },
   { value: 'Témoins de Jéhovah', label: 'Témoins de Jéhovah' },
   { value: 'Aucune', label: 'Aucune / Non spécifiée' },
-  { value: 'AUTRE', label: '✏️ Autre confession (Saisie manuelle...)' },
+  { value: 'AUTRE', label: 'Autre confession (Saisie manuelle...)' },
 ];
 
 const RELATION_TUTEUR_OPTIONS: SelectOption[] = [
@@ -2574,7 +2574,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
                         <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                         <div className="space-y-1 text-xs">
                           <h4 className="font-extrabold text-amber-900 dark:text-amber-200">
-                            ⚠️ Attention : Les frais d'inscription obligatoires (P1) ne sont pas entièrement soldés par le versement actuel.
+                            Attention : Les frais d'inscription obligatoires (P1) ne sont pas entièrement soldés par le versement actuel.
                           </h4>
                           <p className="text-slate-600 dark:text-slate-300">
                             Par défaut, un élève ne peut être inscrit sans s'acquitter des frais obligatoires. 
@@ -3010,7 +3010,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
 
       {/* MODALE DE DEMANDE D'IMPRESSION DU REÇU */}
       {showPrintPrompt && lastSavedPayment && createPortal(
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200 select-none">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] animate-in fade-in duration-200 select-none">
           <div
             className="w-full max-w-md p-6 sm:p-8 rounded-none border shadow-2xl space-y-6 text-center animate-in zoom-in-95 duration-200"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
@@ -3058,7 +3058,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
 
       {/* MODALE DE CONFIRMATION SUCCÈS & CHOIX SUITE D'INSCRIPTION */}
       {showSuccessPrompt && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200 select-none">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] animate-in fade-in duration-200 select-none">
           <div
             className="w-full max-w-xl p-6 sm:p-8 rounded-none border shadow-2xl space-y-6 text-center animate-in zoom-in-95 duration-200"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}

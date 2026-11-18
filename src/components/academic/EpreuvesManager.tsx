@@ -972,34 +972,34 @@ export const EpreuvesManager: React.FC = () => {
       {showAddModal &&
         createPortal(
           <div
-            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in"
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in"
             onClick={() => setShowAddModal(false)}
           >
             <div
-              className="w-full max-w-lg rounded-2xl border shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
-              style={{ background: 'var(--sidebar-popover-bg)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              className="w-full max-w-2xl rounded-none border p-6 space-y-5 max-h-[90vh] overflow-y-auto animate-scale-in"
+              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)', boxShadow: 'var(--shadow-2xl)' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-                <h3 className="font-black text-base flex items-center gap-2">
+              <div className="flex items-center justify-between border-b pb-3.5" style={{ borderColor: 'var(--border)' }}>
+                <h3 className="font-bold text-base flex items-center gap-2.5">
                   <Award className="w-5 h-5 text-indigo-500" />
                   <span>{editingEpreuve ? 'Modifier l\'Épreuve' : 'Nouvelle Épreuve ou Examen'}</span>
                 </h3>
-                <button onClick={() => setShowAddModal(false)} className="p-1 rounded-lg hover:bg-slate-500/20 cursor-pointer">
-                  <X className="w-5 h-5" />
+                <button onClick={() => setShowAddModal(false)} className="p-1.5 rounded-none border border-transparent hover:border-slate-500/30 hover:bg-slate-500/10 cursor-pointer">
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="space-y-3 text-xs">
+              <div className="space-y-4 text-xs">
                 <div>
-                  <label className="font-bold mb-1 block">Titre / Intitulé de l'Épreuve</label>
+                  <label className="font-bold mb-1.5 block">Titre / Intitulé de l'Épreuve</label>
                   <input
                     type="text"
                     value={formData.titre}
                     onChange={(e) => setFormData({ ...formData, titre: e.target.value })}
                     placeholder="ex: Interrogation n°1 de Grammaire ou Examen Semestre 1"
-                    className="w-full px-3 py-2 rounded-xl border font-bold bg-slate-500/10 focus:outline-none"
-                    style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                    className="w-full px-3.5 py-2 rounded-none border font-semibold focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                    style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                   />
                 </div>
 
@@ -1154,43 +1154,43 @@ export const EpreuvesManager: React.FC = () => {
       {showGradingModal && gradingEpreuve &&
         createPortal(
           <div
-            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in"
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in"
             onClick={() => setShowGradingModal(false)}
           >
             <div
-              className="w-full max-w-2xl rounded-2xl border shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
-              style={{ background: 'var(--sidebar-popover-bg)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              className="w-full max-w-3xl rounded-none border p-6 space-y-5 max-h-[90vh] overflow-y-auto animate-scale-in"
+              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)', boxShadow: 'var(--shadow-2xl)' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-                <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between border-b pb-3.5" style={{ borderColor: 'var(--border)' }}>
+                <div className="flex items-center gap-2.5">
                   <ClipboardList className="w-5 h-5 text-indigo-500" />
                   <div>
-                    <h3 className="font-black text-base">Saisie des Cotes : {gradingEpreuve.titre}</h3>
+                    <h3 className="font-bold text-base">Saisie des Cotes : {gradingEpreuve.titre}</h3>
                     <p className="text-xs text-slate-400 font-medium">
                       Classe : {gradingEpreuve.nomClasse} · Cours : {gradingEpreuve.nomMatiere} · Max : {gradingEpreuve.maxPoints} pts
                     </p>
                   </div>
                 </div>
-                <button onClick={() => setShowGradingModal(false)} className="p-1 rounded-lg hover:bg-slate-500/20 cursor-pointer">
-                  <X className="w-5 h-5" />
+                <button onClick={() => setShowGradingModal(false)} className="p-1.5 rounded-none border border-transparent hover:border-slate-500/30 hover:bg-slate-500/10 cursor-pointer">
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
               {/* LISTE DES ÉLÈVES AVEC INPUT DE COTE */}
-              <div className="space-y-2 max-h-80 overflow-y-auto p-2 rounded-xl border bg-slate-500/5" style={{ borderColor: 'var(--border)' }}>
-                {students.filter(s => s.classId === gradingEpreuve.classeId).length === 0 ? (
+              <div className="space-y-2 max-h-96 overflow-y-auto p-3 rounded-none border bg-slate-500/5 sidebar-scroll" style={{ borderColor: 'var(--border)' }}>
+                {students.filter(s => s.classId === gradingEpreuve.classeId || (gradingEpreuve.nomClasse && s.nomClasse === gradingEpreuve.nomClasse)).length === 0 ? (
                   <p className="p-6 text-center text-slate-400 font-bold text-xs">Aucun élève inscrit dans cette classe.</p>
                 ) : (
-                  students.filter(s => s.classId === gradingEpreuve.classeId).map((st, idx) => {
+                  students.filter(s => s.classId === gradingEpreuve.classeId || (gradingEpreuve.nomClasse && s.nomClasse === gradingEpreuve.nomClasse)).map((st, idx) => {
                     const currentVal = quickScores[st.id] ?? 0;
                     const pct = Math.round((currentVal / gradingEpreuve.maxPoints) * 100);
 
                     return (
                       <div
                         key={st.id}
-                        className="p-3 rounded-xl border flex items-center justify-between gap-3 bg-slate-500/10"
-                        style={{ borderColor: 'var(--border)' }}
+                        className="p-3 rounded-none border flex items-center justify-between gap-3"
+                        style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
                       >
                         <div className="flex items-center gap-3">
                           <span className="w-6 h-6 rounded-full bg-indigo-600/15 text-indigo-600 font-bold text-xs flex items-center justify-center shrink-0">

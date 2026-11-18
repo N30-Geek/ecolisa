@@ -1,5 +1,5 @@
 ﻿import React, { useState } from 'react';
-import { Layers, Plus, Trash2, DoorClosed, GraduationCap, Sparkles, Check, ChevronRight, Settings2 } from 'lucide-react';
+import { Layers, Plus, Trash2, DoorClosed, GraduationCap, Sparkles, Check, ChevronRight, Settings2, X } from 'lucide-react';
 import type { ClasseConfig, Salle } from '../../../types';
 import { CYCLES_EPST, OPTIONS_EPST, CLASSES_PAR_CYCLE, NIVEAUX_HUMANITES, getNomOption } from '../../../data/referentielEPST';
 import { CustomSelect } from '../../common/CustomSelect';
@@ -540,10 +540,10 @@ export const StructureAcademiqueTab: React.FC = () => {
                           </span>
                           <button
                             onClick={() => handleDeleteRoom(classe.id, salle.id)}
-                            className="text-slate-400 hover:text-red-500 ml-1 cursor-pointer"
+                            className="text-slate-400 hover:text-rose-500 ml-1 cursor-pointer flex items-center justify-center"
                             title="Supprimer cette salle"
                           >
-                            ✕
+                            <X className="w-3 h-3" />
                           </button>
                         </div>
                       ))

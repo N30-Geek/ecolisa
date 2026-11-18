@@ -1,5 +1,5 @@
 ﻿import React, { useState } from 'react';
-import { Building2, Save, MapPin, Phone, Mail, Globe, Shield, UserCheck, DollarSign, Image as ImageIcon, CheckCircle } from 'lucide-react';
+import { Building2, Save, MapPin, Phone, Mail, Globe, Shield, UserCheck, DollarSign, Image as ImageIcon, CheckCircle, X } from 'lucide-react';
 import type { ConfigEtablissement } from '../../../types';
 import { PROVINCES_RDC } from '../../../data/referentielEPST';
 import { CustomSelect } from '../../common/CustomSelect';
@@ -169,9 +169,10 @@ export const EtablissementTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleChange('logoUrl', '')}
-                  className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 text-[10px] shadow-md hover:bg-red-600 cursor-pointer"
+                  className="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full p-1 text-[10px] shadow-xs hover:bg-rose-600 cursor-pointer flex items-center justify-center"
+                  title="Supprimer le logo"
                 >
-                  ✕
+                  <X className="w-3 h-3" />
                 </button>
               </div>
             ) : (

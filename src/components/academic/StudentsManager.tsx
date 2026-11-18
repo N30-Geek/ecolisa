@@ -1145,7 +1145,7 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
 
       {/* CONFIRMATION DE SUPPRESSION D'ÉLÈVE */}
       {deleteStudentId && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none" onClick={() => setDeleteStudentId(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in select-none" onClick={() => setDeleteStudentId(null)}>
           <div
             className="w-full max-w-md rounded-none shadow-2xl border-0 p-6 space-y-4 text-center"
             style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}

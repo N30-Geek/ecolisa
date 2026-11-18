@@ -149,11 +149,12 @@ export const OptionFormModal: React.FC<OptionFormModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-none border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-scale-in"
+        className="w-full max-w-2xl rounded-none border overflow-hidden flex flex-col max-h-[90vh] animate-scale-in"
         style={{
-          background: 'var(--sidebar-popover-bg)',
-          borderColor: 'var(--border)',
+          background: 'var(--bg-surface)',
+          borderColor: 'var(--border-strong)',
           color: 'var(--text-primary)',
+          boxShadow: 'var(--shadow-2xl)',
         }}
         onClick={e => e.stopPropagation()}
       >

@@ -463,7 +463,7 @@ export const TeacherFullFileModal: React.FC<TeacherFullFileModalProps> = ({
                 <tr>
                   <td className="w-1/4 bg-slate-100 font-bold p-2 border border-slate-300 text-slate-800">Mode de Rémunération :</td>
                   <td className="w-1/4 font-black p-2 border border-slate-300 text-slate-900">
-                    {teacher.modeRemuneration === 'TAUX_HORAIRE' ? '⏱️ Au Taux Horaire Presté' : teacher.modeRemuneration === 'MIXTE' ? 'Mixte (Fixe + Taux)' : '💼 Salaire Fixe Mensuel CDI'}
+                    {teacher.modeRemuneration === 'TAUX_HORAIRE' ? 'Au Taux Horaire Presté' : teacher.modeRemuneration === 'MIXTE' ? 'Mixte (Fixe + Taux)' : 'Salaire Fixe Mensuel CDI'}
                   </td>
                   <td className="w-1/4 bg-slate-100 font-bold p-2 border border-slate-300 text-slate-800">
                     {teacher.modeRemuneration === 'TAUX_HORAIRE' ? 'Taux de Base / Heure :' : 'Salaire Mensuel de Base :'}
@@ -502,7 +502,7 @@ export const TeacherFullFileModal: React.FC<TeacherFullFileModalProps> = ({
                 <tr>
                   <td className="w-1/4 bg-slate-100 font-bold p-2 border border-slate-300 text-slate-800">Statut Compte Logiciel :</td>
                   <td className="w-1/4 font-black p-2 border border-slate-300 text-slate-900">
-                    {userAccount ? (userAccount.statut === 'ACTIF' ? '✅ Compte Actif' : '⚠️ Compte Suspendu') : 'Compte Automatique Écolisa'}
+                    {userAccount ? (userAccount.statut === 'ACTIF' ? 'Compte Actif' : 'Compte Suspendu') : 'Compte Automatique Écolisa'}
                   </td>
                   <td className="w-1/4 bg-slate-100 font-bold p-2 border border-slate-300 text-slate-800">Identifiant / E-mail de Connexion :</td>
                   <td className="w-1/4 font-mono font-black p-2 border border-slate-300 text-indigo-900">{userAccount?.email || teacher.email || '—'}</td>

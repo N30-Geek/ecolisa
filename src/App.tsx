@@ -121,7 +121,7 @@ export function App() {
           }
         }
 
-        // ⚠️ RE-AUTHENTIFICATION OBLIGATOIRE à chaque lancement.
+        // RE-AUTHENTIFICATION OBLIGATOIRE à chaque lancement.
         await LocalDatabaseService.logout();
 
         // Sauvegarde automatique si configurée et intervalle dépassé

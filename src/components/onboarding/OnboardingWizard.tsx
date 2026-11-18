@@ -726,7 +726,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       {/* MESSAGE D'ERREUR */}
       {errorMsg && (
         <div className="mx-5 mt-2 p-2 rounded-none bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-400 text-xs font-semibold flex items-center gap-2">
-          <span>⚠️</span>
+          <span className="font-bold text-amber-500">!</span>
           <span>{errorMsg}</span>
         </div>
       )}
@@ -1059,7 +1059,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                         onClick={() => setShowManualOptionModal(false)}
                         className="text-slate-500 hover:text-slate-700 text-xs cursor-pointer"
                       >
-                        ✕ Fermer
+                        Fermer
                       </button>
                     </div>
 
@@ -1481,7 +1481,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
             {errorMsg && (
               <div className="p-3 rounded-none bg-red-500/15 border border-red-500 text-red-700 dark:text-red-300 text-xs font-semibold max-w-xl mx-auto flex items-center gap-2 text-left">
-                <span>⚠️</span>
+                <span className="font-bold text-amber-500">!</span>
                 <span>{errorMsg}</span>
               </div>
             )}

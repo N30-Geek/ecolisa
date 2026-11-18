@@ -512,7 +512,7 @@ export class LocalDatabaseService {
     memoryDb.expenses = [];
     memoryDb.schedules = [];
     memoryDb.scheduleTimeSlots = [];
-    console.log('[ECOLISA] ✅ Base de données initialisée à propre (0 élève, 0 enseignant, 0 classes).');
+    console.log('[ECOLISA] [OK] Base de données initialisée à propre (0 élève, 0 enseignant, 0 classes).');
   }
 
   public static async resetDatabase(): Promise<void> {

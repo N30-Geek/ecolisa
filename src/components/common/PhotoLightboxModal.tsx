@@ -77,12 +77,12 @@ export const PhotoLightboxModal: React.FC<PhotoLightboxModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[99999] flex flex-col items-center justify-between p-4 sm:p-6 bg-slate-950/85 backdrop-blur-xl animate-fade-in select-none overflow-hidden"
+      className="fixed inset-0 z-[99999] flex flex-col items-center justify-between p-4 sm:p-6 bg-slate-950/85 backdrop-blur-[2px] animate-fade-in select-none overflow-hidden"
       onClick={onClose}
     >
       {/* BARRE HAUTE DE CONTRÔLE */}
       <div
-        className="w-full max-w-4xl flex items-center justify-between gap-4 p-4 rounded-2xl border border-white/10 bg-slate-900/80 backdrop-blur-md shadow-2xl text-white z-10"
+        className="w-full max-w-4xl flex items-center justify-between gap-4 p-4 rounded-2xl border border-white/10 bg-slate-900/80 backdrop-blur-[2px] shadow-2xl text-white z-10"
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 min-w-0">
@@ -186,10 +186,10 @@ export const PhotoLightboxModal: React.FC<PhotoLightboxModalProps> = ({
 
       {/* PIED DE MODALE INFORMATIONS */}
       <div
-        className="w-full max-w-xl p-3 rounded-xl border border-white/10 bg-slate-900/80 backdrop-blur-md text-center text-xs text-slate-400 font-medium z-10"
+        className="w-full max-w-xl p-3 rounded-xl border border-white/10 bg-slate-900/80 backdrop-blur-[2px] text-center text-xs text-slate-400 font-medium z-10"
         onClick={e => e.stopPropagation()}
       >
-        <span>💡 Astuce : Utilisez la molette ou les boutons pour zoomer · Appuyez sur <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-mono text-[10px]">Échap</kbd> pour fermer</span>
+        <span>Astuce : Utilisez la molette ou les boutons pour zoomer · Appuyez sur <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-mono text-[10px]">Échap</kbd> pour fermer</span>
       </div>
     </div>,
     document.body

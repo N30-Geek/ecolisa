@@ -133,7 +133,7 @@ export const BulkIdCardModal: React.FC<BulkIdCardModalProps> = ({
   }, [displayStudents]);
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in overflow-y-auto">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-[2px] animate-fade-in overflow-y-auto">
       <style>{`
         @media print {
           body * { visibility: hidden !important; }

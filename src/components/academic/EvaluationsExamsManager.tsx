@@ -28,14 +28,14 @@ const uuid = () => {
 type StatutEvaluation = 'PLANIFIEE' | 'EN_COURS' | 'CORRIGEE' | 'PUBLIEE';
 
 const EVAL_TYPES: { value: TypeEvaluation; label: string; color: string; icon: string; abbr: string }[] = [
-  { value: 'INTERROGATION',     label: 'Interrogation',         color: '#6366f1', icon: '📝', abbr: 'INT' },
-  { value: 'EXERCICE_CONTROLE', label: 'Exercice de Contrôle',  color: '#10b981', icon: '✍️', abbr: 'EC'  },
-  { value: 'DEVOIR',            label: 'Devoir à Domicile',     color: '#8b5cf6', icon: '📖', abbr: 'DD'  },
-  { value: 'PRATIQUE',          label: 'Travaux Pratiques',     color: '#06b6d4', icon: '🔬', abbr: 'TP'  },
-  { value: 'EXAMEN',            label: 'Examen',                color: '#f59e0b', icon: '🎓', abbr: 'EX'  },
-  { value: 'EXAMEN_BLANC',      label: 'Examen Blanc',          color: '#ef4444', icon: '📋', abbr: 'EB'  },
-  { value: 'PROJET',            label: 'Projet',                color: '#ec4899', icon: '🛠️', abbr: 'PRJ' },
-  { value: 'COMPOSITION',       label: 'Composition',           color: '#84cc16', icon: '🖊️', abbr: 'CO'  },
+  { value: 'INTERROGATION',     label: 'Interrogation',         color: '#6366f1', icon: 'INT', abbr: 'INT' },
+  { value: 'EXERCICE_CONTROLE', label: 'Exercice de Contrôle',  color: '#10b981', icon: 'EC',  abbr: 'EC'  },
+  { value: 'DEVOIR',            label: 'Devoir à Domicile',     color: '#8b5cf6', icon: 'DD',  abbr: 'DD'  },
+  { value: 'PRATIQUE',          label: 'Travaux Pratiques',     color: '#06b6d4', icon: 'TP',  abbr: 'TP'  },
+  { value: 'EXAMEN',            label: 'Examen',                color: '#f59e0b', icon: 'EX',  abbr: 'EX'  },
+  { value: 'EXAMEN_BLANC',      label: 'Examen Blanc',          color: '#ef4444', icon: 'EB',  abbr: 'EB'  },
+  { value: 'PROJET',            label: 'Projet',                color: '#ec4899', icon: 'PRJ', abbr: 'PRJ' },
+  { value: 'COMPOSITION',       label: 'Composition',           color: '#84cc16', icon: 'CO',  abbr: 'CO'  },
 ];
 
 const PERIODS = [
@@ -330,27 +330,27 @@ const EvalModal: React.FC<EvalModalProps> = ({ isOpen, onClose, onSave, initialE
     ? [{ value: currentStaff?.id || '', label: `${currentStaff?.prenom || ''} ${currentStaff?.nom || ''}`.trim() || '— Moi —' }]
     : [{ value: '', label: '— Non assigné —' }, ...teachers.map(t => ({ value: t.id, label: `${t.prenom} ${t.nom}` }))];
   const periodOpts  = PERIODS.map(p    => ({ value: p.value,  label: p.label }));
-  const typeOpts    = EVAL_TYPES.map(t => ({ value: t.value,  label: `${t.icon} ${t.label}` }));
+  const typeOpts    = EVAL_TYPES.map(t => ({ value: t.value,  label: `[${t.abbr}] ${t.label}` }));
   const statutOpts  = STATUTS.filter(s => s.value === 'PLANIFIEE' || s.value === 'EN_COURS').map(s => ({ value: s.value, label: s.label }));
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 bg-slate-950/80 backdrop-blur-md animate-fade-in" onClick={onClose}>
-      <div className="w-full max-w-5xl max-h-[92vh] rounded-2xl border shadow-2xl flex flex-col overflow-hidden"
-        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }} onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in" onClick={onClose}>
+      <div className="w-full max-w-5xl max-h-[92vh] rounded-none border flex flex-col overflow-hidden animate-scale-in"
+        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-strong)', boxShadow: 'var(--shadow-2xl)' }} onClick={e => e.stopPropagation()}>
 
         {/* Header */}
         <div className="p-5 border-b flex items-center justify-between shrink-0"
           style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
           <div className="flex items-center gap-3">
-            <div className="p-3 rounded-xl bg-indigo-500/15 text-indigo-500"><ClipboardList className="w-5 h-5" /></div>
+            <div className="p-2.5 rounded-none bg-indigo-500/15 text-indigo-500"><ClipboardList className="w-5 h-5" /></div>
             <div>
-              <h3 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>
+              <h3 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
                 {initialEval ? "Modifier l'Évaluation" : 'Nouvelle Évaluation / Examen'}
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">Renseignez les informations et saisissez les cotes des élèves</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-slate-500/10 text-slate-400 transition-all cursor-pointer">
+          <button onClick={onClose} className="p-2 rounded-none border border-transparent hover:border-slate-500/30 hover:bg-slate-500/10 text-slate-400 transition-all cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1326,7 +1326,7 @@ export const EvaluationsExamsManager: React.FC = () => {
                         <div className="flex items-center gap-2 w-48 shrink-0">
                           <div className="w-6 h-6 rounded-lg flex items-center justify-center text-white text-[9px] font-black shrink-0"
                             style={{ background: avg >= 70 ? '#10b981' : avg >= 50 ? '#f59e0b' : '#ef4444' }}>
-                            {avg >= 70 ? '🏆' : avg >= 50 ? '✅' : '⚠️'}
+                            {avg >= 70 ? 'Excellent' : avg >= 50 ? 'Réussi' : 'Insuffisant'}
                           </div>
                           <span className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>{cls.nom}</span>
                         </div>
@@ -1344,8 +1344,8 @@ export const EvaluationsExamsManager: React.FC = () => {
               {/* Top / Flop Matières */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 {[
-                  { title: '🏆 Meilleures Matières',  top: true  },
-                  { title: '⚠️ Matières à Renforcer', top: false },
+                  { title: 'Meilleures Matières',  top: true  },
+                  { title: 'Matières à Renforcer', top: false },
                 ].map(({ title, top }) => {
                   const bySubject = subjects
                     .map(s => {
@@ -1420,26 +1420,26 @@ export const EvaluationsExamsManager: React.FC = () => {
 
       {/* ═══ CONFIRMATION SUPPRESSION ═══ */}
       {deleteId && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in"
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in"
           onClick={() => setDeleteId(null)}>
-          <div className="w-full max-w-md rounded-2xl border shadow-2xl p-6 space-y-4"
-            style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+          <div className="w-full max-w-lg rounded-none border p-6 space-y-5 animate-scale-in"
+            style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-strong)', boxShadow: 'var(--shadow-2xl)' }}
             onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-3">
-              <div className="p-3 rounded-xl bg-rose-500/15 text-rose-500"><AlertCircle className="w-5 h-5" /></div>
+              <div className="p-3 rounded-none bg-rose-500/15 text-rose-500"><AlertCircle className="w-5 h-5" /></div>
               <div>
-                <h3 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>Supprimer l'évaluation ?</h3>
+                <h3 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>Supprimer l'évaluation ?</h3>
                 <p className="text-xs text-slate-400 mt-0.5">Toutes les cotes associées seront supprimées définitivement.</p>
               </div>
             </div>
-            <div className="flex justify-end gap-3">
+            <div className="flex justify-end gap-3 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
               <button onClick={() => setDeleteId(null)}
-                className="px-4 py-2.5 rounded-xl border text-xs font-black hover:bg-slate-500/10 transition-all cursor-pointer"
+                className="px-4 py-2 rounded-none border text-xs font-bold hover:bg-slate-500/10 transition-all cursor-pointer"
                 style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
                 Annuler
               </button>
               <button onClick={() => handleDelete(deleteId!)}
-                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-md flex items-center gap-1.5 transition-all cursor-pointer">
+                className="px-5 py-2 rounded-none bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer">
                 <Trash2 className="w-3.5 h-3.5" /> Supprimer définitivement
               </button>
             </div>

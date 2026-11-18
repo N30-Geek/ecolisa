@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, School, Building, AlertCircle, Save } from 'lucide-react';
+import { X, School, Building, AlertCircle, Save, Loader2 } from 'lucide-react';
 import { SalleConfig } from '../../types';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
 import { NumberInput } from '../common/NumberInput';
@@ -50,6 +50,7 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
   const [statut, setStatut] = useState<'DISPONIBLE' | 'OCCUPEE' | 'MAINTENANCE'>('DISPONIBLE');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [codeEditedManually, setCodeEditedManually] = useState(false);
 
   useEffect(() => {
     if (initialData) {
@@ -59,6 +60,7 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
       setCycleCode(initialData.cycleCode || 'HUMANITES');
       setBatiment(initialData.batiment || 'Pavillon Humanités D');
       setStatut(initialData.statut || 'DISPONIBLE');
+      setCodeEditedManually(true);
     } else {
       setCodeSalle('');
       setNomSalle('');
@@ -66,9 +68,18 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
       setCycleCode('HUMANITES');
       setBatiment('Pavillon Humanités D');
       setStatut('DISPONIBLE');
+      setCodeEditedManually(false);
     }
     setError(null);
   }, [initialData, isOpen]);
+
+  const handleNomSalleChange = (val: string) => {
+    setNomSalle(val);
+    if (!codeEditedManually && !initialData) {
+      const clean = val.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+      setCodeSalle(clean ? (clean.startsWith('SALLE') ? clean : `SALLE-${clean}`) : '');
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -102,12 +113,12 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in select-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl rounded-none border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-all duration-200"
-        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+        className="w-full max-w-3xl rounded-none border overflow-hidden flex flex-col max-h-[90vh] animate-scale-in"
+        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-strong)', boxShadow: 'var(--shadow-2xl)' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -120,8 +131,8 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
               <School className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
-                {initialData ? 'Modifier le Local / Salle Physiques' : 'Ajouter un Nouveau Local d\'Étude'}
+              <h3 className="text-base font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                {initialData ? 'Modifier le Local / Salle Physique' : 'Ajouter un Nouveau Local d\'Étude'}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Gestion du patrimoine immobilier et attribution des capacités
@@ -155,7 +166,7 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
                 type="text"
                 placeholder="ex: Salle D-01, Labo Info, Salle A-02..."
                 value={nomSalle}
-                onChange={(e) => setNomSalle(e.target.value)}
+                onChange={(e) => handleNomSalleChange(e.target.value)}
                 className="w-full px-3.5 py-2 text-xs rounded-none border font-semibold focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
                 style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                 required
@@ -164,13 +175,16 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
 
             <div>
               <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-primary)' }}>
-                Code Unique (Identifiant)
+                Code Unique (Identifiant auto-généré)
               </label>
               <input
                 type="text"
                 placeholder="ex: SALLE-D01"
                 value={codeSalle}
-                onChange={(e) => setCodeSalle(e.target.value)}
+                onChange={(e) => {
+                  setCodeSalle(e.target.value);
+                  setCodeEditedManually(true);
+                }}
                 className="w-full px-3.5 py-2 text-xs rounded-none border font-mono font-semibold focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
                 style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               />
@@ -220,6 +234,24 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
                 className="w-full px-3.5 py-2 text-xs rounded-none border font-semibold"
                 style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               />
+              <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                <span className="text-[10px] font-semibold text-slate-400 mr-1">Rapide :</span>
+                {[30, 40, 45, 50, 60, 80].map(cap => (
+                  <button
+                    key={cap}
+                    type="button"
+                    onClick={() => setCapacite(cap)}
+                    className={`px-2 py-0.5 text-[10px] font-bold border transition-colors cursor-pointer ${
+                      capacite === cap
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'hover:bg-indigo-500/10 text-slate-500 dark:text-slate-300'
+                    }`}
+                    style={capacite !== cap ? { borderColor: 'var(--border)', background: 'var(--bg-sunken)' } : undefined}
+                  >
+                    {cap} pl.
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div>
@@ -251,7 +283,7 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
               disabled={loading}
               className="px-5 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 border border-indigo-700"
             >
-              <Save className="w-4 h-4 text-emerald-300" />
+              {loading ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Save className="w-4 h-4 text-emerald-300 shrink-0" />}
               <span>{loading ? 'Sauvegarde...' : initialData ? 'Enregistrer les Modifications' : 'Ajouter le Local'}</span>
             </button>
           </div>

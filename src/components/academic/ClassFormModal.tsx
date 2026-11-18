@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, BookOpen, School, UserCheck, Users, Save, AlertCircle } from 'lucide-react';
+import { X, BookOpen, School, UserCheck, Users, Save, AlertCircle, Loader2 } from 'lucide-react';
 import { ClasseScolaire, SalleConfig, MembrePersonnel, AnneeScolaireConfig, OptionConfig } from '../../types';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
 import { NumberInput } from '../common/NumberInput';
@@ -179,12 +179,12 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in select-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl rounded-none border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-all duration-200"
-        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+        className="w-full max-w-3xl rounded-none border overflow-hidden flex flex-col max-h-[90vh] animate-scale-in"
+        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-strong)', boxShadow: 'var(--shadow-2xl)' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -197,7 +197,7 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
               <BookOpen className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              <h3 className="text-base font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                 {initialData ? 'Modifier la Classe / Promotion' : 'Créer une Nouvelle Classe'}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -232,10 +232,37 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
               placeholder="ex: 7ème CTEB A, 3ème Math-Physique B, 1ère Primaire C..."
               value={nom}
               onChange={(e) => setNom(e.target.value)}
-              className="w-full px-3.5 py-2 text-xs rounded-lg border font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full px-3.5 py-2 text-xs rounded-none border font-semibold focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
               style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               required
             />
+            {!initialData && (
+              <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                <span className="text-[10px] font-semibold text-slate-400 mr-1">Modèles rapides :</span>
+                {(cycleId === 'MATERNELLE'
+                  ? ['1ère Maternelle (Petite)', '2ème Maternelle (Moyenne)', '3ème Maternelle (Grande)']
+                  : cycleId === 'PRIMAIRE'
+                  ? ['1ère Primaire A', '2ème Primaire A', '3ème Primaire A', '4ème Primaire A', '5ème Primaire A', '6ème Primaire A']
+                  : cycleId === 'SECONDAIRE_CTEB'
+                  ? ['7ème CTEB A', '7ème CTEB B', '8ème CTEB A', '8ème CTEB B']
+                  : [1, 2, 3, 4].map(n => `${n}ère ${optionCode === 'TRONC_COMMUN' ? 'Humanités' : optionCode} A`.replace('2ère', '2ème').replace('3ère', '3ème').replace('4ère', '4ème'))
+                ).map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setNom(preset)}
+                    className={`px-2 py-0.5 text-[10px] font-semibold border transition-colors cursor-pointer ${
+                      nom === preset
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'hover:bg-indigo-500/10 text-slate-500 dark:text-slate-300'
+                    }`}
+                    style={nom !== preset ? { borderColor: 'var(--border)', background: 'var(--bg-sunken)' } : undefined}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Cycle & Option */}
@@ -305,9 +332,20 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
                 max={120}
                 integer
                 placeholder="Capacité"
-                className="w-full px-3.5 py-2 text-xs rounded-lg border font-semibold"
+                className="w-full px-3.5 py-2 text-xs rounded-none border font-semibold"
                 style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
               />
+              {(() => {
+                const selectedRoom = salles.find(s => s.codeSalle === salleCode);
+                if (selectedRoom && capacite > selectedRoom.capacite) {
+                  return (
+                    <p className="text-[10.5px] font-semibold text-amber-600 dark:text-amber-400 mt-1">
+                      Attention : dépasse la capacité physique de {selectedRoom.nomSalle} ({selectedRoom.capacite} places).
+                    </p>
+                  );
+                }
+                return null;
+              })()}
             </div>
 
             {schoolYears.length > 0 && (
@@ -341,7 +379,7 @@ export const ClassFormModal: React.FC<ClassFormModalProps> = ({
               disabled={loading}
               className="px-5 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 border border-indigo-700"
             >
-              <Save className="w-4 h-4 text-emerald-300" />
+              {loading ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Save className="w-4 h-4 text-emerald-300 shrink-0" />}
               <span>{loading ? 'Sauvegarde...' : initialData ? 'Enregistrer les Modifications' : 'Créer la Classe'}</span>
             </button>
           </div>

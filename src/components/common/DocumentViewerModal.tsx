@@ -409,7 +409,7 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
 
       {/* ── ARRIÈRE-PLAN AVEC FLOU MODERNE ── */}
       <div
-        className="document-viewer-backdrop absolute inset-0 bg-slate-950/80 backdrop-blur-md transition-opacity animate-fade-in"
+        className="document-viewer-backdrop absolute inset-0 bg-slate-950/80 backdrop-blur-[2px] transition-opacity animate-fade-in"
         onClick={onClose}
         aria-hidden="true"
       />

@@ -872,7 +872,7 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
                               <span className="block truncate">{s.nom}</span>
                               {isMajor && (
                                 <span className="inline-block px-1.5 py-0.2 rounded text-[9px] font-black bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 mt-0.5">
-                                  ★ Branche Majeure (Seuil 50%)
+                                  Branche Majeure (Seuil 50%)
                                 </span>
                               )}
                             </div>

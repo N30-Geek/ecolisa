@@ -1019,7 +1019,7 @@ const LegacySchoolYearsTab: React.FC = () => {
               </div>
 
               <div className="pt-3 border-t flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-xs font-black text-slate-500 dark:text-slate-400">👥 {y.nombreElevesTotal.toLocaleString()} élèves</span>
+                <span className="text-xs font-black text-slate-500 dark:text-slate-400">{y.nombreElevesTotal.toLocaleString()} élèves</span>
 
                 <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
                   {!isCurrent && (
@@ -1223,7 +1223,7 @@ const LegacySchoolYearsTab: React.FC = () => {
 
       {/* â”€â”€ MODAL ONBOARDING MULTI-ÉTAPES (AGRANDI MAX-W-5XL) POUR CRÉER UNE ANNÉE â”€â”€ */}
       {showCreateModal && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none" onClick={() => setShowCreateModal(false)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in select-none" onClick={() => setShowCreateModal(false)}>
           <div
             className="w-full max-w-5xl rounded-2xl shadow-2xl border overflow-hidden flex flex-col max-h-[90vh]"
             style={{ background: 'var(--sidebar-popover-bg)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
@@ -1732,7 +1732,7 @@ const LegacySchoolYearsTab: React.FC = () => {
 
       {/* CONFIRMATION DE SUPPRESSION D'ANNÉE SCOLAIRE */}
       {deleteConfirmId && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in select-none" onClick={() => setDeleteConfirmId(null)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in select-none" onClick={() => setDeleteConfirmId(null)}>
           <div
             className="w-full max-w-md rounded-2xl shadow-2xl border p-6 space-y-4 text-center"
             style={{ background: 'var(--sidebar-popover-bg)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}

@@ -62,7 +62,7 @@ const SLOTS_MATIN_SECOND: HoraireCreneau[] = [
   { id: 'sec-m1', debut: '07:30', fin: '08:15', label: '1ère Heure (07h30 - 08h15)' },
   { id: 'sec-m2', debut: '08:15', fin: '09:00', label: '2ème Heure (08h15 - 09h00)' },
   { id: 'sec-m3', debut: '09:00', fin: '09:45', label: '3ème Heure (09h00 - 09h45)' },
-  { id: 'sec-m-b1', debut: '09:45', fin: '10:00', label: '🔔 Récréation (09h45 - 10h00)', isBreak: true, breakType: 'PAUSE_1' },
+  { id: 'sec-m-b1', debut: '09:45', fin: '10:00', label: 'Récréation (09h45 - 10h00)', isBreak: true, breakType: 'PAUSE_1' },
   { id: 'sec-m4', debut: '10:00', fin: '10:45', label: '4ème Heure (10h00 - 10h45)' },
   { id: 'sec-m5', debut: '10:45', fin: '11:30', label: '5ème Heure (10h45 - 11h30)' },
   { id: 'sec-m6', debut: '11:30', fin: '12:15', label: '6ème Heure (11h30 - 12h15)' },
@@ -72,7 +72,7 @@ const SLOTS_APRES_MIDI_SECOND: HoraireCreneau[] = [
   { id: 'sec-a1', debut: '12:30', fin: '13:15', label: '1ère Heure (12h30 - 13h15)' },
   { id: 'sec-a2', debut: '13:15', fin: '14:00', label: '2ème Heure (13h15 - 14h00)' },
   { id: 'sec-a3', debut: '14:00', fin: '14:45', label: '3ème Heure (14h00 - 14h45)' },
-  { id: 'sec-a-b1', debut: '14:45', fin: '15:00', label: '🔔 Récréation (14h45 - 15h00)', isBreak: true, breakType: 'PAUSE_1' },
+  { id: 'sec-a-b1', debut: '14:45', fin: '15:00', label: 'Récréation (14h45 - 15h00)', isBreak: true, breakType: 'PAUSE_1' },
   { id: 'sec-a4', debut: '15:00', fin: '15:45', label: '4ème Heure (15h00 - 15h45)' },
   { id: 'sec-a5', debut: '15:45', fin: '16:30', label: '5ème Heure (15h45 - 16h30)' },
   { id: 'sec-a6', debut: '16:30', fin: '17:15', label: '6ème Heure (16h30 - 17h15)' },
@@ -82,10 +82,10 @@ const SLOTS_APRES_MIDI_SECOND: HoraireCreneau[] = [
 const SLOTS_PRIMAIRE: HoraireCreneau[] = [
   { id: 'prim-1', debut: '08:00', fin: '08:45', label: '1ère Heure (08h00 - 08h45)' },
   { id: 'prim-2', debut: '08:45', fin: '09:30', label: '2ème Heure (08h45 - 09h30)' },
-  { id: 'prim-b1', debut: '09:30', fin: '09:45', label: '☕ 1ère Pause (09h30 - 09h45)', isBreak: true, breakType: 'PAUSE_1' },
+  { id: 'prim-b1', debut: '09:30', fin: '09:45', label: '1ère Pause (09h30 - 09h45)', isBreak: true, breakType: 'PAUSE_1' },
   { id: 'prim-3', debut: '09:45', fin: '10:30', label: '3ème Heure (09h45 - 10h30)' },
   { id: 'prim-4', debut: '10:30', fin: '11:15', label: '4ème Heure (10h30 - 11h15)' },
-  { id: 'prim-b2', debut: '11:15', fin: '11:30', label: '🎈 2ème Pause (11h15 - 11h30)', isBreak: true, breakType: 'PAUSE_2' },
+  { id: 'prim-b2', debut: '11:15', fin: '11:30', label: '2ème Pause (11h15 - 11h30)', isBreak: true, breakType: 'PAUSE_2' },
   { id: 'prim-5', debut: '11:30', fin: '12:15', label: '5ème Heure (11h30 - 12h15)' },
 ];
 
@@ -93,22 +93,22 @@ const SLOTS_PRIMAIRE: HoraireCreneau[] = [
 const SLOTS_MATERNELLE: HoraireCreneau[] = [
   { id: 'mat-1', debut: '08:00', fin: '08:30', label: '1ère Activité (08h00 - 08h30)' },
   { id: 'mat-2', debut: '08:30', fin: '09:00', label: '2ème Activité (08h30 - 09h00)' },
-  { id: 'mat-b1', debut: '09:00', fin: '09:15', label: '☕ 1ère Pause - Goûter (09h00 - 09h15)', isBreak: true, breakType: 'PAUSE_1' },
+  { id: 'mat-b1', debut: '09:00', fin: '09:15', label: '1ère Pause - Goûter (09h00 - 09h15)', isBreak: true, breakType: 'PAUSE_1' },
   { id: 'mat-3', debut: '09:15', fin: '09:45', label: '3ème Activité (09h15 - 09h45)' },
-  { id: 'mat-b2', debut: '09:45', fin: '10:15', label: '🎈 2ème Pause - Jeux (09h45 - 10h15)', isBreak: true, breakType: 'PAUSE_2' },
+  { id: 'mat-b2', debut: '09:45', fin: '10:15', label: '2ème Pause - Jeux (09h45 - 10h15)', isBreak: true, breakType: 'PAUSE_2' },
   { id: 'mat-4', debut: '10:15', fin: '10:45', label: '4ème Activité (10h15 - 10h45)' },
-  { id: 'mat-b3', debut: '10:45', fin: '11:00', label: '🍼 3ème Pause - Repos (10h45 - 11h00)', isBreak: true, breakType: 'PAUSE_3' },
+  { id: 'mat-b3', debut: '10:45', fin: '11:00', label: '3ème Pause - Repos (10h45 - 11h00)', isBreak: true, breakType: 'PAUSE_3' },
   { id: 'mat-5', debut: '11:00', fin: '11:30', label: '5ème Activité / Conte (11h00 - 11h30)' },
 ];
 
 const SLOTS_MATERNELLE_9H: HoraireCreneau[] = [
   { id: 'mat9-1', debut: '09:00', fin: '09:30', label: '1ère Activité (09h00 - 09h30)' },
   { id: 'mat9-2', debut: '09:30', fin: '10:00', label: '2ème Activité (09h30 - 10h00)' },
-  { id: 'mat9-b1', debut: '10:00', fin: '10:15', label: '☕ 1ère Pause - Goûter (10h00 - 10h15)', isBreak: true, breakType: 'PAUSE_1' },
+  { id: 'mat9-b1', debut: '10:00', fin: '10:15', label: '1ère Pause - Goûter (10h00 - 10h15)', isBreak: true, breakType: 'PAUSE_1' },
   { id: 'mat9-3', debut: '10:15', fin: '10:45', label: '3ème Activité (10h15 - 10h45)' },
-  { id: 'mat9-b2', debut: '10:45', fin: '11:15', label: '🎈 2ème Pause - Jeux (10h45 - 11h15)', isBreak: true, breakType: 'PAUSE_2' },
+  { id: 'mat9-b2', debut: '10:45', fin: '11:15', label: '2ème Pause - Jeux (10h45 - 11h15)', isBreak: true, breakType: 'PAUSE_2' },
   { id: 'mat9-4', debut: '11:15', fin: '11:45', label: '4ème Activité (11h15 - 11h45)' },
-  { id: 'mat9-b3', debut: '11:45', fin: '12:00', label: '🍼 3ème Pause - Repos (11h45 - 12h00)', isBreak: true, breakType: 'PAUSE_3' },
+  { id: 'mat9-b3', debut: '11:45', fin: '12:00', label: '3ème Pause - Repos (11h45 - 12h00)', isBreak: true, breakType: 'PAUSE_3' },
   { id: 'mat9-5', debut: '12:00', fin: '12:30', label: '5ème Activité / Conte (12h00 - 12h30)' },
 ];
 
@@ -577,7 +577,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
   // AJOUTER OU MODIFIER UNE TRANCHE HORAIRE / PAUSE SOIS-MÊME
   const handleSaveCustomTimeSlot = async () => {
     if (!newSlotTime.debut || !newSlotTime.fin) return alert('Veuillez entrer l\'heure de début et de fin.');
-    const labelText = newSlotTime.label || (newSlotTime.isBreak ? `☕ Pause (${newSlotTime.debut} - ${newSlotTime.fin})` : `Heure (${newSlotTime.debut} - ${newSlotTime.fin})`);
+    const labelText = newSlotTime.label || (newSlotTime.isBreak ? `Pause (${newSlotTime.debut} - ${newSlotTime.fin})` : `Heure (${newSlotTime.debut} - ${newSlotTime.fin})`);
 
     const updated: HoraireCreneau = {
       id: editingTimeSlotId || uuid(),
@@ -1070,7 +1070,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
       {showConfigModal &&
         createPortal(
           <div
-            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in"
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in"
             onClick={() => setShowConfigModal(false)}
           >
             <div
@@ -1100,25 +1100,25 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                     onClick={() => handleApplyPreset('SECONDAIRE')}
                     className="px-2.5 py-1 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-bold text-[10.5px] cursor-pointer"
                   >
-                    ⚡ Secondaire (45 min · 1 pause)
+                    Secondaire (45 min · 1 pause)
                   </button>
                   <button
                     onClick={() => handleApplyPreset('PRIMAIRE')}
                     className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 font-bold text-[10.5px] cursor-pointer"
                   >
-                    ⚡ Primaire (08h-12h15 · 2 pauses)
+                    Primaire (08h-12h15 · 2 pauses)
                   </button>
                   <button
                     onClick={() => handleApplyPreset('MATERNELLE')}
                     className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-300 font-bold text-[10.5px] cursor-pointer"
                   >
-                    ⚡ Maternelle 8h (3 pauses)
+                    Maternelle 8h (3 pauses)
                   </button>
                   <button
                     onClick={() => handleApplyPreset('MATERNELLE_9H')}
                     className="px-2.5 py-1 rounded-lg bg-pink-500/15 text-pink-600 dark:text-pink-300 font-bold text-[10.5px] cursor-pointer"
                   >
-                    ⚡ Maternelle 9h (3 pauses)
+                    Maternelle 9h (3 pauses)
                   </button>
                 </div>
 
@@ -1237,7 +1237,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
       {showModal &&
         createPortal(
           <div
-            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in"
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in"
             onClick={() => setShowModal(false)}
           >
             <div

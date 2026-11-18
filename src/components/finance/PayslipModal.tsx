@@ -194,7 +194,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
   const schoolName = config?.schoolName || (config as any)?.nom || 'ÉTABLISSEMENT SCOLAIRE';
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] animate-fade-in" onClick={onClose}>
       <div className="w-full max-w-5xl max-h-[94vh] flex flex-col rounded-2xl border shadow-2xl animate-scale-in" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b shrink-0" style={{ borderColor: 'var(--border)' }}>

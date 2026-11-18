@@ -592,7 +592,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                 </div>
 
                 <div className="pt-3 border-t flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">👥 {(y.nombreElevesTotal || 0).toLocaleString()} élèves</span>
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{(y.nombreElevesTotal || 0).toLocaleString()} élèves</span>
 
                   <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
                     {!isCurrent && (

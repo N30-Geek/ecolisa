@@ -139,7 +139,7 @@ export const StudentIdCardModal: React.FC<StudentIdCardModalProps> = ({
   };
 
   const modalJSX = (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in overflow-y-auto">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] animate-fade-in overflow-y-auto">
       <style>{`
         @media print {
           body * { visibility: hidden !important; }

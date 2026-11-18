@@ -246,7 +246,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ invoice, onClose, on
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] animate-fade-in"
       onClick={onClose}
     >
       <div

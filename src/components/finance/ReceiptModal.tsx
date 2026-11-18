@@ -550,7 +550,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   return createPortal(
     <>
       <div
-        className="fixed inset-0 z-[9999] flex flex-col items-center justify-start p-3 sm:p-5 bg-slate-950/75 backdrop-blur-md animate-fade-in overflow-y-auto"
+        className="fixed inset-0 z-[9999] flex flex-col items-center justify-start p-3 sm:p-5 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in overflow-y-auto"
         onClick={onClose}
       >
         {/* BARRE D'ACTIONS ÉLÉGANTE DE L'EN-TÊTE AVEC ZOOM, EXPORTATION PDF, REGLAGE IMPRIMANTE & IMPRESSION */}

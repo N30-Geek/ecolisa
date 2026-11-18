@@ -604,7 +604,7 @@ export const TeacherDetailPage: React.FC<TeacherDetailPageProps> = ({
                           Titularisation — Cycle {teacher.cyclePrincipal === 'MATERNELLE' ? 'Maternelle' : 'Primaire'}
                         </h3>
                         <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
-                          ★ Titulaire Exclusif de Salle
+                          Titulaire Exclusif de Salle
                         </span>
                       </div>
 
@@ -674,7 +674,7 @@ export const TeacherDetailPage: React.FC<TeacherDetailPageProps> = ({
                             ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
                             : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
                         }`}>
-                          {teacher.estTitulaire ? `★ ${(teacher.classesTitularisees || []).length} Classe(s) Titularisée(s)` : 'Enseignant Intervenant'}
+                          {teacher.estTitulaire ? `${(teacher.classesTitularisees || []).length} Classe(s) Titularisée(s)` : 'Enseignant Intervenant'}
                         </span>
                       </div>
 
@@ -794,7 +794,7 @@ export const TeacherDetailPage: React.FC<TeacherDetailPageProps> = ({
                       ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
                       : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
                   }`}>
-                    {isTauxHoraire ? '⏱️ Taux Horaire Presté' : '💼 Salaire Fixe Mensuel CDI'}
+                    {isTauxHoraire ? 'Taux Horaire Presté' : 'Salaire Fixe Mensuel CDI'}
                   </span>
                 </div>
 
@@ -1081,7 +1081,7 @@ export const TeacherDetailPage: React.FC<TeacherDetailPageProps> = ({
                           </div>
                         </div>
                         <span className="text-[10px] font-bold text-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity">
-                          Voir ➔
+                          Voir
                         </span>
                       </div>
                     ))}
@@ -1341,7 +1341,7 @@ export const TeacherDetailPage: React.FC<TeacherDetailPageProps> = ({
 
       {/* Modal Zoom Photo de Profil (Lightbox) */}
       {zoomAvatarOpen && teacher.avatarUrl && (
-        <div className="fixed inset-0 w-full h-full z-[9999] bg-slate-950/65 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-fade-in">
+        <div className="fixed inset-0 w-full h-full z-[9999] bg-slate-950/65 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-fade-in">
           <div className="relative max-w-2xl w-full flex flex-col items-center gap-4">
             <div className="absolute -top-12 right-0 flex items-center gap-2">
               <button

@@ -529,7 +529,7 @@ export const StudentDocumentsModal: React.FC<StudentDocumentsModalProps> = ({
 
   const modal = (
     <div
-      className="fixed inset-0 w-full h-full z-[9999] bg-slate-950/65 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-fade-in"
+      className="fixed inset-0 w-full h-full z-[9999] bg-slate-950/65 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-fade-in"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div

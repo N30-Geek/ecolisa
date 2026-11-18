@@ -183,7 +183,7 @@ export const PhotoCaptureModal: React.FC<PhotoCaptureModalProps> = ({
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 w-screen h-screen z-[99999] flex items-center justify-center p-4 sm:p-6 bg-slate-950/80 dark:bg-black/85 backdrop-blur-md animate-fade-in select-none">
+    <div className="fixed inset-0 w-screen h-screen z-[99999] flex items-center justify-center p-4 sm:p-6 bg-slate-950/80 dark:bg-black/85 backdrop-blur-[2px] animate-fade-in select-none">
       <div
         className="w-full max-w-xl sm:max-w-2xl my-auto rounded-2xl border shadow-2xl overflow-hidden flex flex-col transition-all max-h-[88vh] relative z-[100000]"
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
@@ -243,7 +243,7 @@ export const PhotoCaptureModal: React.FC<PhotoCaptureModalProps> = ({
               <div className="relative w-full h-full flex flex-col items-center justify-center bg-slate-950 p-4">
                 <div className="relative overflow-hidden rounded-2xl border-4 border-emerald-500 shadow-2xl bg-black w-52 h-52 sm:w-60 sm:h-60">
                   <img src={capturedImage} alt="Capture Rognée" className="w-full h-full object-cover" />
-                  <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-emerald-950/85 text-emerald-400 border border-emerald-500/40 text-[10px] font-black flex items-center gap-1 backdrop-blur-md">
+                  <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-emerald-950/85 text-emerald-400 border border-emerald-500/40 text-[10px] font-black flex items-center gap-1 backdrop-blur-[2px]">
                     <Check className="w-3 h-3" />
                     <span>Format Officiel HD (1:1)</span>
                   </div>
@@ -271,7 +271,7 @@ export const PhotoCaptureModal: React.FC<PhotoCaptureModalProps> = ({
 
                 {/* OVERLAY DE CONTRÔLES HUD EN DIRECT */}
                 <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-auto">
-                  <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/60 backdrop-blur-md">
+                  <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/60 backdrop-blur-[2px]">
                     <button
                       type="button"
                       onClick={() => setIsMirrored(!isMirrored)}
@@ -347,7 +347,7 @@ export const PhotoCaptureModal: React.FC<PhotoCaptureModalProps> = ({
                   </div>
                 )}
 
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-slate-900/90 text-slate-200 border border-slate-700/60 text-[10.5px] font-bold flex items-center gap-2 backdrop-blur-md shadow-lg">
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-slate-900/90 text-slate-200 border border-slate-700/60 text-[10.5px] font-bold flex items-center gap-2 backdrop-blur-[2px] shadow-lg">
                   <Sparkles className="w-3.5 h-3.5 text-indigo-400 animate-spin" />
                   <span>Alignez le visage dans le repère ovale studio</span>
                 </div>

@@ -146,7 +146,7 @@ export const BulkAddClassesModal: React.FC<BulkAddClassesModalProps> = ({
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-xl" onClick={handleClose}>
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-[2px]" onClick={handleClose}>
       <div
         className="w-full max-w-5xl rounded-none border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-all duration-200"
         style={{ background: 'var(--sidebar-popover-bg)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}

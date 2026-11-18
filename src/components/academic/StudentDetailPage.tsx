@@ -862,7 +862,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
         {/* ── COLONNE DROITE (5/12) : CARTE D'ÉLÈVE LIVE, DOSSIERS SCOLAIRES & PARENTS ── */}
         <div className="lg:col-span-5 space-y-6">
 
-          {/* 🎴 SECTION 1 HAUT DROITE : RENDU LIVE CARTE D'ÉLÈVE QR RECTO / VERSO */}
+          {/* SECTION 1 HAUT DROITE : RENDU LIVE CARTE D'ÉLÈVE QR RECTO / VERSO */}
           <div
             className="p-5 rounded-none border-0 shadow-md space-y-4"
             style={{ background: 'var(--bg-surface)' }}
@@ -916,7 +916,7 @@ export const StudentDetailPage: React.FC<StudentDetailPageProps> = ({
             </button>
           </div>
 
-          {/* 📂 SECTION 2 MILIEU DROITE : GESTION DES DOSSIERS & PIÈCES SCOLAIRES */}
+          {/* SECTION 2 MILIEU DROITE : GESTION DES DOSSIERS & PIÈCES SCOLAIRES */}
           <div
             className="p-5 rounded-none border-0 shadow-md space-y-4"
             style={{ background: 'var(--bg-surface)' }}

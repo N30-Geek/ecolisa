@@ -285,7 +285,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-start justify-center pt-14 sm:pt-20 px-4 bg-slate-950/70 backdrop-blur-md animate-fade-in select-none">
+    <div className="fixed inset-0 z-[99999] flex items-start justify-center pt-14 sm:pt-20 px-4 bg-slate-950/70 backdrop-blur-[2px] animate-fade-in select-none">
       <div
         className="w-full max-w-4xl rounded-none border shadow-2xl overflow-hidden flex flex-col transition-all duration-200"
         style={{
