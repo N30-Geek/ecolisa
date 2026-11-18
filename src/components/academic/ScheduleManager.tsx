@@ -20,6 +20,7 @@ import {
   isTeacherAllowedForSubject,
   dedupeClassesByName,
   formatClassSelectOptions,
+  getClassCycle,
 } from '../../utils/academicContext';
 import { getOptionLabel } from '../../utils/options';
 import { ScheduleExportModal } from './ScheduleExportModal';
@@ -281,10 +282,29 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     loadData();
   }, [activeSchoolYear]);
 
+  // Mode d'affichage pour Primaire / Maternelle (où 1 seul maître titulaire gère toute la classe)
+  const [primaryViewSubMode, setPrimaryViewSubMode] = useState<'GLOBAL_VACATION' | 'WEEKLY_CANVAS'>('GLOBAL_VACATION');
+  // Sous-onglet du régime dans l'onglet Enseignants : Secondaire (par horaire) vs Primaire/Maternelle (titulaire unique)
+  const [teacherRegimeTab, setTeacherRegimeTab] = useState<'SECONDAIRE' | 'PRIMAIRE_MATERNELLE'>('SECONDAIRE');
+
+  const isClassPrimaryOrPreschool = (cls?: ClasseScolaire): boolean => {
+    if (!cls) return false;
+    const cyc = getClassCycle(cls);
+    if (cyc === 'PRIMAIRE' || cyc === 'MATERNELLE') return true;
+    const raw = `${cls.cycleId || ''} ${cls.cycleCode || ''} ${cls.nom || ''}`.toUpperCase();
+    return raw.includes('PRIMAIRE') || raw.includes('MATERNELLE') || raw.includes('PRESCHOOL');
+  };
+
   // FILTRAGE DES CLASSES PAR CYCLE
   const filteredClasses = useMemo(() => {
     if (selectedCycle === 'ALL') return classes;
-    return classes.filter(c => c.cycleId === selectedCycle || c.nom.toUpperCase().includes(selectedCycle));
+    if (selectedCycle === 'SECONDAIRE_ALL') {
+      return classes.filter(c => !isClassPrimaryOrPreschool(c));
+    }
+    return classes.filter(c => {
+      const cyc = getClassCycle(c);
+      return cyc === selectedCycle || c.cycleId === selectedCycle || c.nom.toUpperCase().includes(selectedCycle);
+    });
   }, [classes, selectedCycle]);
 
   useEffect(() => {
@@ -299,7 +319,54 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
   const currentClassObj = useMemo(() => classes.find(c => c.id === selectedClassId), [classes, selectedClassId]);
   const modalClassObj = useMemo(() => classes.find(c => c.id === (formData.classeId || selectedClassId)), [classes, formData.classeId, selectedClassId]);
 
-  // Matières disponibles selon le contexte
+  const currentClassIsPrimaryOrPreschool = useMemo(() => isClassPrimaryOrPreschool(currentClassObj), [currentClassObj]);
+  const modalClassIsPrimaryOrPreschool = useMemo(() => isClassPrimaryOrPreschool(modalClassObj), [modalClassObj]);
+
+  // Synchroniser automatiquement la vacation avec celle de la classe sélectionnée si définie
+  useEffect(() => {
+    if (currentClassObj?.vacationDefaut) {
+      setVacation(currentClassObj.vacationDefaut);
+    }
+  }, [currentClassObj?.id, currentClassObj?.vacationDefaut]);
+
+  const findTitulaireStaffForClass = (cls?: ClasseScolaire): MembrePersonnel | undefined => {
+    if (!cls) return undefined;
+    const titName = (cls.professeurTitulaire || '').toLowerCase().trim();
+    const className = (cls.nom || '').toLowerCase().trim();
+    return teachers.find(t => {
+      const fullName = `${t.prenom || ''} ${t.nom || ''}`.toLowerCase().trim();
+      const revName = `${t.nom || ''} ${t.prenom || ''}`.toLowerCase().trim();
+      if (titName && (fullName === titName || revName === titName || fullName.includes(titName) || titName.includes(fullName))) {
+        return true;
+      }
+      if (t.classeTitulaireId && (t.classeTitulaireId === cls.id || t.classeTitulaireId.toLowerCase() === className)) {
+        return true;
+      }
+      if ((t.classesTitularisees || []).some(ct => ct.toLowerCase().trim() === className || ct === cls.id)) {
+        return true;
+      }
+      return false;
+    });
+  };
+
+  const currentClassTitulaireStaff = useMemo(
+    () => findTitulaireStaffForClass(currentClassObj),
+    [currentClassObj, teachers]
+  );
+
+  // Matières de la classe active (pour affichage du programme du Maître Titulaire au Primaire/Maternelle)
+  const currentClassSubjects = useMemo(() => {
+    if (!currentClassObj) return subjects;
+    return getAvailableSubjectsForContext(
+      subjects,
+      currentClassObj,
+      currentClassObj.optionCode || 'TRONC_COMMUN',
+      null,
+      classes
+    );
+  }, [subjects, currentClassObj, classes]);
+
+  // Matières disponibles selon le contexte de la modale
   const availableModalSubjects = useMemo(() => {
     if (!modalClassObj) return subjects;
     return getAvailableSubjectsForContext(
@@ -433,7 +500,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     return conflicts;
   }, [slots]);
 
-  // ── CALCUL DES CHARGES HORAIRES DES ENSEIGNANTS ─────────────────────────────
+  // ── CALCUL DES CHARGES HORAIRES DES ENSEIGNANTS (SECONDAIRE PAR HORAIRE vs PRIMAIRE/MATERNELLE TITULAIRE UNIQUE) ──
   const teacherWorkloadData = useMemo(() => {
     const parseMinutes = (timeStr?: string): number => {
       if (!timeStr) return 0;
@@ -443,22 +510,57 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
     };
 
     return teachers.map(teacher => {
+      const fullName = `${teacher.prenom || ''} ${teacher.nom || ''}`.toLowerCase().trim();
       const teacherSlots = slots.filter(s => s.professeurId === teacher.id);
+
+      // Classes primaires/maternelles dont cet enseignant est le Maître Titulaire / Éducatrice unique
+      const titularPrimaryClasses = classes.filter(c => {
+        if (!isClassPrimaryOrPreschool(c)) return false;
+        const tit = (c.professeurTitulaire || '').toLowerCase().trim();
+        if (tit && (tit === fullName || fullName.includes(tit) || tit.includes(fullName))) return true;
+        if (teacher.classeTitulaireId && (teacher.classeTitulaireId === c.id || teacher.classeTitulaireId.toLowerCase() === c.nom.toLowerCase())) return true;
+        if ((teacher.classesTitularisees || []).some(ct => ct.toLowerCase() === c.nom.toLowerCase() || ct === c.id)) return true;
+        return false;
+      });
+
+      const cycleStr = `${(teacher as any).cycle || ''} ${(teacher.cyclesAssignes || []).join(' ')} ${(teacher.classesAssignees || []).join(' ')}`.toUpperCase();
+      const isPrimaryOrPreschoolTeacher =
+        titularPrimaryClasses.length > 0 ||
+        cycleStr.includes('PRIMAIRE') ||
+        cycleStr.includes('MATERNELLE') ||
+        cycleStr.includes('PRESCHOOL');
+
       const totalMinutes = teacherSlots.reduce((acc, s) => {
         const diff = parseMinutes(s.heureFin) - parseMinutes(s.heureDebut);
         return acc + (diff > 0 ? diff : 45);
       }, 0);
-      const weeklyHours = Math.round((totalMinutes / 60) * 10) / 10;
-      const assignedClasses = Array.from(new Set(teacherSlots.map(s => s.nomClasse).filter(Boolean)));
+
+      // Au Primaire/Maternelle, l'enseignant unique encadre toute la vacation (forfait EPST 22.5h à 27h/sem) sans besoin d'attribution par heure
+      let weeklyHours = Math.round((totalMinutes / 60) * 10) / 10;
+      if (isPrimaryOrPreschoolTeacher && titularPrimaryClasses.length > 0 && weeklyHours === 0) {
+        const isMat = getClassCycle(titularPrimaryClasses[0]) === 'MATERNELLE';
+        weeklyHours = isMat ? 18 : 22.5; // 6 jours x 5 périodes de 45 min = 22.5h de cours effectifs (+ pauses = 27h présence)
+      }
+
+      const assignedClasses = Array.from(
+        new Set([
+          ...titularPrimaryClasses.map(c => c.nom),
+          ...teacherSlots.map(s => s.nomClasse).filter(Boolean),
+        ])
+      );
       const assignedSubjects = Array.from(new Set(teacherSlots.map(s => s.nomMatiere).filter(Boolean)));
       const teacherConflicts = activeConflicts.filter(c => c.slot1.professeurId === teacher.id || c.slot2.professeurId === teacher.id);
 
       let status: 'NORMAL' | 'UNDERLOAD' | 'OVERLOAD' = 'NORMAL';
-      if (weeklyHours < 12 && teacherSlots.length > 0) status = 'UNDERLOAD';
-      else if (weeklyHours > 22) status = 'OVERLOAD';
+      if (!isPrimaryOrPreschoolTeacher) {
+        if (weeklyHours < 12 && teacherSlots.length > 0) status = 'UNDERLOAD';
+        else if (weeklyHours > 24) status = 'OVERLOAD';
+      }
 
       return {
         teacher,
+        isPrimaryOrPreschoolTeacher,
+        titularPrimaryClasses,
         weeklyHours,
         totalSlots: teacherSlots.length,
         assignedClasses,
@@ -469,7 +571,89 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
         slots: teacherSlots,
       };
     }).sort((a, b) => b.weeklyHours - a.weeklyHours);
-  }, [teachers, slots, activeConflicts]);
+  }, [teachers, slots, activeConflicts, classes]);
+
+  // Affectation directe du Maître Titulaire unique, de la Vacation et de la Salle pour une classe Primaire ou Maternelle
+  const handleUpdatePrimaryClassAssignment = async (
+    classId: string,
+    updates: { professeurTitulaire?: string; vacationDefaut?: VacationHoraire; salle?: string }
+  ) => {
+    const targetCls = classes.find(c => c.id === classId);
+    if (!targetCls) return;
+    const updatedCls: ClasseScolaire = {
+      ...targetCls,
+      ...updates,
+    };
+    try {
+      await LocalDatabaseService.updateClass(classId, updates);
+      setClasses(prev => prev.map(c => (c.id === classId ? updatedCls : c)));
+      if (updates.vacationDefaut && classId === selectedClassId) {
+        setVacation(updates.vacationDefaut);
+      }
+    } catch (e) {
+      console.error('[ScheduleManager] Erreur mise à jour classe primaire/maternelle :', e);
+    }
+  };
+
+  // Génération automatique en 1 clic du canevas hebdomadaire des branches EPST pour le Maître Titulaire (Primaire/Maternelle)
+  const handleGeneratePrimaryWeeklyCanvas = async () => {
+    if (!currentClassObj) return;
+    const availableBranches = currentClassSubjects.length > 0 ? currentClassSubjects : subjects;
+    if (availableBranches.length === 0) {
+      alert('Aucune branche trouvée pour cette classe.');
+      return;
+    }
+
+    const titulaireStaff = findTitulaireStaffForClass(currentClassObj);
+    const titulaireName = currentClassObj.professeurTitulaire || (titulaireStaff ? `${titulaireStaff.prenom} ${titulaireStaff.nom}` : 'Maître Titulaire');
+    const titulaireId = titulaireStaff?.id || '';
+    const roomName = currentClassObj.salle || 'Salle de classe';
+
+    const teachingPeriods = activeTimeSlots.filter(t => !t.isBreak);
+    if (teachingPeriods.length === 0) return;
+
+    // Supprimer les anciens créneaux de cette classe dans cette vacation avant de régénérer proprement
+    const existingForClass = slots.filter(s => s.classeId === currentClassObj.id && s.vacation === vacation);
+    for (const old of existingForClass) {
+      await LocalDatabaseService.deleteSchedule(old.id);
+    }
+
+    const newGeneratedSlots: ScheduleSlot[] = [];
+    let branchIdx = 0;
+
+    for (const day of DAYS_OF_WEEK) {
+      for (const period of teachingPeriods) {
+        const branch = availableBranches[branchIdx % availableBranches.length];
+        branchIdx++;
+        const slotObj: ScheduleSlot = {
+          id: uuid(),
+          schoolYearId: activeSchoolYear,
+          classeId: currentClassObj.id,
+          nomClasse: currentClassObj.nom,
+          vacation,
+          jour: day as any,
+          heureDebut: period.debut,
+          heureFin: period.fin,
+          matiereId: branch.id,
+          nomMatiere: branch.nom,
+          professeurId: titulaireId,
+          nomProfesseur: titulaireName,
+          salle: roomName,
+          couleurBg: getActivityConfig('COURS').bg,
+          typeActivite: 'COURS',
+          remarque: 'Enseignant titulaire unique de la classe',
+        };
+        const saved = await LocalDatabaseService.addSchedule(slotObj);
+        newGeneratedSlots.push(saved || slotObj);
+      }
+    }
+
+    setSlots(prev => [
+      ...prev.filter(s => !(s.classeId === currentClassObj.id && s.vacation === vacation)),
+      ...newGeneratedSlots,
+    ]);
+    setPrimaryViewSubMode('WEEKLY_CANVAS');
+  };
 
   // Créneaux filtrés pour la grille active
   const classSlots = useMemo(() => {
@@ -528,13 +712,14 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
   const handleOpenAddForCell = (day: string, timeStart: string, timeEnd: string) => {
     setEditingSlot(null);
     const targetCl = currentClassObj || classes[0];
+    const autoTitulaire = isClassPrimaryOrPreschool(targetCl) ? findTitulaireStaffForClass(targetCl) : undefined;
     setFormData({
       jour: day as any,
       heureDebut: timeStart,
       heureFin: timeEnd,
       classeId: targetCl?.id || '',
       matiereId: '',
-      professeurId: '',
+      professeurId: autoTitulaire?.id || '',
       salle: targetCl?.salle || 'Salle principale',
       typeActivite: 'COURS',
       remarque: '',
@@ -561,9 +746,12 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
   };
 
   const autoPickTeacherForSubject = (subject: Discipline | undefined, targetClass: ClasseScolaire | undefined) => {
+    if (isClassPrimaryOrPreschool(targetClass)) {
+      const tit = findTitulaireStaffForClass(targetClass);
+      if (tit) return tit.id;
+    }
     if (!subject) return '';
     if (subject.enseignantId) return subject.enseignantId;
-    const className = (targetClass?.nom || '').toLowerCase();
     const subName = subject.nom.toLowerCase();
     const found = teachers.find(t =>
       (t.id === subject.enseignantId) ||
@@ -1063,10 +1251,11 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                   onChange={(v) => setSelectedCycle(v)}
                   options={[
                     { value: 'ALL', label: 'Tous les Cycles' },
-                    { value: 'MATERNELLE', label: 'Cycle Maternelle' },
-                    { value: 'PRIMAIRE', label: 'Cycle Primaire' },
-                    { value: 'SECONDAIRE_CTEB', label: 'Cycle CTEB (7è / 8è EB)' },
-                    { value: 'HUMANITES', label: 'Cycle Humanités' },
+                    { value: 'SECONDAIRE_ALL', label: 'Secondaire Complet (7è CTEB à 4è Humanités)' },
+                    { value: 'SECONDAIRE_CTEB', label: 'Cycle CTEB (7è / 8è Éducation de Base)' },
+                    { value: 'HUMANITES', label: 'Cycle Humanités (1ère à 4è)' },
+                    { value: 'PRIMAIRE', label: 'Cycle Primaire (Maître Titulaire Unique)' },
+                    { value: 'MATERNELLE', label: 'Cycle Maternelle (Éducatrice Unique)' },
                   ]}
                 />
               </div>
@@ -1108,22 +1297,233 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
             </div>
           </div>
 
-          {/* TABLEAU HEBDOMADAIRE PRINCIPAL */}
+          {/* ═══ BANDEAU DE RÉGIME PÉDAGOGIQUE RDC (SECONDAIRE PAR HORAIRE vs PRIMAIRE/MATERNELLE TITULAIRE UNIQUE) ═══ */}
+          {viewMode === 'CLASS' && currentClassObj && !currentClassIsPrimaryOrPreschool && (
+            <div className="p-3.5 rounded-2xl border bg-indigo-500/10 border-indigo-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-xl bg-indigo-600 text-white shrink-0 mt-0.5">
+                  <GraduationCap className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-black text-indigo-700 dark:text-indigo-300 uppercase tracking-wide">
+                      Régime Secondaire & Humanités (7è/8è CTEB à 4è Humanités) · Attribution des Cours par Horaire
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-600 text-white">
+                      Rotation Horaire des Professeurs
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                    Dans ce cycle, les enseignants spécialisés changent de classe à chaque heure pour dispenser leurs cours. Attribuez chaque tranche horaire au professeur titulaire du cours pour contrôler les charges et éviter les chevauchements.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {viewMode === 'CLASS' && currentClassObj && currentClassIsPrimaryOrPreschool && (
+            <div className="p-5 rounded-2xl border space-y-4 shadow-xs bg-emerald-500/5 border-emerald-500/30">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-emerald-500/20">
+                <div className="flex items-start gap-3">
+                  <div className="p-2.5 rounded-xl bg-emerald-600 text-white shrink-0">
+                    <School className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-sm font-black text-emerald-700 dark:text-emerald-300 uppercase tracking-wide">
+                        Régime {getClassCycle(currentClassObj) === 'MATERNELLE' ? 'Maternelle' : 'École Primaire'} (Norme EPST RDC) · Enseignant Titulaire Unique
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white">
+                        Sans rotation horaire obligatoire
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                      Au cycle Primaire et Maternelle en RDC, un seul enseignant titulaire encadre sa classe durant toute la vacation ({vacation === 'MATIN' ? "Groupe d'Avant-Midi" : "Groupe d'Après-Midi"}). Il n'est pas nécessaire d'attribuer un professeur par heure de cours.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Commutateur Mode Global (Sans horaire par cours) vs Canevas Journalier des Leçons */}
+                <div className="flex items-center gap-1.5 p-1 rounded-xl border bg-white/60 dark:bg-slate-900/60 shrink-0" style={{ borderColor: 'var(--border)' }}>
+                  <button
+                    onClick={() => setPrimaryViewSubMode('GLOBAL_VACATION')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                      primaryViewSubMode === 'GLOBAL_VACATION'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-500/10'
+                    }`}
+                  >
+                    Affectation Globale (Sans horaire par cours)
+                  </button>
+                  <button
+                    onClick={() => setPrimaryViewSubMode('WEEKLY_CANVAS')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                      primaryViewSubMode === 'WEEKLY_CANVAS'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-500/10'
+                    }`}
+                  >
+                    Canevas des Leçons (Grille Murale)
+                  </button>
+                </div>
+              </div>
+
+              {/* Formulaire direct d'affectation du Maître Titulaire Unique & de la Vacation de la classe */}
+              {!isReadOnly && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl border bg-white/70 dark:bg-slate-900/50" style={{ borderColor: 'var(--border)' }}>
+                  <div>
+                    <label className="text-[11px] font-black text-slate-600 dark:text-slate-300 mb-1 block">
+                      {getClassCycle(currentClassObj) === 'MATERNELLE' ? 'Éducatrice Titulaire de la Classe' : 'Maître Titulaire Unique de la Classe'}
+                    </label>
+                    <CustomSelect
+                      value={currentClassTitulaireStaff?.id || ''}
+                      onChange={(staffId) => {
+                        const stf = teachers.find(t => t.id === staffId);
+                        const fullName = stf ? `${stf.prenom} ${stf.nom}`.trim() : '';
+                        handleUpdatePrimaryClassAssignment(currentClassObj.id, { professeurTitulaire: fullName });
+                      }}
+                      options={[
+                        { value: '', label: currentClassObj.professeurTitulaire ? `${currentClassObj.professeurTitulaire} (Actuel)` : '— Désigner le Maître Titulaire —' },
+                        ...teachers.map(t => ({ value: t.id, label: `${t.prenom} ${t.nom}` }))
+                      ]}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-black text-slate-600 dark:text-slate-300 mb-1 block">
+                      Vacation / Groupe Horaire de la Classe
+                    </label>
+                    <CustomSelect
+                      value={currentClassObj.vacationDefaut || vacation}
+                      onChange={(val) => handleUpdatePrimaryClassAssignment(currentClassObj.id, { vacationDefaut: val as VacationHoraire })}
+                      options={[
+                        { value: 'MATIN', label: "Groupe d'Avant-Midi (07h30 - 12h15)" },
+                        { value: 'APRES_MIDI', label: "Groupe d'Après-Midi (12h30 - 17h15)" },
+                      ]}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-black text-slate-600 dark:text-slate-300 mb-1 block">
+                      Salle / Local Fixe de la Classe
+                    </label>
+                    <input
+                      type="text"
+                      value={currentClassObj.salle || ''}
+                      onChange={(e) => handleUpdatePrimaryClassAssignment(currentClassObj.id, { salle: e.target.value })}
+                      placeholder="Ex: Salle 1ère Primaire A"
+                      className="w-full px-3 py-1.5 rounded-xl border text-xs font-bold bg-slate-500/10 focus:outline-none focus:border-emerald-500"
+                      style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* VUE 1 (PAR DÉFAUT AU PRIMAIRE/MATERNELLE) : FICHE GLOBALE DE VACATION & BRANCHES DU MAÎTRE TITULAIRE */}
+              {primaryViewSubMode === 'GLOBAL_VACATION' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-1">
+                  {/* Cadre Horaire Journalier de la Vacation */}
+                  <div className="lg:col-span-5 p-4 rounded-xl border space-y-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                    <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
+                      <h4 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
+                        <Clock className="w-4 h-4 text-emerald-600" />
+                        <span>Horaire Journalier de la Vacation (Lundi à Samedi)</span>
+                      </h4>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                        {vacation === 'MATIN' ? 'Avant-Midi' : 'Après-Midi'}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5 text-xs">
+                      {activeTimeSlots.map((ts, i) => (
+                        <div
+                          key={ts.id || i}
+                          className={`p-2 rounded-lg border flex items-center justify-between ${
+                            ts.isBreak
+                              ? 'bg-amber-500/15 border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold'
+                              : 'bg-slate-500/5 border-slate-500/15'
+                          }`}
+                        >
+                          <span className="font-mono font-black">{ts.debut} - {ts.fin}</span>
+                          <span className="font-bold">{ts.label}</span>
+                          <span className="text-[10px] text-slate-500 font-medium">
+                            {ts.isBreak ? 'Pause Cour' : (currentClassObj.professeurTitulaire || 'Maître Titulaire')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Liste des Branches EPST confiées globalement au Maître Titulaire Unique */}
+                  <div className="lg:col-span-7 p-4 rounded-xl border space-y-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                    <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
+                      <div>
+                        <h4 className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
+                          <BookOpen className="w-4 h-4 text-emerald-600" />
+                          <span>Branches du Programme EPST confiées au Titulaire ({currentClassSubjects.length})</span>
+                        </h4>
+                        <p className="text-[10px] text-slate-400">
+                          Toutes ces disciplines sont dispensées par {currentClassObj.professeurTitulaire || 'le Maître Titulaire de la classe'} sans attribution horaire séparée.
+                        </p>
+                      </div>
+                      {!isReadOnly && (
+                        <button
+                          onClick={handleGeneratePrimaryWeeklyCanvas}
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black cursor-pointer shrink-0"
+                          title="Générer un canevas hebdomadaire mural si vous souhaitez imprimer une grille jour par jour"
+                        >
+                          Générer Grille Murale (Optionnel)
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+                      {currentClassSubjects.map(sub => (
+                        <div key={sub.id} className="p-2.5 rounded-xl border flex items-center justify-between bg-slate-500/5" style={{ borderColor: 'var(--border)' }}>
+                          <div className="min-w-0">
+                            <p className="font-bold text-xs truncate" style={{ color: 'var(--text-primary)' }}>{sub.nom}</p>
+                            <p className="text-[10px] text-slate-400">
+                              Titulaire : <strong className="text-emerald-600 dark:text-emerald-400">{currentClassObj.professeurTitulaire || 'Maître Titulaire'}</strong>
+                            </p>
+                          </div>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-black bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
+                            Max {sub.maxScore} pts
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TABLEAU HEBDOMADAIRE PRINCIPAL (Affiché toujours au Secondaire, ou en mode Canevas au Primaire/Maternelle) */}
+          {(!currentClassIsPrimaryOrPreschool || viewMode !== 'CLASS' || primaryViewSubMode === 'WEEKLY_CANVAS') && (
           <div
             className="rounded-2xl border overflow-hidden shadow-xs"
             id="schedule-print-section"
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
           >
-            <div className="p-4 border-b flex items-center justify-between" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
+            <div className="p-4 border-b flex items-center justify-between flex-wrap gap-2" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
               <h3 className="font-black text-xs uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
                 <Clock className="w-4 h-4 text-indigo-500" />
                 <span>
                   Planning Hebdomadaire · {viewMode === 'CLASS' ? (currentClassObj?.nom || 'Classe') : viewMode === 'TEACHER' ? `Prof: ${teachers.find(t => t.id === selectedTeacherId)?.nom || 'Tous'}` : viewMode === 'ROOM' ? `Salle: ${selectedRoomName}` : `Matière: ${subjects.find(s => s.id === selectedSubjectId)?.nom || 'Toutes'}`} · {vacation === 'MATIN' ? "Groupe d'Avant-Midi" : "Groupe d'Après-Midi"}
                 </span>
               </h3>
-              <span className="text-xs text-slate-400 font-medium">
-                {activeTimeSlots.filter(t => t.isBreak).length} Pauses configurées
-              </span>
+              <div className="flex items-center gap-2">
+                {viewMode === 'CLASS' && currentClassIsPrimaryOrPreschool && !isReadOnly && (
+                  <button
+                    onClick={handleGeneratePrimaryWeeklyCanvas}
+                    className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black cursor-pointer"
+                  >
+                    Remplir automatiquement avec le Maître Titulaire
+                  </button>
+                )}
+                <span className="text-xs text-slate-400 font-medium">
+                  {activeTimeSlots.filter(t => t.isBreak).length} Pauses configurées
+                </span>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -1232,13 +1632,50 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
               </table>
             </div>
           </div>
+          )}
         </div>
       )}
 
-      {/* ═══ ONGLET 2 : AFFECTATIONS & CHARGES ENSEIGNANTS ═══ */}
+      {/* ═══ ONGLET 2 : AFFECTATIONS & CHARGES ENSEIGNANTS (SECONDAIRE PAR HORAIRE vs PRIMAIRE/MATERNELLE TITULAIRE UNIQUE) ═══ */}
       {activeTab === 'teachers' && (
         <div className="space-y-4 animate-fade-in">
-          {activeConflicts.length > 0 && (
+          {/* Sélecteur de Régime Pédagogique EPST RDC */}
+          <div className="p-4 rounded-2xl border shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+            style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div>
+              <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+                Régime d'Attribution des Enseignants (Système Éducatif RDC · EPST)
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Au Secondaire (7è/8è CTEB & Humanités), les cours sont attribués par horaire aux professeurs spécialisés. Au Primaire et en Maternelle, un seul Maître Titulaire est affecté à la classe entière.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 p-1 rounded-xl border bg-slate-500/10 shrink-0" style={{ borderColor: 'var(--border)' }}>
+              <button
+                onClick={() => setTeacherRegimeTab('SECONDAIRE')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                  teacherRegimeTab === 'SECONDAIRE'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-500/10'
+                }`}
+              >
+                <GraduationCap className="w-4 h-4" /> Secondaire (7è CTEB & Humanités · Par Horaire)
+              </button>
+              <button
+                onClick={() => setTeacherRegimeTab('PRIMAIRE_MATERNELLE')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                  teacherRegimeTab === 'PRIMAIRE_MATERNELLE'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-500/10'
+                }`}
+              >
+                <School className="w-4 h-4" /> Primaire & Maternelle (Titulaire Unique · Sans Horaire)
+              </button>
+            </div>
+          </div>
+
+          {activeConflicts.length > 0 && teacherRegimeTab === 'SECONDAIRE' && (
             <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 space-y-2">
               <div className="flex items-center gap-2 font-black text-sm">
                 <AlertTriangle className="w-5 h-5 animate-pulse" />
@@ -1252,14 +1689,16 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
             </div>
           )}
 
+          {/* SOUS-VUE A : SECONDAIRE (7è/8è CTEB & HUMANITÉS) — ATTRIBUTION DES COURS PAR HORAIRE */}
+          {teacherRegimeTab === 'SECONDAIRE' && (
           <div className="p-4 rounded-2xl border shadow-xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
             <div className="flex items-center justify-between mb-3">
               <div>
                 <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
-                  Suivi de la Charge Horaire & Conflits des Enseignants ({teacherWorkloadData.length})
+                  Attribution Horaire des Cours · Secondaire (7è/8è CTEB & Humanités) ({teacherWorkloadData.filter(tw => !tw.isPrimaryOrPreschoolTeacher || tw.totalSlots > 0).length})
                 </h3>
                 <p className="text-[10px] text-slate-400">
-                  Contrôle des heures hebdomadaires attribuées à chaque professeur et détection immédiate des chevauchements.
+                  Suivi des professeurs qui changent d'heures et de classes pour dispenser leurs cours spécialisés, avec détection des chevauchements horaires.
                 </p>
               </div>
             </div>
@@ -1268,8 +1707,8 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
               <table className="modern-table w-full">
                 <thead>
                   <tr className="table-sticky-header">
-                    <th className="text-left font-black">Enseignant</th>
-                    <th className="text-left font-black">Classes & Cours Attribués</th>
+                    <th className="text-left font-black">Professeur (Secondaire)</th>
+                    <th className="text-left font-black">Classes & Cours Attribués par Horaire</th>
                     <th className="text-center font-black">Volume Horaire (Semaine)</th>
                     <th className="text-center font-black">Statut Charge</th>
                     <th className="text-center font-black">Conflits Horaires</th>
@@ -1277,8 +1716,12 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                   </tr>
                 </thead>
                 <tbody>
-                  {teacherWorkloadData.map((tw, idx) => {
+                  {teacherWorkloadData
+                    .filter(tw => !tw.isPrimaryOrPreschoolTeacher || tw.totalSlots > 0)
+                    .map((tw, idx) => {
                     const aColor = AVATAR_COLORS[idx % AVATAR_COLORS.length];
+                    const secondaryClasses = classes.filter(c => !isClassPrimaryOrPreschool(c));
+                    const defaultSecClass = secondaryClasses[0] || classes[0];
                     return (
                       <tr key={tw.teacher.id} className="hover:bg-slate-500/5 transition-colors">
                         <td>
@@ -1306,8 +1749,13 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                               {tw.assignedClasses.length > 3 && (
                                 <span className="text-[9px] text-slate-400">+{tw.assignedClasses.length - 3}</span>
                               )}
-                              {tw.assignedClasses.length === 0 && <span className="text-[10px] text-slate-400">Aucune classe</span>}
+                              {tw.assignedClasses.length === 0 && <span className="text-[10px] text-slate-400">Aucune heure attribuée</span>}
                             </div>
+                            {tw.assignedSubjects.length > 0 && (
+                              <p className="text-[10px] text-indigo-500 font-medium truncate">
+                                {tw.assignedSubjects.join(', ')}
+                              </p>
+                            )}
                           </div>
                         </td>
                         <td className="text-center">
@@ -1364,10 +1812,10 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                                     jour: 'Lundi',
                                     heureDebut: activeTimeSlots.find(t => !t.isBreak)?.debut || '07:30',
                                     heureFin: activeTimeSlots.find(t => !t.isBreak)?.fin || '08:15',
-                                    classeId: classes[0]?.id || '',
+                                    classeId: defaultSecClass?.id || '',
                                     matiereId: '',
                                     professeurId: tw.teacher.id,
-                                    salle: 'Salle principale',
+                                    salle: defaultSecClass?.salle || 'Salle principale',
                                     typeActivite: 'COURS',
                                     remarque: '',
                                     vacation: vacation,
@@ -1376,7 +1824,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                                 }}
                                 className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black cursor-pointer inline-flex items-center gap-1"
                               >
-                                <Plus className="w-3 h-3" /> Assigner Cours
+                                <Plus className="w-3 h-3" /> Attribuer Horaire
                               </button>
                             )}
                           </div>
@@ -1388,6 +1836,145 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
               </table>
             </div>
           </div>
+          )}
+
+          {/* SOUS-VUE B : PRIMAIRE & MATERNELLE — AFFECTATION GLOBALE DU MAÎTRE TITULAIRE UNIQUE PAR CLASSE (SANS HORAIRE PAR COURS) */}
+          {teacherRegimeTab === 'PRIMAIRE_MATERNELLE' && (
+            <div className="p-4 rounded-2xl border shadow-xs space-y-4" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    Affectation Globale par Classe · Primaire & Maternelle (Maître Titulaire Unique)
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Au Primaire et en Maternelle, un seul enseignant titulaire assure tous les cours de sa classe pendant toute la vacation. Aucune attribution heure par heure n'est requise.
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="modern-table w-full">
+                  <thead>
+                    <tr className="table-sticky-header">
+                      <th className="text-left font-black">Classe (Primaire / Maternelle)</th>
+                      <th className="text-left font-black">Maître Titulaire / Éducatrice Unique</th>
+                      <th className="text-left font-black">Groupe de Vacation</th>
+                      <th className="text-left font-black">Salle / Local Fixe</th>
+                      <th className="text-center font-black">Charge Hebdomadaire</th>
+                      <th className="text-right font-black">Fiche & Programme</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {classes.filter(c => isClassPrimaryOrPreschool(c)).length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="text-center py-8 text-xs text-slate-400">
+                          Aucune classe du cycle Primaire ou Maternelle trouvée dans l'année scolaire active.
+                        </td>
+                      </tr>
+                    ) : (
+                      classes
+                        .filter(c => isClassPrimaryOrPreschool(c))
+                        .map((cls) => {
+                          const cyc = getClassCycle(cls);
+                          const titStaff = findTitulaireStaffForClass(cls);
+                          const classVac = cls.vacationDefaut || 'MATIN';
+                          return (
+                            <tr key={cls.id} className="hover:bg-slate-500/5 transition-colors">
+                              <td>
+                                <div className="flex items-center gap-2">
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-black ${
+                                    cyc === 'MATERNELLE'
+                                      ? 'bg-pink-500/15 text-pink-600 dark:text-pink-400'
+                                      : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                  }`}>
+                                    {cyc === 'MATERNELLE' ? 'MATERNELLE' : 'PRIMAIRE'}
+                                  </span>
+                                  <span className="font-black text-xs" style={{ color: 'var(--text-primary)' }}>{cls.nom}</span>
+                                </div>
+                              </td>
+                              <td>
+                                {!isReadOnly ? (
+                                  <div className="max-w-xs">
+                                    <CustomSelect
+                                      value={titStaff?.id || ''}
+                                      onChange={(staffId) => {
+                                        const stf = teachers.find(t => t.id === staffId);
+                                        const fullName = stf ? `${stf.prenom} ${stf.nom}`.trim() : '';
+                                        handleUpdatePrimaryClassAssignment(cls.id, { professeurTitulaire: fullName });
+                                      }}
+                                      options={[
+                                        { value: '', label: cls.professeurTitulaire ? `${cls.professeurTitulaire}` : '— Choisir le Maître Titulaire —' },
+                                        ...teachers.map(t => ({ value: t.id, label: `${t.prenom} ${t.nom}` }))
+                                      ]}
+                                    />
+                                  </div>
+                                ) : (
+                                  <span className="font-bold text-xs">{cls.professeurTitulaire || 'Non désigné'}</span>
+                                )}
+                              </td>
+                              <td>
+                                {!isReadOnly ? (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      onClick={() => handleUpdatePrimaryClassAssignment(cls.id, { vacationDefaut: 'MATIN' })}
+                                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black cursor-pointer transition-all ${
+                                        classVac === 'MATIN'
+                                          ? 'bg-amber-500 text-white shadow-xs'
+                                          : 'bg-slate-500/10 text-slate-500 hover:bg-slate-500/20'
+                                      }`}
+                                    >
+                                      Avant-Midi (07h30-12h15)
+                                    </button>
+                                    <button
+                                      onClick={() => handleUpdatePrimaryClassAssignment(cls.id, { vacationDefaut: 'APRES_MIDI' })}
+                                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black cursor-pointer transition-all ${
+                                        classVac === 'APRES_MIDI'
+                                          ? 'bg-indigo-600 text-white shadow-xs'
+                                          : 'bg-slate-500/10 text-slate-500 hover:bg-slate-500/20'
+                                      }`}
+                                    >
+                                      Après-Midi (12h30-17h15)
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="font-bold text-xs">
+                                    {classVac === 'MATIN' ? "Avant-Midi (07h30-12h15)" : "Après-Midi (12h30-17h15)"}
+                                  </span>
+                                )}
+                              </td>
+                              <td>
+                                <span className="font-mono text-xs font-bold text-slate-600 dark:text-slate-300">
+                                  {cls.salle || 'Salle fixe'}
+                                </span>
+                              </td>
+                              <td className="text-center">
+                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                                  {cyc === 'MATERNELLE' ? 'Temps Plein · 18h/sem' : 'Temps Plein · 22.5h/sem'}
+                                </span>
+                              </td>
+                              <td className="text-right">
+                                <button
+                                  onClick={() => {
+                                    setViewMode('CLASS');
+                                    setSelectedClassId(cls.id);
+                                    setVacation(classVac);
+                                    setPrimaryViewSubMode('GLOBAL_VACATION');
+                                    setActiveTab('grid');
+                                  }}
+                                  className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black cursor-pointer"
+                                >
+                                  Voir Fiche Vacation
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1676,12 +2263,27 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                     <label className="font-bold mb-1 block">Classe / Promotion</label>
                     <CustomSelect
                       value={formData.classeId || selectedClassId}
-                      onChange={(v) => setFormData({ ...formData, classeId: v })}
+                      onChange={(v) => {
+                        const targetCl = classes.find(c => c.id === v);
+                        const autoTit = isClassPrimaryOrPreschool(targetCl) ? findTitulaireStaffForClass(targetCl) : undefined;
+                        setFormData({
+                          ...formData,
+                          classeId: v,
+                          professeurId: autoTit ? autoTit.id : formData.professeurId,
+                          salle: targetCl?.salle || formData.salle,
+                        });
+                      }}
                       options={formatClassSelectOptions(classes)}
                       placeholder="Sélectionner une classe..."
                     />
                   </div>
                 </div>
+
+                {modalClassIsPrimaryOrPreschool && (
+                  <div className="p-2.5 rounded-xl border bg-emerald-500/10 border-emerald-500/30 text-[11px] text-emerald-700 dark:text-emerald-300 font-medium">
+                    <strong>Régime Primaire / Maternelle (EPST RDC) :</strong> Le Maître Titulaire de la classe ({modalClassObj?.professeurTitulaire || 'Enseignant unique'}) assure l'ensemble des leçons de la classe. Il est pré-sélectionné automatiquement.
+                  </div>
+                )}
 
                 <div className="grid grid-cols-3 gap-3">
                   <div>
@@ -1885,7 +2487,82 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                   </div>
                 </div>
 
-                {/* Grille complète avec toutes les heures et cours */}
+                {/* Grille complète (Secondaire ou Canevas Mural) vs Fiche Globale de Vacation & Maître Titulaire (Primaire/Maternelle sans horaire par cours) */}
+                {viewMode === 'CLASS' && currentClassIsPrimaryOrPreschool && primaryViewSubMode === 'GLOBAL_VACATION' ? (
+                  <div className="space-y-4">
+                    <div className="p-3 rounded-lg border border-slate-400 bg-slate-50 text-xs flex items-center justify-between">
+                      <div>
+                        <span className="font-black uppercase text-slate-800">Régime Pédagogique EPST RDC : </span>
+                        <span className="font-bold text-slate-700">
+                          Enseignant Titulaire Unique ({currentClassObj?.professeurTitulaire || 'Maître Titulaire'}) assurant l'ensemble des branches de la classe sur la vacation.
+                        </span>
+                      </div>
+                      <span className="font-mono font-black text-slate-900">
+                        {getClassCycle(currentClassObj) === 'MATERNELLE' ? 'Volume : 18h / sem' : 'Volume : 22h30 / sem (6 jours)'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-12 gap-4">
+                      {/* Tableau de l'Horaire Journalier de la Vacation */}
+                      <div className="col-span-5">
+                        <h4 className="text-[11px] font-black uppercase text-slate-800 mb-1.5">
+                          1. Horaire Journalier de la Vacation (Lundi à Samedi)
+                        </h4>
+                        <table className="w-full border-collapse border border-slate-400 text-xs">
+                          <thead>
+                            <tr className="bg-slate-100 text-[10px] font-black uppercase text-slate-800">
+                              <th className="border border-slate-400 p-1.5 text-center">Heures</th>
+                              <th className="border border-slate-400 p-1.5 text-left">Période / Activité</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {activeTimeSlots.map(ts => (
+                              <tr key={ts.id} className={ts.isBreak ? 'bg-amber-50 font-bold' : ''}>
+                                <td className="border border-slate-400 p-1.5 text-center font-mono font-bold text-[10px]">
+                                  {ts.debut} - {ts.fin}
+                                </td>
+                                <td className="border border-slate-400 p-1.5 text-[11px]">
+                                  {ts.label}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Tableau des Branches Officielles confiées au Maître Titulaire */}
+                      <div className="col-span-7">
+                        <h4 className="text-[11px] font-black uppercase text-slate-800 mb-1.5">
+                          2. Branches du Programme National confiées au Maître Titulaire
+                        </h4>
+                        <table className="w-full border-collapse border border-slate-400 text-xs">
+                          <thead>
+                            <tr className="bg-slate-100 text-[10px] font-black uppercase text-slate-800">
+                              <th className="border border-slate-400 p-1.5 text-left">Branche / Discipline EPST</th>
+                              <th className="border border-slate-400 p-1.5 text-center">Titulaire Responsable</th>
+                              <th className="border border-slate-400 p-1.5 text-center"> Pondération</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {currentClassSubjects.map(sub => (
+                              <tr key={sub.id}>
+                                <td className="border border-slate-400 p-1.5 font-bold text-slate-900 text-[11px]">
+                                  {sub.nom}
+                                </td>
+                                <td className="border border-slate-400 p-1.5 text-center text-[10px] text-slate-700">
+                                  {currentClassObj?.professeurTitulaire || 'Maître Titulaire'}
+                                </td>
+                                <td className="border border-slate-400 p-1.5 text-center font-mono font-bold text-[10px]">
+                                  Max {sub.maxScore} pts
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
                 <table className="w-full border-collapse border border-slate-400 text-xs">
                   <thead>
                     <tr className="bg-slate-100 border-b border-slate-400 text-[10px] font-black uppercase text-slate-800">
@@ -1950,6 +2627,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                     })}
                   </tbody>
                 </table>
+                )}
 
                 {/* Bloc des signatures officielles EPST */}
                 <div className="pt-6 border-t border-slate-300 grid grid-cols-3 gap-6 text-center text-xs">
