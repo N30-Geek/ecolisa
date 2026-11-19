@@ -1130,25 +1130,54 @@ export interface AppSettings {
 // ─── Nouveaux Contrats Phase 2 (Délibérations, Visites EPST, Inventaire, Congés, Documents) ───
 
 export type OfficialDocumentTemplateCode =
+  // Direction Générale & Préfet des Études
+  | 'RAPPORT_F1'
+  | 'TABLEAU_SYNOPTIQUE'
+  | 'REGISTRE_MATRICULE'
+  | 'DOSSIER_INSCRIPTION'
+  | 'ATTESTATION_ABANDON'
+  | 'REGLEMENT_INTERIEUR'
+  // Direction des Études & Pédagogie
   | 'LISTE_ELEVES'
+  | 'FICHE_COTATION'
   | 'BULLETIN_SCOLAIRE'
-  | 'CERTIFICAT_SCOLARITE'
   | 'PALMARES_ANNUEL'
   | 'PV_DELIBERATION'
-  | 'CAHIER_VISITES'
   | 'EMPLOI_DU_TEMPS'
+  | 'CAHIER_VISITES'
+  | 'CHARGE_HORAIRE'
+  | 'SUIVI_PROGRAMMES'
+  // Titres Scolaires & Certifications
+  | 'CERTIFICAT_SCOLARITE'
+  | 'ATTESTATION_REUSSITE'
+  | 'ATTESTATION_BONNE_CONDUITE'
+  | 'FICHE_TRANSFERT'
+  | 'CERTIFICAT_FIN_CYCLE'
+  // Finances, Caisse & Comptabilité
   | 'RECU_PAIEMENT'
   | 'FACTURE_FRAIS'
+  | 'RELEVE_COMPTE_ELEVE'
   | 'JOURNAL_CAISSE'
+  | 'ETAT_CREANCES'
   | 'ETAT_FINANCIER'
-  | 'REGISTRE_MATRICULE'
-  | 'INVENTAIRE_SCOLAIRE'
-  | 'ATTESTATION_ADMIN'
+  | 'BORDEREAU_VERSEMENT'
+  // Ressources Humaines & Personnel
+  | 'REGISTRE_PERSONNEL'
+  | 'NOTIFICATION_AFFECTATION'
   | 'CONTRAT_ENSEIGNANT'
+  | 'ATTESTATION_ADMIN'
+  | 'BULLETIN_PAIE'
+  | 'REGISTRE_CONGES_STAFF'
+  // Direction de Discipline & Vie Scolaire
   | 'FICHE_PRESENCE'
   | 'FICHE_CONDUITE'
+  | 'SANCTIONS_DISCIPLINE'
+  | 'BILLET_ENTREE'
   | 'AUTORISATION_SORTIE'
-  | 'FICHE_MEDICALE';
+  | 'FICHE_MEDICALE'
+  // Patrimoine & Logistique
+  | 'INVENTAIRE_SCOLAIRE'
+  | 'INVENTAIRE_MANUELS';
 
 export interface CongePersonnel {
   id: string;
