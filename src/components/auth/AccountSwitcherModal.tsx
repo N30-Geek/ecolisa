@@ -516,7 +516,7 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
                   </span>
                   <span className="text-[10px] text-slate-400 font-normal normal-case">PIN standard : 1234 (Admin: 0000)</span>
                 </label>
-                <div className="relative">
+                <div className="relative flex items-center">
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={pinOrPassword}
@@ -525,19 +525,15 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
                     maxLength={32}
                     required
                     autoFocus
-                    className="w-full h-8.5 pl-3 pr-10 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/40"
-                    style={{
-                      background: 'var(--bg-sunken)',
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-primary)',
-                    }}
+                    className="w-full h-10 pl-3 pr-10 rounded-none font-medium text-xs"
                   />
                   <button
                     type="button"
+                    tabIndex={-1}
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-500 cursor-pointer"
+                    className="absolute inset-y-0 right-1.5 my-auto w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-500 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   >
-                    {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
                 <div className="flex items-center gap-1.5 p-2 rounded-none bg-indigo-500/5 border border-indigo-500/15 text-[10.5px] text-slate-500 dark:text-slate-400 mt-1">

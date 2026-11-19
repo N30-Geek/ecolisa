@@ -1285,21 +1285,21 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Mot de Passe Sécurisé <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative">
+                  <div className="relative flex items-center">
                     <input
                       type={showPassword ? 'text' : 'password'}
                       value={promoterPassword}
                       onChange={(e) => setPromoterPassword(e.target.value)}
                       placeholder="••••••••••••"
-                      className="w-full h-8 pl-2.5 pr-8 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
-                      style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                      className="w-full h-10 pl-3 pr-10 rounded-none font-medium text-xs"
                     />
                     <button
                       type="button"
+                      tabIndex={-1}
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                      className="absolute inset-y-0 right-1.5 my-auto w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                     >
-                      {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
                 </div>
@@ -1308,25 +1308,21 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Confirmer le Mot de Passe <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative">
+                  <div className="relative flex items-center">
                     <input
                       type={showConfirmPassword ? 'text' : 'password'}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="••••••••••••"
-                      className={`w-full h-8 pl-2.5 pr-8 py-1 rounded-none border font-medium text-xs focus:outline-none focus:ring-1 ${
-                        confirmPassword && confirmPassword !== promoterPassword
-                          ? 'border-red-500 focus:ring-red-500/40'
-                          : 'focus:ring-indigo-500/50'
-                      }`}
-                      style={{ background: 'var(--bg-sunken)', borderColor: confirmPassword && confirmPassword !== promoterPassword ? '#ef4444' : 'var(--border)', color: 'var(--text-primary)' }}
+                      className="w-full h-10 pl-3 pr-10 rounded-none font-medium text-xs"
                     />
                     <button
                       type="button"
+                      tabIndex={-1}
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                      className="absolute inset-y-0 right-1.5 my-auto w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                     >
-                      {showConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
                 </div>
@@ -1337,22 +1333,22 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <label className="text-[11px] font-semibold uppercase text-indigo-600 dark:text-indigo-400 tracking-wider flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5" /> Code PIN d'Autorisation Caisse (6 chiffres)
                   </label>
-                  <div className="relative">
+                  <div className="relative flex items-center">
                     <input
                       type={showPinCode ? 'text' : 'password'}
                       maxLength={6}
                       value={promoterPinCode}
                       onChange={(e) => setPromoterPinCode(e.target.value)}
                       placeholder="6 chiffres"
-                      className="w-full h-8 pl-2.5 pr-8 py-1 rounded-none border font-mono font-bold text-center text-xs tracking-widest focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
-                      style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                      className="w-full h-10 pl-3 pr-10 rounded-none font-mono font-bold text-center text-xs tracking-widest"
                     />
                     <button
                       type="button"
+                      tabIndex={-1}
                       onClick={() => setShowPinCode(!showPinCode)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                      className="absolute inset-y-0 right-1.5 my-auto w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                     >
-                      {showPinCode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      {showPinCode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
                 </div>

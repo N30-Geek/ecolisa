@@ -1113,7 +1113,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           <span>Code PIN</span>
                         </button>
                       </div>
-                      <div className="relative">
+                      <div className="relative flex items-center">
                         <input
                           ref={passwordInputRef}
                           id="login-password-input"
@@ -1123,7 +1123,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           placeholder="Saisissez votre mot de passe..."
                           required
                           autoComplete="current-password"
-                          className={`w-full h-10 pl-3.5 pr-11 rounded-none border font-normal text-xs sm:text-sm focus:ring-1 focus:ring-indigo-500/50 focus:border-indigo-500 transition-colors ${inputBase}`}
+                          className={`w-full h-11 pl-3.5 pr-11 rounded-none font-normal text-xs sm:text-sm transition-colors ${inputBase}`}
                         />
                         <button
                           type="button"
@@ -1131,7 +1131,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                           title={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                           onClick={() => setShowPassword((v) => !v)}
-                          className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-none flex items-center justify-center text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="absolute inset-y-0 right-1.5 my-auto w-8 h-8 rounded-none flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                         >
                           {showPassword ? <EyeOff className="w-4 h-4 stroke-[2]" /> : <Eye className="w-4 h-4 stroke-[2]" />}
                         </button>
@@ -1154,7 +1154,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           <span>Mot de passe</span>
                         </button>
                       </div>
-                      <div className="relative">
+                      <div className="relative flex items-center">
                         <input
                           ref={pinInputRef}
                           id="login-pin-input"
@@ -1175,7 +1175,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           placeholder="••••"
                           required
                           autoComplete="one-time-code"
-                          className={`w-full h-10 pl-3.5 pr-11 rounded-none border font-mono font-bold text-center text-sm tracking-widest focus:ring-1 focus:ring-indigo-500/50 focus:border-indigo-500 ${inputBase}`}
+                          className={`w-full h-11 pl-3.5 pr-11 rounded-none font-mono font-bold text-center text-sm tracking-widest transition-colors ${inputBase}`}
                         />
                         <button
                           type="button"
@@ -1183,7 +1183,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           aria-label={showPinCode ? 'Masquer le code PIN' : 'Afficher le code PIN'}
                           title={showPinCode ? 'Masquer le code PIN' : 'Afficher le code PIN'}
                           onClick={() => setShowPinCode((v) => !v)}
-                          className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-none flex items-center justify-center text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="absolute inset-y-0 right-1.5 my-auto w-8 h-8 rounded-none flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                         >
                           {showPinCode ? <EyeOff className="w-4 h-4 stroke-[2]" /> : <Eye className="w-4 h-4 stroke-[2]" />}
                         </button>

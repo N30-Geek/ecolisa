@@ -347,11 +347,11 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     setSearchTerm('');
   };
 
-  // Dimensions selon prop `size` (Haute Densité Logiciel de Bureau)
+  // Dimensions selon prop `size` (Design Surface Remplie & Hauteur Confortable)
   const sizeStyles = {
-    sm: 'h-7 min-h-[28px] text-[11px] px-2 py-0.5',
-    md: 'h-8 min-h-[32px] text-xs px-2.5 py-1',
-    lg: 'h-9 min-h-[36px] text-xs px-3 py-1.5',
+    sm: 'h-9 min-h-[36px] text-xs px-3 py-1.5',
+    md: 'h-10 min-h-[40px] text-[13px] px-3 py-2',
+    lg: 'h-11 min-h-[44px] text-[13.5px] px-3.5 py-2.5',
   }[size];
 
   // Rendu du menu popover
@@ -531,13 +531,18 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           setIsOpen(!isOpen);
           setSearchTerm('');
         }}
-        className={`w-full flex items-center justify-between gap-2 rounded-none border font-medium transition-colors cursor-pointer select-none focus:outline-none focus:ring-1 focus:ring-indigo-500 ${sizeStyles} ${
+        className={`w-full flex items-center justify-between gap-2 rounded-none font-normal transition-colors cursor-pointer select-none focus:outline-none ${sizeStyles} ${
           disabled ? 'opacity-50 cursor-not-allowed' : ''
         } ${buttonClassName}`}
         style={{
-          background: 'var(--bg-surface)',
-          borderColor: isOpen ? 'var(--brand-500, #6366f1)' : 'var(--border)',
-          color: 'var(--text-primary)',
+          background: isOpen ? 'var(--input-bg-focus)' : 'var(--input-bg)',
+          borderTop: 'none',
+          borderLeft: 'none',
+          borderRight: 'none',
+          borderBottom: isOpen
+            ? '2px solid var(--input-border-focus, var(--brand-500, #4f46e5))'
+            : '1.5px solid var(--input-border-bottom)',
+          color: selectedOption ? 'var(--text-primary)' : 'var(--input-placeholder, #94a3b8)',
         }}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">

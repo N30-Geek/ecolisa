@@ -4,7 +4,7 @@ import {
   Users, Plus, Pencil, Trash2, Search, ShieldCheck,
   Loader2, UserCog, Lock, Unlock, X, Save, MessageSquare,
   UserPlus, AlertCircle, Phone, GraduationCap, Briefcase, Building,
-  MoreVertical,
+  MoreVertical, Eye, EyeOff,
 } from 'lucide-react';
 import { CustomSelect, SelectOption } from '../common/CustomSelect';
 import { PhoneInput } from '../common/PhoneInput';
@@ -665,22 +665,23 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
           </div>
 
           <Field label={`Mot de passe ${user ? '(optionnel)' : '*'}`}>
-            <div className="relative">
+            <div className="relative flex items-center">
               <input
                 type={showPwd ? 'text' : 'password'}
                 value={form.password || ''}
                 onChange={e => setForm({ ...form, password: e.target.value })}
-                className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border text-sm"
-                style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                className="w-full h-10 pl-3.5 pr-11 text-sm"
                 placeholder={user ? 'Laisser vide pour conserver' : 'Minimum 6 caractères'}
               />
               <button
                 type="button"
+                tabIndex={-1}
+                aria-label={showPwd ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                title={showPwd ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                 onClick={() => setShowPwd(!showPwd)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 cursor-pointer"
-                style={{ color: 'var(--text-secondary)' }}
+                className="absolute inset-y-0 right-1.5 my-auto w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
-                {showPwd ? <X className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
+                {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
           </Field>

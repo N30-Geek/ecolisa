@@ -197,7 +197,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
         </label>
       )}
 
-      {/* ── Déclencheur Input Desktop ERP ── */}
+      {/* ── Déclencheur Input Desktop ERP (Design Surface Remplie + Bordure Inférieure) ── */}
       <div
         id={id}
         onClick={() => {
@@ -206,17 +206,18 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
             setView('calendar');
           }
         }}
-        className={`w-full h-8 min-h-[32px] flex items-center justify-between gap-2 px-2.5 py-1 rounded-none text-xs font-normal transition-colors border select-none cursor-pointer ${
-          disabled
-            ? 'opacity-50 cursor-not-allowed'
-            : isOpen
-            ? 'border-indigo-500 ring-1 ring-indigo-500/50 bg-indigo-500/5'
-            : 'hover:border-indigo-500/40 hover:bg-indigo-500/5'
+        className={`w-full h-10 min-h-[40px] flex items-center justify-between gap-2 px-3 py-2 rounded-none text-[13px] font-normal transition-colors select-none cursor-pointer ${
+          disabled ? 'opacity-50 cursor-not-allowed' : ''
         }`}
         style={{
-          background: 'var(--bg-sunken)',
-          borderColor: isOpen ? '#6366f1' : 'var(--border)',
-          color: selectedDate ? 'var(--text-primary)' : 'var(--text-disabled)',
+          background: isOpen ? 'var(--input-bg-focus)' : 'var(--input-bg)',
+          borderTop: 'none',
+          borderLeft: 'none',
+          borderRight: 'none',
+          borderBottom: isOpen
+            ? '2px solid var(--input-border-focus, var(--brand-500, #4f46e5))'
+            : '1.5px solid var(--input-border-bottom)',
+          color: selectedDate ? 'var(--text-primary)' : 'var(--input-placeholder, #94a3b8)',
         }}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
