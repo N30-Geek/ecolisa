@@ -248,7 +248,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ activeSchool
   }
 
   return (
-    <div className="p-5 max-w-6xl mx-auto space-y-5 animate-fade-in pb-14">
+    <div className="w-full p-4 sm:p-6 space-y-6 animate-fade-in pb-14">
       {/* ═══ EN-TÊTE MINIMALISTE & IDENTITÉ DU COMPTE ENSEIGNANT ═══ */}
       <div
         className="p-4 sm:p-5 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-4"
@@ -398,7 +398,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ activeSchool
                 onClick={() => onNavigate?.('students')}
                 className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
               >
-                Dossiers de mes Élèves ({myStudents.length})
+                Élèves de ma Classe ({myStudents.length})
               </button>
               <button
                 onClick={() => onNavigate?.('pointage')}
@@ -464,19 +464,14 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ activeSchool
               onClick={() => onNavigate?.('subjects')}
               className="px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[11px] font-bold hover:bg-indigo-500/20 cursor-pointer flex items-center gap-1"
             >
-              <Plus className="w-3 h-3" /> Créer / Gérer Cours
+              <BookOpen className="w-3 h-3" /> Mes Programmes
             </button>
           </div>
 
           {myCourses.length === 0 ? (
             <div className="p-6 text-center rounded-lg border border-dashed text-xs text-slate-400 space-y-2" style={{ borderColor: 'var(--border)' }}>
               <p>Aucun cours titularisé dans votre compte pour le moment.</p>
-              <button
-                onClick={() => onNavigate?.('subjects')}
-                className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold text-xs cursor-pointer inline-flex items-center gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" /> Créer mon premier cours
-              </button>
+              <p className="text-[11px] text-slate-500">Contactez la Direction des Études pour l'affectation officielle de vos cours et classes.</p>
             </div>
           ) : (
             <div className="divide-y max-h-72 overflow-y-auto" style={{ borderColor: 'var(--border)' }}>

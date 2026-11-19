@@ -1007,6 +1007,24 @@ export const EvaluationsExamsManager: React.FC = () => {
           statut: 'SOUMIS',
         }));
       await Promise.all(toSave.map(c => LocalDatabaseService.addCote(c)));
+      const currentUser = LocalDatabaseService.getCurrentUser();
+      await LocalDatabaseService.addAuditEntry({
+        userId: currentUser?.id,
+        userNom: currentUser?.nom || 'Utilisateur',
+        userRole: currentUser?.role,
+        action: editingEval ? 'MODIFICATION_EVALUATION' : 'CREATION_EVALUATION',
+        module: 'PEDAGOGIE',
+        entite: 'EpreuveScolaire',
+        entiteId: evId,
+        details: {
+          titre: storedEvaluation.titre,
+          type: storedEvaluation.type,
+          classeNom: storedEvaluation.nomClasse,
+          matiereNom: storedEvaluation.nomMatiere,
+          nombreCotesSaisies: toSave.length,
+          baremeMax: storedEvaluation.maxPoints,
+        },
+      });
       showToast(editingEval ? "Évaluation mise à jour avec succès" : "Nouvelle évaluation enregistrée");
       setShowModal(false); setEditingEval(null); await load();
     } catch (err) { console.error('[handleSave]', err); }

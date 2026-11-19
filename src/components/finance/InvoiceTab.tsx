@@ -610,9 +610,9 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
       </div>
 
       {filteredInvoices.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-4">
-          {/* Graphique barres - Recouvrement par classe (2/3 de l'espace : 8 colonnes sur 12) */}
-          <div className="lg:col-span-8 p-3.5 rounded-none border shadow-2xs flex flex-col justify-between" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 mb-4">
+          {/* Graphique barres - Recouvrement par classe (dominant : 7 à 8 colonnes sur 12) */}
+          <div className="md:col-span-7 lg:col-span-8 p-3.5 rounded-none border shadow-2xs flex flex-col justify-between" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
             <div className="flex items-center gap-2 mb-2">
               <div className="w-7 h-7 rounded-none bg-indigo-500/10 text-indigo-600 flex items-center justify-center border border-indigo-500/20">
                 <Filter className="w-3.5 h-3.5" />
@@ -669,8 +669,8 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
             </div>
           </div>
 
-          {/* Graphique donut compact - Répartition par statut (1/3 de l'espace : 4 colonnes sur 12) */}
-          <div className="lg:col-span-4 p-3.5 rounded-none border shadow-2xs flex flex-col justify-between" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+          {/* Graphique donut compact - Répartition par statut (secondaire : 4 à 5 colonnes sur 12) */}
+          <div className="md:col-span-5 lg:col-span-4 p-3.5 rounded-none border shadow-2xs flex flex-col justify-between" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
             <div className="flex items-center gap-2 mb-1">
               <div className="w-7 h-7 rounded-none bg-amber-500/10 text-amber-600 flex items-center justify-center border border-amber-500/20">
                 <Eye className="w-3.5 h-3.5" />

@@ -292,7 +292,8 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
   const [showReinscriptionPage, setShowReinscriptionPage] = useState(false);
 
   const currentUser = LocalDatabaseService.getCurrentUser();
-  const canEditStudent = canEditPersonalInfo(currentUser?.role);
+  const isTeacher = currentUser?.role === 'ENSEIGNANT' || currentUser?.role === 'TITULAIRE';
+  const canEditStudent = !isTeacher && canEditPersonalInfo(currentUser?.role);
 
   const lastRegistrationRequest = useRef(0);
 
@@ -975,24 +976,32 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                     </div>
 
                     {/* Parent Contact */}
-                    <div className="p-3 rounded-none border space-y-1 text-xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-                      <p className="font-bold truncate" style={{ color: 'var(--text-primary)' }}>{s.nomParent || s.nomPere || 'Non renseigné'}</p>
-                      <div className="flex items-center gap-2 font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
-                        <Phone className="w-3.5 h-3.5" />
-                        <span>{s.telephoneParent || s.telephonePere || 'Non renseigné'}</span>
+                    {!isTeacher && (
+                      <div className="p-3 rounded-none border space-y-1 text-xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                        <p className="font-bold truncate" style={{ color: 'var(--text-primary)' }}>{s.nomParent || s.nomPere || 'Non renseigné'}</p>
+                        <div className="flex items-center gap-2 font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                          <Phone className="w-3.5 h-3.5" />
+                          <span>{s.telephoneParent || s.telephonePere || 'Non renseigné'}</span>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
 
                   {/* Actions Footer */}
                   <div className="pt-4 mt-4 border-t flex items-center justify-between gap-2" style={{ borderColor: 'var(--border)' }}>
-                    <button
-                      onClick={() => setSelectedStudent(s)}
-                      className="w-full py-2 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer"
-                    >
-                      <Eye className="w-4 h-4" />
-                      <span>Ouvrir la Fiche Élève</span>
-                    </button>
+                    {!isTeacher ? (
+                      <button
+                        onClick={() => setSelectedStudent(s)}
+                        className="w-full py-2 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                        <span>Ouvrir la Fiche Élève</span>
+                      </button>
+                    ) : (
+                      <div className="w-full py-1.5 text-center text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border border-indigo-500/20">
+                        Élève affecté à votre cours
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -1009,8 +1018,10 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                     <SortableTh label="Option / Section" field="option" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
                     <SortableTh label="Sexe" field="sexe" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
                     <SortableTh label="Statut Scolaire" field="statut" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
-                    <SortableTh label="Parent / Tuteur" field="parent" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
-                    <th className="text-right">Actions</th>
+                    {!isTeacher && (
+                      <SortableTh label="Parent / Tuteur" field="parent" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
+                    )}
+                    <th className="text-right">{isTeacher ? 'Statut' : 'Actions'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1022,15 +1033,15 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                             <img
                               src={s.photoUrl}
                               alt={s.prenom}
-                              onClick={() => setZoomStudent(s)}
-                              className="w-7 h-7 rounded-none object-cover shrink-0 cursor-pointer hover:scale-105 border border-slate-500/20 hover:border-indigo-500 transition-all"
-                              title="Cliquer pour voir la photo"
+                              onClick={() => !isTeacher && setZoomStudent(s)}
+                              className={`w-7 h-7 rounded-none object-cover shrink-0 border border-slate-500/20 transition-all ${!isTeacher ? 'cursor-pointer hover:scale-105 hover:border-indigo-500' : ''}`}
+                              title={!isTeacher ? "Cliquer pour voir la photo" : undefined}
                             />
                           ) : (
                             <div
-                              onClick={() => setZoomStudent(s)}
-                              className="w-7 h-7 rounded-none flex items-center justify-center text-white text-[10px] font-semibold shrink-0 shadow-2xs cursor-pointer hover:scale-105 transition-all bg-indigo-600"
-                              title="Cliquer pour voir la photo"
+                              onClick={() => !isTeacher && setZoomStudent(s)}
+                              className={`w-7 h-7 rounded-none flex items-center justify-center text-white text-[10px] font-semibold shrink-0 shadow-2xs transition-all bg-indigo-600 ${!isTeacher ? 'cursor-pointer hover:scale-105' : ''}`}
+                              title={!isTeacher ? "Cliquer pour voir la photo" : undefined}
                             >
                               {s.prenom[0]}{s.nom[0]}
                             </div>
@@ -1065,31 +1076,39 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                           {s.statut}
                         </span>
                       </td>
-                      <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300 text-xs">
-                        <div className="min-w-0">
-                          <p className="font-medium text-xs truncate max-w-[150px]">{s.nomParent || s.nomPere || '—'}</p>
-                          <p className="text-[10px] font-mono text-slate-400 truncate">{s.telephoneParent || s.telephonePere || '—'}</p>
-                        </div>
-                      </td>
+                      {!isTeacher && (
+                        <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300 text-xs">
+                          <div className="min-w-0">
+                            <p className="font-medium text-xs truncate max-w-[150px]">{s.nomParent || s.nomPere || '—'}</p>
+                            <p className="text-[10px] font-mono text-slate-400 truncate">{s.telephoneParent || s.telephonePere || '—'}</p>
+                          </div>
+                        </td>
+                      )}
                       <td className="py-1.5 px-2.5 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => setSelectedStudent(s)}
-                            className="h-6.5 px-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs cursor-pointer transition-colors shadow-2xs"
-                          >
-                            Fiche
-                          </button>
-                          <StudentActionMenu
-                            student={s}
-                            onViewDetail={setSelectedStudent}
-                            onViewQrCard={setCardModalStudent}
-                            onViewDocs={setDocsModalStudent}
-                            onEdit={setEditingStudent}
-                            onDelete={setDeleteStudentId}
-                            canEdit={canEditStudent}
-                            onZoomPhoto={setZoomStudent}
-                          />
-                        </div>
+                        {!isTeacher ? (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => setSelectedStudent(s)}
+                              className="h-6.5 px-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs cursor-pointer transition-colors shadow-2xs"
+                            >
+                              Fiche
+                            </button>
+                            <StudentActionMenu
+                              student={s}
+                              onViewDetail={setSelectedStudent}
+                              onViewQrCard={setCardModalStudent}
+                              onViewDocs={setDocsModalStudent}
+                              onEdit={setEditingStudent}
+                              onDelete={setDeleteStudentId}
+                              canEdit={canEditStudent}
+                              onZoomPhoto={setZoomStudent}
+                            />
+                          </div>
+                        ) : (
+                          <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border border-indigo-500/20">
+                            Assigné
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -1306,8 +1325,10 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                   <SortableTh label="Option / Section" field="option" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
                   <SortableTh label="Sexe" field="sexe" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
                   <SortableTh label="Statut Scolaire" field="statut" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
-                  <SortableTh label="Parent / Tuteur" field="parent" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
-                  <th className="text-right">Actions</th>
+                  {!isTeacher && (
+                    <SortableTh label="Parent / Tuteur" field="parent" currentSortField={tableSortField} currentSortOrder={tableSortOrder} onSort={handleTableSort} />
+                  )}
+                  <th className="text-right">{isTeacher ? 'Statut' : 'Actions'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1319,15 +1340,15 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                           <img
                             src={s.photoUrl}
                             alt={s.prenom}
-                            onClick={() => setZoomStudent(s)}
-                            className="w-7 h-7 rounded-none object-cover shrink-0 cursor-pointer hover:scale-105 border border-slate-500/20 hover:border-indigo-500 transition-all"
-                            title="Cliquer pour voir la photo"
+                            onClick={() => !isTeacher && setZoomStudent(s)}
+                            className={`w-7 h-7 rounded-none object-cover shrink-0 border border-slate-500/20 transition-all ${!isTeacher ? 'cursor-pointer hover:scale-105 hover:border-indigo-500' : ''}`}
+                            title={!isTeacher ? "Cliquer pour voir la photo" : undefined}
                           />
                         ) : (
                           <div
-                            onClick={() => setZoomStudent(s)}
-                            className="w-7 h-7 rounded-none flex items-center justify-center text-white text-[10px] font-semibold shrink-0 shadow-2xs cursor-pointer hover:scale-105 transition-all bg-indigo-600"
-                            title="Cliquer pour voir la photo"
+                            onClick={() => !isTeacher && setZoomStudent(s)}
+                            className={`w-7 h-7 rounded-none flex items-center justify-center text-white text-[10px] font-semibold shrink-0 shadow-2xs transition-all bg-indigo-600 ${!isTeacher ? 'cursor-pointer hover:scale-105' : ''}`}
+                            title={!isTeacher ? "Cliquer pour voir la photo" : undefined}
                           >
                             {s.prenom[0]}{s.nom[0]}
                           </div>
@@ -1362,40 +1383,48 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                         {s.statut}
                       </span>
                     </td>
-                    <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300 text-xs">
-                      <div className="min-w-0">
-                        <p className="font-medium text-xs truncate max-w-[150px]">{s.nomParent || s.nomPere || '—'}</p>
-                        <p className="text-[10px] font-mono text-slate-400 truncate">{s.telephoneParent || s.telephonePere || '—'}</p>
-                      </div>
-                    </td>
+                    {!isTeacher && (
+                      <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-medium text-xs truncate max-w-[150px]">{s.nomParent || s.nomPere || '—'}</p>
+                          <p className="text-[10px] font-mono text-slate-400 truncate">{s.telephoneParent || s.telephonePere || '—'}</p>
+                        </div>
+                      </td>
+                    )}
                     <td className="py-1.5 px-2.5 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => {
-                            setSelectedStudent(s);
-                            setIsTableFullscreen(false);
-                          }}
-                          className="h-6.5 px-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs cursor-pointer transition-colors shadow-2xs"
-                        >
-                          Fiche
-                        </button>
-                        <StudentActionMenu
-                          student={s}
-                          onViewDetail={(st) => {
-                            setSelectedStudent(st);
-                            setIsTableFullscreen(false);
-                          }}
-                          onViewQrCard={setCardModalStudent}
-                          onViewDocs={setDocsModalStudent}
-                          onEdit={(st) => {
-                            setEditingStudent(st);
-                            setIsTableFullscreen(false);
-                          }}
-                          onDelete={setDeleteStudentId}
-                          canEdit={canEditStudent}
-                          onZoomPhoto={setZoomStudent}
-                        />
-                      </div>
+                      {!isTeacher ? (
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => {
+                              setSelectedStudent(s);
+                              setIsTableFullscreen(false);
+                            }}
+                            className="h-6.5 px-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs cursor-pointer transition-colors shadow-2xs"
+                          >
+                            Fiche
+                          </button>
+                          <StudentActionMenu
+                            student={s}
+                            onViewDetail={(st) => {
+                              setSelectedStudent(st);
+                              setIsTableFullscreen(false);
+                            }}
+                            onViewQrCard={setCardModalStudent}
+                            onViewDocs={setDocsModalStudent}
+                            onEdit={(st) => {
+                              setEditingStudent(st);
+                              setIsTableFullscreen(false);
+                            }}
+                            onDelete={setDeleteStudentId}
+                            canEdit={canEditStudent}
+                            onZoomPhoto={setZoomStudent}
+                          />
+                        </div>
+                      ) : (
+                        <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border border-indigo-500/20">
+                          Assigné
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}

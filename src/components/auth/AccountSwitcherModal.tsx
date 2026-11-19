@@ -516,7 +516,7 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
                   </span>
                   <span className="text-[10px] text-slate-400 font-normal normal-case">PIN standard : 1234 (Admin: 0000)</span>
                 </label>
-                <div className="relative flex items-center">
+                <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={pinOrPassword}
@@ -531,7 +531,7 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
                     type="button"
                     tabIndex={-1}
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute inset-y-0 right-1.5 my-auto w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-500 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-500 hover:bg-slate-500/10 transition-colors cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>

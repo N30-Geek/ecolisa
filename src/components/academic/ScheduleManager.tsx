@@ -1033,12 +1033,15 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
       {/* ═══ ONGLETS PRINCIPAUX DU MODULE ═══ */}
       <div className="flex items-center gap-1.5 p-1.5 rounded-2xl border shadow-xs overflow-x-auto"
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-        {[
-          { id: 'grid',       label: 'Grille Hebdomadaire',               icon: Calendar, count: classSlots.length },
-          { id: 'teachers',   label: 'Affectations & Charges Enseignants', icon: Users,    count: teacherWorkloadData.length, alert: activeConflicts.length > 0 },
-          { id: 'config',     label: 'Définition des Horaires & Groupes',  icon: Settings },
-          { id: 'activities', label: 'Autres Activités & Événements',     icon: Zap,      count: specialActivitiesSlots.length },
-        ].map(tab => {
+        {(isReadOnly
+          ? [{ id: 'grid', label: 'Mon Emploi du Temps', icon: Calendar, count: classSlots.length }]
+          : [
+              { id: 'grid',       label: 'Grille Hebdomadaire',               icon: Calendar, count: classSlots.length },
+              { id: 'teachers',   label: 'Affectations & Charges Enseignants', icon: Users,    count: teacherWorkloadData.length, alert: activeConflicts.length > 0 },
+              { id: 'config',     label: 'Définition des Horaires & Groupes',  icon: Settings },
+              { id: 'activities', label: 'Autres Activités & Événements',     icon: Zap,      count: specialActivitiesSlots.length },
+            ]
+        ).map(tab => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
           return (

@@ -16,6 +16,7 @@ import {
   Save,
   Search,
   Settings2,
+  ShieldAlert,
   ShieldCheck,
   TrendingUp,
   Users,
@@ -126,15 +127,26 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
     [schoolYears, selectedYearId]
   );
 
+  const currentUser = LocalDatabaseService.getCurrentUser();
+  const isTeacher = currentUser?.role === 'ENSEIGNANT' || currentUser?.role === 'TITULAIRE';
+
   const filteredClasses = useMemo(() => {
     let list = classes.filter((c) => c.schoolYearId === selectedYearId || !selectedYearId);
     if (selectedCycle !== 'ALL') list = list.filter((c) => (c.cycleId || '').toUpperCase() === selectedCycle);
+    if (isTeacher) {
+      const userNom = (currentUser?.nom || '').toLowerCase().trim();
+      list = list.filter((c) => {
+        const tit = (c.professeurTitulaire || '').toLowerCase().trim();
+        if (!tit) return false;
+        return tit.includes(userNom) || userNom.includes(tit);
+      });
+    }
     return list;
-  }, [classes, selectedYearId, selectedCycle]);
+  }, [classes, selectedYearId, selectedCycle, isTeacher, currentUser]);
 
   const currentClass = useMemo(
-    () => classes.find((c) => c.id === selectedClassId) || filteredClasses[0],
-    [classes, selectedClassId, filteredClasses]
+    () => filteredClasses.find((c) => c.id === selectedClassId) || filteredClasses[0],
+    [filteredClasses, selectedClassId]
   );
 
   // Chargement des élèves, cotes et session de délibération sauvegardée quand la classe change
@@ -309,6 +321,23 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
     if (saved) {
       setSessionId(saved.id);
       setSessionStatut(saved.statut);
+      await LocalDatabaseService.addAuditEntry({
+        userId: currentUser?.id,
+        userNom: currentUser?.nom || 'Utilisateur',
+        userRole: currentUser?.role,
+        action: 'DELIBERATION_SESSION_SAVE',
+        module: 'PEDAGOGIE',
+        entite: 'DeliberationSession',
+        entiteId: saved.id,
+        details: {
+          classeId: currentClass.id,
+          classeNom: currentClass.nom,
+          anneeScolaireId: selectedYearId,
+          statut: nextStatut,
+          participants: payload.statistiques.participants,
+          admis: payload.statistiques.admis,
+        },
+      });
     }
   };
 
@@ -347,6 +376,25 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
         })
       );
       await persistDeliberationSession('VALIDE');
+      await LocalDatabaseService.addAuditEntry({
+        userId: currentUser?.id,
+        userNom: currentUser?.nom || 'Utilisateur',
+        userRole: currentUser?.role,
+        action: 'DELIBERATION_APPLY_DECISIONS',
+        module: 'PEDAGOGIE',
+        entite: 'DeliberationSession',
+        entiteId: sessionId || currentClass.id,
+        details: {
+          classeId: currentClass.id,
+          classeNom: currentClass.nom,
+          anneeScolaireId: selectedYearId,
+          totalElevesDeliberes: results.length,
+          admis: results.filter(r => ['ADMIS', 'ADMIS_DISTINCTION'].includes(r.decision)).length,
+          repechage: results.filter(r => r.decision === 'REPECHAGE').length,
+          redoublement: results.filter(r => r.decision === 'REDOUBLEMENT').length,
+          exclusion: results.filter(r => r.decision === 'EXCLUSION').length,
+        },
+      });
       const updated = await LocalDatabaseService.getEleves({ classId: currentClass.id, schoolYearId: selectedYearId });
       setStudents(updated);
     } finally {
@@ -400,63 +448,76 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
             Conseil de classe, décisions de passage, repêchage et redoublement.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label
-            className="px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer select-none"
-            style={{
-              background: onlyValidated ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-surface)',
-              borderColor: onlyValidated ? 'rgba(16, 185, 129, 0.4)' : 'var(--border)',
-              color: onlyValidated ? '#059669' : 'var(--text-primary)',
-            }}
-            title="Ne prendre en compte que les notes validées par le Titulaire / Directeur des Études (VALIDE_DE)"
-          >
-            <input
-              type="checkbox"
-              checked={onlyValidated}
-              onChange={(e) => setOnlyValidated(e.target.checked)}
-              className="w-3.5 h-3.5 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-            />
-            <span>Notes validées uniquement (VALIDE_DE)</span>
-          </label>
-          <button
-            onClick={() => setShowAdvanced(!showAdvanced)}
-            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${showAdvanced ? 'bg-indigo-600 text-white border-indigo-600' : ''}`}
-            style={{ borderColor: 'var(--border)', color: showAdvanced ? '#fff' : 'var(--text-muted)' }}
-            title="Paramètres des seuils et du jury"
-          >
-            <Settings2 className="w-4 h-4" />
-            <span className="hidden sm:inline">Paramètres</span>
-          </button>
-          <button
-            onClick={onSaveSessionOnly}
-            disabled={saving || !currentClass}
-            className="px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-primary)', background: 'var(--bg-surface)' }}
-            title="Enregistrer la session de délibération dans SQLite"
-          >
-            <Save className="w-4 h-4 text-indigo-600" />
-            <span className="hidden sm:inline">Enregistrer la session</span>
-          </button>
-          <button
-            onClick={() => setPvOpen(true)}
-            disabled={!results.length}
-            className="p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 disabled:opacity-50 cursor-pointer"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-            title="Procès-verbal officiel EPST"
-          >
-            <FileText className="w-4 h-4" />
-            <span className="hidden sm:inline">PV</span>
-          </button>
-          <button
-            onClick={onApplyDecisions}
-            disabled={saving || !results.length}
-            className="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black flex items-center gap-2 disabled:opacity-50 shadow-sm cursor-pointer"
-          >
-            {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-            Appliquer les décisions
-          </button>
-        </div>
+        {!isTeacher || filteredClasses.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              className="px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer select-none"
+              style={{
+                background: onlyValidated ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-surface)',
+                borderColor: onlyValidated ? 'rgba(16, 185, 129, 0.4)' : 'var(--border)',
+                color: onlyValidated ? '#059669' : 'var(--text-primary)',
+              }}
+              title="Ne prendre en compte que les notes validées par le Titulaire / Directeur des Études (VALIDE_DE)"
+            >
+              <input
+                type="checkbox"
+                checked={onlyValidated}
+                onChange={(e) => setOnlyValidated(e.target.checked)}
+                className="w-3.5 h-3.5 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+              />
+              <span>Notes validées uniquement (VALIDE_DE)</span>
+            </label>
+            <button
+              onClick={() => setShowAdvanced(!showAdvanced)}
+              className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer ${showAdvanced ? 'bg-indigo-600 text-white border-indigo-600' : ''}`}
+              style={{ borderColor: 'var(--border)', color: showAdvanced ? '#fff' : 'var(--text-muted)' }}
+              title="Paramètres des seuils et du jury"
+            >
+              <Settings2 className="w-4 h-4" />
+              <span className="hidden sm:inline">Paramètres</span>
+            </button>
+            <button
+              onClick={onSaveSessionOnly}
+              disabled={saving || !currentClass}
+              className="px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-primary)', background: 'var(--bg-surface)' }}
+              title="Enregistrer la session de délibération dans SQLite"
+            >
+              <Save className="w-4 h-4 text-indigo-600" />
+              <span className="hidden sm:inline">Enregistrer la session</span>
+            </button>
+            <button
+              onClick={() => setPvOpen(true)}
+              disabled={!results.length}
+              className="p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              title="Procès-verbal officiel EPST"
+            >
+              <FileText className="w-4 h-4" />
+              <span className="hidden sm:inline">PV</span>
+            </button>
+            <button
+              onClick={onApplyDecisions}
+              disabled={saving || !results.length}
+              className="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black flex items-center gap-2 disabled:opacity-50 shadow-sm cursor-pointer"
+            >
+              {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+              Appliquer les décisions
+            </button>
+          </div>
+        ) : null}
       </div>
+
+      {isTeacher && filteredClasses.length === 0 ? (
+        <div className="p-8 rounded-2xl border text-center space-y-3 mt-4" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+          <ShieldAlert className="w-12 h-12 text-amber-500 mx-auto" />
+          <h3 className="text-base font-black" style={{ color: 'var(--text-primary)' }}>Accès réservé aux Enseignants Titulaires</h3>
+          <p className="text-xs text-slate-500 max-w-lg mx-auto">
+            Le module de délibération annuelle et d'établissement des procès-verbaux de classe est strictement réservé aux Enseignants Titulaires et à la Direction des Études. Votre compte d'enseignant n'est assigné comme titulaire d'aucune classe pour cette année scolaire.
+          </p>
+        </div>
+      ) : (
+        <>
 
       {/* Paramètres ajustables */}
       {showAdvanced && (
@@ -695,6 +756,8 @@ export const DeliberationManager: React.FC<DeliberationManagerProps> = ({ active
           presidentJury={presidentJury}
           secretaireJury={secretaireJury}
         />
+      )}
+        </>
       )}
     </div>
   );

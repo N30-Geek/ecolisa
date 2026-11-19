@@ -269,7 +269,7 @@
     font-weight: 300;
   }
 
-  /* Contrôles de Saisie Principaux — Design Surface Remplie & Bordure Inférieure (40px confortable) */
+  /* Contrôles de Saisie Principaux — Design Surface Remplie & Bordure Inférieure (Image 2) */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]):not(.phone-input-inner),
   input[type="text"],
   input[type="password"],
@@ -282,14 +282,14 @@
   input[type="datetime-local"],
   input[type="url"],
   select {
-    height: 40px;
-    min-height: 40px;
-    padding: 8px 12px;
-    font-size: 13px;
-    font-weight: 400;
-    font-family: var(--font-sans);
-    color: var(--text-primary);
-    background-color: var(--input-bg);
+    height: 42px !important;
+    min-height: 42px !important;
+    padding: 9px 12px !important;
+    font-size: 13px !important;
+    font-weight: 400 !important;
+    font-family: var(--font-sans) !important;
+    color: var(--text-primary) !important;
+    background-color: var(--input-bg) !important;
     border-top: none !important;
     border-left: none !important;
     border-right: none !important;
@@ -301,14 +301,14 @@
   }
 
   textarea {
-    min-height: 92px;
-    padding: 10px 14px;
-    font-size: 13px;
-    line-height: 1.5;
-    font-weight: 400;
-    font-family: var(--font-sans);
-    color: var(--text-primary);
-    background-color: var(--input-bg);
+    min-height: 96px !important;
+    padding: 10px 14px !important;
+    font-size: 13px !important;
+    line-height: 1.5 !important;
+    font-weight: 400 !important;
+    font-family: var(--font-sans) !important;
+    color: var(--text-primary) !important;
+    background-color: var(--input-bg) !important;
     border-top: none !important;
     border-left: none !important;
     border-right: none !important;
@@ -322,9 +322,9 @@
   input::placeholder,
   textarea::placeholder {
     color: var(--input-placeholder, #94a3b8) !important;
-    font-size: 12.5px;
-    font-weight: 400;
-    opacity: 1;
+    font-size: 12.5px !important;
+    font-weight: 400 !important;
+    opacity: 1 !important;
   }
 
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]):not(.phone-input-inner):hover:not(:disabled):not(:focus),
@@ -341,8 +341,8 @@
     border-left: none !important;
     border-right: none !important;
     border-bottom: 2px solid var(--input-border-focus, var(--brand-500, #4f46e5)) !important;
-    box-shadow: none !important;
     outline: none !important;
+    box-shadow: none !important;
   }
 
   /* Masquer le bouton œil natif de Edge / Chromium pour éviter tout doublon ou conflit */

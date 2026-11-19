@@ -240,8 +240,9 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
   // FILTRAGE DES MATIÈRES
   const filteredSubjects = useMemo(() => {
     return subjectsList.filter((s) => {
-      if (isTeacherAccount && onlyMyCourses && currentStaff) {
-        if (!isSubjectOwnedByCurrentStaff(s)) return false;
+      // Un enseignant ne peut STRICTEMENT voir que ses cours assignés (confidentialité totale)
+      if (isTeacherAccount) {
+        if (!currentStaff || !isSubjectOwnedByCurrentStaff(s)) return false;
       }
       if (classFilter !== 'ALL') {
         const selectedCls = classes.find(c => c.id === classFilter);
@@ -606,52 +607,36 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
 
         {/* Boutons d'Action */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {isTeacherAccount && (
-            <div className="flex items-center gap-1 p-1 rounded-lg border bg-slate-500/10" style={{ borderColor: 'var(--border)' }}>
-              <button
-                type="button"
-                onClick={() => setOnlyMyCourses(true)}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                  onlyMyCourses ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Mes Cours Titularisés
-              </button>
-              <button
-                type="button"
-                onClick={() => setOnlyMyCourses(false)}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                  !onlyMyCourses ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Tous les Cours de mes Classes
-              </button>
+          {isTeacherAccount ? (
+            <div className="px-3 py-1.5 rounded-lg border text-xs font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 flex items-center gap-2" style={{ borderColor: 'var(--border)' }}>
+              <UserCheck className="w-4 h-4 text-indigo-600" />
+              <span>Mes Cours & Programmes Assignés Uniquement ({filteredSubjects.length})</span>
             </div>
-          )}
+          ) : (
+            <>
+              <button
+                onClick={handleLoadOfficialProgram}
+                disabled={importing}
+                className="px-3.5 py-2 rounded-lg font-bold text-xs shadow-xs flex items-center gap-2 transition-all cursor-pointer border text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 disabled:opacity-50"
+                style={{
+                  background: 'var(--bg-sunken)',
+                  borderColor: 'var(--border)',
+                }}
+                title="Charger le catalogue officiel complet des cours et activités EPST RDC"
+              >
+                <RefreshCw className={`w-4 h-4 text-indigo-600 dark:text-indigo-400 ${importing ? 'animate-spin' : ''}`} />
+                <span>{importing ? 'Synchronisation EPST...' : 'Référentiel Officiel RDC'}</span>
+              </button>
 
-          {!isTeacherAccount && (
-            <button
-              onClick={handleLoadOfficialProgram}
-              disabled={importing}
-              className="px-3.5 py-2 rounded-lg font-bold text-xs shadow-xs flex items-center gap-2 transition-all cursor-pointer border text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 disabled:opacity-50"
-              style={{
-                background: 'var(--bg-sunken)',
-                borderColor: 'var(--border)',
-              }}
-              title="Charger le catalogue officiel complet des cours et activités EPST RDC"
-            >
-              <RefreshCw className={`w-4 h-4 text-indigo-600 dark:text-indigo-400 ${importing ? 'animate-spin' : ''}`} />
-              <span>{importing ? 'Synchronisation EPST...' : 'Référentiel Officiel RDC'}</span>
-            </button>
+              <button
+                onClick={handleOpenAdd}
+                className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs shadow-xs flex items-center gap-2 transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4 text-white" />
+                <span>Ajouter Cours / Activité</span>
+              </button>
+            </>
           )}
-
-          <button
-            onClick={handleOpenAdd}
-            className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs shadow-xs flex items-center gap-2 transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-white" />
-            <span>{isTeacherAccount ? 'Créer un Cours (Mon Compte)' : 'Ajouter Cours / Activité'}</span>
-          </button>
         </div>
       </div>
 
@@ -967,13 +952,13 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
                   <th className="p-3.5 text-center">Horaire</th>
                   <th className="p-3.5 text-center">Barème (P / Ex / Sem / Ann)</th>
                   <th className="p-3.5">Professeur Titulaire</th>
-                  <th className="p-3.5 text-right">Actions</th>
+                  {!isTeacherAccount && <th className="p-3.5 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
                 {paginatedSubjects.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="p-12 text-center text-slate-400">
+                    <td colSpan={isTeacherAccount ? 8 : 9} className="p-12 text-center text-slate-400">
                       <BookOpen className="w-8 h-8 mx-auto mb-2 opacity-40 text-indigo-500" />
                       <p className="font-bold mb-2">Aucun cours trouvé pour ces critères de filtrage.</p>
                       <button
@@ -1076,25 +1061,27 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
                           )}
                         </td>
 
-                        {/* Actions */}
-                        <td className="p-3.5 text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <button
-                              onClick={() => handleOpenEdit(s)}
-                              className="p-1.5 rounded-lg hover:bg-indigo-500/15 text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
-                              title="Modifier"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleDelete(s.id, s.nom)}
-                              className="p-1.5 rounded-lg hover:bg-rose-500/15 text-slate-500 hover:text-rose-600 dark:hover:text-rose-300 transition-colors cursor-pointer"
-                              title="Supprimer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
+                        {/* Actions : réservées à la Direction / Administration */}
+                        {!isTeacherAccount && (
+                          <td className="p-3.5 text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                onClick={() => handleOpenEdit(s)}
+                                className="p-1.5 rounded-lg hover:bg-indigo-500/15 text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+                                title="Modifier"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleDelete(s.id, s.nom)}
+                                className="p-1.5 rounded-lg hover:bg-rose-500/15 text-slate-500 hover:text-rose-600 dark:hover:text-rose-300 transition-colors cursor-pointer"
+                                title="Supprimer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     );
                   })

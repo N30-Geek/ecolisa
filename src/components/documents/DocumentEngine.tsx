@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import type { OfficialDocumentTemplateCode } from '../../types';
 import { DocumentGeneratorModal, StudentReportTemplate } from './DocumentGeneratorModal';
+import { LocalDatabaseService } from '../../services/localDatabase';
 
 export type AuthorityFilter =
   | 'ALL'
@@ -696,9 +697,56 @@ export const DocumentEngine: React.FC = () => {
   const [authorityFilter, setAuthorityFilter] = useState<AuthorityFilter>('ALL');
   const [modalTemplate, setModalTemplate] = useState<StudentReportTemplate | null>(null);
 
+  const currentUser = LocalDatabaseService.getCurrentUser();
+  const isTeacher = currentUser?.role === 'ENSEIGNANT' || currentUser?.role === 'TITULAIRE';
+  const isTitulaire = currentUser?.role === 'TITULAIRE';
+
+  // Filtrage strict des dossiers selon les prérogatives (Cloisonnement & Confidentialité Enseignant)
+  const visibleFolders = useMemo(() => {
+    if (!isTeacher) return DOCUMENT_FOLDERS;
+
+    return DOCUMENT_FOLDERS
+      .map(folder => {
+        if (folder.id === 'pedagogie-etudes') {
+          return {
+            ...folder,
+            title: 'Pédagogie & Évaluations',
+            subtitle: 'Listes d’élèves, fiches de cotation, relevés de notes et progression',
+            documents: folder.documents.filter(doc => {
+              // Si non-titulaire, masquer les bulletins et procès-verbaux de délibération
+              if (!isTitulaire && (doc.template === 'BULLETIN_SCOLAIRE' || doc.template === 'PV_DELIBERATION' || doc.template === 'PALMARES_ANNUEL')) {
+                return false;
+              }
+              return true;
+            }),
+          };
+        }
+        if (folder.id === 'titres-certificats') {
+          return {
+            ...folder,
+            documents: folder.documents.filter(doc =>
+              doc.template === 'CERTIFICAT_SCOLARITE' || doc.template === 'ATTESTATION_REUSSITE'
+            ),
+          };
+        }
+        if (folder.id === 'personnel-rh') {
+          return {
+            ...folder,
+            title: 'Mon Statut Professionnel Enseignant',
+            subtitle: 'Mon contrat de travail et ma fiche d’affectation personnelle',
+            documents: folder.documents.filter(doc =>
+              doc.template === 'CONTRAT_ENSEIGNANT' || doc.template === 'NOTIFICATION_AFFECTATION' || doc.template === 'ATTESTATION_ADMIN'
+            ),
+          };
+        }
+        return null;
+      })
+      .filter(Boolean) as DocumentFolder[];
+  }, [isTeacher, isTitulaire]);
+
   // Flattened list of all documents
   const allDocuments = useMemo(() => {
-    return DOCUMENT_FOLDERS.flatMap(folder =>
+    return visibleFolders.flatMap(folder =>
       folder.documents.map(doc => ({
         ...doc,
         folderId: folder.id,
@@ -707,7 +755,7 @@ export const DocumentEngine: React.FC = () => {
         folderThemeColor: folder.themeColor,
       }))
     );
-  }, []);
+  }, [visibleFolders]);
 
   // Filtered documents for search and authority
   const filteredAllDocuments = useMemo(() => {
@@ -722,8 +770,8 @@ export const DocumentEngine: React.FC = () => {
 
   // Current active folder
   const currentFolder = useMemo(() => {
-    return DOCUMENT_FOLDERS.find(f => f.id === activeFolderId) || null;
-  }, [activeFolderId]);
+    return visibleFolders.find(f => f.id === activeFolderId) || null;
+  }, [visibleFolders, activeFolderId]);
 
   // Documents inside active folder (if any) filtered by search
   const activeFolderFilteredDocs = useMemo(() => {
@@ -764,7 +812,7 @@ export const DocumentEngine: React.FC = () => {
         <div className="flex items-center gap-2">
           <div className="hidden sm:flex items-center gap-3 px-3 py-1.5 rounded-xl border text-xs" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
             <div>
-              <span className="font-bold text-indigo-600 block text-center leading-none">{DOCUMENT_FOLDERS.length}</span>
+              <span className="font-bold text-indigo-600 block text-center leading-none">{visibleFolders.length}</span>
               <span className="text-[10px] leading-tight" style={{ color: 'var(--text-muted)' }}>Dossiers</span>
             </div>
             <div className="w-px h-6 bg-slate-300 dark:bg-slate-700" />
@@ -901,7 +949,7 @@ export const DocumentEngine: React.FC = () => {
         <div className="space-y-4">
           <div className="flex items-center justify-between px-1">
             <span className="text-xs font-black uppercase tracking-wider text-indigo-600">
-              Dossiers Institutionnels de l’Établissement ({DOCUMENT_FOLDERS.length} dossiers d'archives)
+              Dossiers Institutionnels de l’Établissement ({visibleFolders.length} dossiers d'archives)
             </span>
             <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
               Cliquez sur un dossier pour ouvrir son registre officiel
@@ -910,7 +958,7 @@ export const DocumentEngine: React.FC = () => {
 
           {/* Grille des Dossiers Institutionnels */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {DOCUMENT_FOLDERS.map(folder => {
+            {visibleFolders.map(folder => {
               const FolderIcon = folder.icon;
               return (
                 <div
@@ -1031,7 +1079,7 @@ export const DocumentEngine: React.FC = () => {
 
           {/* Sélecteur de dossiers en pilules rapides */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-            {DOCUMENT_FOLDERS.map(f => (
+            {visibleFolders.map(f => (
               <button
                 key={f.id}
                 onClick={() => setActiveFolderId(f.id)}

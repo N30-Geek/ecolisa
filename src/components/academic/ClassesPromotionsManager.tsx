@@ -102,10 +102,11 @@ interface ClassActionsMenuProps {
   onDelete: () => void;
   isOpen: boolean;
   onToggle: () => void;
+  canEdit?: boolean;
 }
 
 const ClassActionsMenu: React.FC<ClassActionsMenuProps> = ({
-  classData, onView, onEdit, onDelete, isOpen, onToggle,
+  classData, onView, onEdit, onDelete, isOpen, onToggle, canEdit = true,
 }) => {
   const menuRef = React.useRef<HTMLDivElement>(null);
 
@@ -146,25 +147,29 @@ const ClassActionsMenu: React.FC<ClassActionsMenuProps> = ({
             </div>
             Voir les élèves
           </button>
-          <button
-            onClick={() => { onEdit(); onToggle(); }}
-            className="w-full px-3 py-2 text-left text-xs font-bold rounded-none hover:bg-indigo-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-2.5 transition-all cursor-pointer"
-          >
-            <div className="w-7 h-7 rounded-none bg-slate-500/10 flex items-center justify-center">
-              <Edit3 className="w-4 h-4 text-slate-600 dark:text-slate-300" />
-            </div>
-            Modifier
-          </button>
-          <div className="h-px my-1.5" style={{ background: 'var(--border)' }} />
-          <button
-            onClick={() => { onDelete(); onToggle(); }}
-            className="w-full px-3 py-2 text-left text-xs font-bold rounded-none hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center gap-2.5 transition-all cursor-pointer"
-          >
-            <div className="w-7 h-7 rounded-none bg-rose-500/10 flex items-center justify-center">
-              <Trash2 className="w-4 h-4 text-rose-600" />
-            </div>
-            Supprimer
-          </button>
+          {canEdit && (
+            <>
+              <button
+                onClick={() => { onEdit(); onToggle(); }}
+                className="w-full px-3 py-2 text-left text-xs font-bold rounded-none hover:bg-indigo-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-2.5 transition-all cursor-pointer"
+              >
+                <div className="w-7 h-7 rounded-none bg-slate-500/10 flex items-center justify-center">
+                  <Edit3 className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+                </div>
+                Modifier
+              </button>
+              <div className="h-px my-1.5" style={{ background: 'var(--border)' }} />
+              <button
+                onClick={() => { onDelete(); onToggle(); }}
+                className="w-full px-3 py-2 text-left text-xs font-bold rounded-none hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center gap-2.5 transition-all cursor-pointer"
+              >
+                <div className="w-7 h-7 rounded-none bg-rose-500/10 flex items-center justify-center">
+                  <Trash2 className="w-4 h-4 text-rose-600" />
+                </div>
+                Supprimer
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -257,6 +262,8 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
 
   // Chargement des données
   const [assignedClasses, setAssignedClasses] = useState<string[] | null>(null);
+  const currentUser = LocalDatabaseService.getCurrentUser();
+  const isTeacher = assignedClasses !== null || currentUser?.role === 'ENSEIGNANT' || currentUser?.role === 'TITULAIRE';
 
   const loadData = async () => {
     setLoading(true);
@@ -977,6 +984,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                       onDelete={() => setDeleteClassId(c.id)}
                       isOpen={openClassMenuId === c.id}
                       onToggle={() => setOpenClassMenuId(prev => prev === c.id ? null : c.id)}
+                      canEdit={!isTeacher}
                     />
                   </td>
                 </tr>
@@ -1023,35 +1031,39 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
               />
             </div>
 
-            <button
-              onClick={() => setIsReconductModalOpen(true)}
-              className="px-3.5 py-2.5 rounded-none border text-xs font-bold flex items-center gap-2 transition-all duration-200 cursor-pointer shadow-xs hover:shadow-md hover:bg-slate-500/10 active:scale-[0.97]"
-              style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-              title="Dupliquer la structure des classes et options vers une nouvelle année"
-            >
-              <Copy className="w-4 h-4 text-indigo-500" />
-              <span>Reconduire structure</span>
-            </button>
+            {!isTeacher && (
+              <>
+                <button
+                  onClick={() => setIsReconductModalOpen(true)}
+                  className="px-3.5 py-2.5 rounded-none border text-xs font-bold flex items-center gap-2 transition-all duration-200 cursor-pointer shadow-xs hover:shadow-md hover:bg-slate-500/10 active:scale-[0.97]"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                  title="Dupliquer la structure des classes et options vers une nouvelle année"
+                >
+                  <Copy className="w-4 h-4 text-indigo-500" />
+                  <span>Reconduire structure</span>
+                </button>
 
-            <button
-              onClick={() => {
-                setEditingClass(null);
-                setIsBulkAddModalOpen(true);
-              }}
-              className="px-4 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white text-xs font-bold shadow-md shadow-indigo-500/25 hover:shadow-lg hover:shadow-indigo-500/35 flex items-center gap-2 transition-all duration-200 cursor-pointer"
-            >
-              <Plus className="w-4 h-4 text-white" />
-              <span>Créer une Promotion</span>
-            </button>
+                <button
+                  onClick={() => {
+                    setEditingClass(null);
+                    setIsBulkAddModalOpen(true);
+                  }}
+                  className="px-4 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white text-xs font-bold shadow-md shadow-indigo-500/25 hover:shadow-lg hover:shadow-indigo-500/35 flex items-center gap-2 transition-all duration-200 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 text-white" />
+                  <span>Créer une Promotion</span>
+                </button>
 
-            <button
-              onClick={() => setActiveTab('passage')}
-              className="px-4 py-2.5 rounded-none text-xs font-bold flex items-center gap-2 transition-all duration-200 cursor-pointer shadow-xs hover:shadow-md active:scale-[0.97]"
-              style={{ background: 'var(--bg-sunken)', color: 'var(--text-primary)' }}
-            >
-              <RefreshCw className="w-4 h-4 text-indigo-500" />
-              <span>Passage de Promotion</span>
-            </button>
+                <button
+                  onClick={() => setActiveTab('passage')}
+                  className="px-4 py-2.5 rounded-none text-xs font-bold flex items-center gap-2 transition-all duration-200 cursor-pointer shadow-xs hover:shadow-md active:scale-[0.97]"
+                  style={{ background: 'var(--bg-sunken)', color: 'var(--text-primary)' }}
+                >
+                  <RefreshCw className="w-4 h-4 text-indigo-500" />
+                  <span>Passage de Promotion</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -1118,12 +1130,15 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
           {/* Onglets Principaux */}
           <div className="flex items-center gap-1.5 p-1 rounded-none bg-slate-500/10 w-full sm:w-auto overflow-x-auto">
-            {[
-              { id: 'promotions', label: 'Classes & Promotions', icon: School },
-              { id: 'cycles', label: 'Structure des Cycles & Options EPST', icon: Layers },
-              { id: 'passage', label: 'Passage & Délibération Annuelle', icon: RefreshCw },
-              { id: 'locaux', label: 'Salles & Locaux', icon: Building },
-            ].map(t => {
+            {(isTeacher
+              ? [{ id: 'promotions', label: 'Mes Classes Assignées', icon: School }]
+              : [
+                  { id: 'promotions', label: 'Classes & Promotions', icon: School },
+                  { id: 'cycles', label: 'Structure des Cycles & Options EPST', icon: Layers },
+                  { id: 'passage', label: 'Passage & Délibération Annuelle', icon: RefreshCw },
+                  { id: 'locaux', label: 'Salles & Locaux', icon: Building },
+                ]
+            ).map(t => {
               const Icon = t.icon;
               const isActive = activeTab === t.id;
               return (
@@ -1223,17 +1238,19 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
                 Aucune classe ne correspond aux filtres appliqués ou pour l'année scolaire sélectionnée.
               </p>
-              <div className="flex items-center justify-center gap-3 pt-2">
-                <button
-                  onClick={() => {
-                    setEditingClass(null);
-                    setIsClassModalOpen(true);
-                  }}
-                  className="px-4 py-2 rounded-none bg-indigo-600 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md shadow-indigo-500/25 cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" /> Ajouter une Classe
-                </button>
-              </div>
+              {!isTeacher && (
+                <div className="flex items-center justify-center gap-3 pt-2">
+                  <button
+                    onClick={() => {
+                      setEditingClass(null);
+                      setIsClassModalOpen(true);
+                    }}
+                    className="px-4 py-2 rounded-none bg-indigo-600 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md shadow-indigo-500/25 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" /> Ajouter une Classe
+                  </button>
+                </div>
+              )}
             </div>
           ) : viewMode === 'grid' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1295,25 +1312,27 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                         <span>Élèves ({count})</span>
                       </button>
 
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => {
-                            setEditingClass(c);
-                            setIsClassModalOpen(true);
-                          }}
-                          className="p-1.5 rounded-none hover:bg-slate-500/10 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
-                          title="Modifier"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => setDeleteClassId(c.id)}
-                          className="p-1.5 rounded-none hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
-                          title="Supprimer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      {!isTeacher && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => {
+                              setEditingClass(c);
+                              setIsClassModalOpen(true);
+                            }}
+                            className="p-1.5 rounded-none hover:bg-slate-500/10 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                            title="Modifier"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => setDeleteClassId(c.id)}
+                            className="p-1.5 rounded-none hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
+                            title="Supprimer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );

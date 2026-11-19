@@ -1285,7 +1285,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Mot de Passe Sécurisé <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative flex items-center">
+                  <div className="relative">
                     <input
                       type={showPassword ? 'text' : 'password'}
                       value={promoterPassword}
@@ -1297,7 +1297,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       type="button"
                       tabIndex={-1}
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute inset-y-0 right-1.5 my-auto w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10 transition-colors cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -1308,7 +1308,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-slate-400 tracking-wider">
                     Confirmer le Mot de Passe <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative flex items-center">
+                  <div className="relative">
                     <input
                       type={showConfirmPassword ? 'text' : 'password'}
                       value={confirmPassword}
@@ -1320,7 +1320,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       type="button"
                       tabIndex={-1}
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute inset-y-0 right-1.5 my-auto w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10 transition-colors cursor-pointer"
                     >
                       {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -1333,7 +1333,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <label className="text-[11px] font-semibold uppercase text-indigo-600 dark:text-indigo-400 tracking-wider flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5" /> Code PIN d'Autorisation Caisse (6 chiffres)
                   </label>
-                  <div className="relative flex items-center">
+                  <div className="relative">
                     <input
                       type={showPinCode ? 'text' : 'password'}
                       maxLength={6}
@@ -1346,7 +1346,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       type="button"
                       tabIndex={-1}
                       onClick={() => setShowPinCode(!showPinCode)}
-                      className="absolute inset-y-0 right-1.5 my-auto w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10 transition-colors cursor-pointer"
                     >
                       {showPinCode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>

@@ -819,6 +819,16 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
         : r
     );
     await saveUnlockRequestsList(nextList);
+    await LocalDatabaseService.addAuditEntry({
+      userId: currentUser?.id,
+      userNom: deciderName,
+      userRole: currentUser?.role,
+      action: decision === 'AUTORISEE' ? 'APPROBATION_DEVERROUILLAGE_NOTES' : 'REFUS_DEVERROUILLAGE_NOTES',
+      module: 'PEDAGOGIE',
+      entite: 'GradeUnlockRequest',
+      entiteId: reqId,
+      details: { decision, deciderName, requestId: reqId },
+    });
     showToast(
       decision === 'AUTORISEE' ? 'Autorisation accordée' : 'Demande refusée',
       decision === 'AUTORISEE'
@@ -935,6 +945,22 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
         r => !(r.classeId === selectedClassId && r.matiereId === selectedSubjectId && r.statut === 'EN_ATTENTE')
       );
       await saveUnlockRequestsList([newReq, ...filtered]);
+      await LocalDatabaseService.addAuditEntry({
+        userId: currentUser?.id,
+        userNom: teacherName,
+        userRole: currentUser?.role,
+        action: 'DEMANDE_DEVERROUILLAGE_NOTES',
+        module: 'PEDAGOGIE',
+        entite: 'GradeUnlockRequest',
+        entiteId: newReq.id,
+        details: {
+          classeId: selectedClassId,
+          classeNom: currentClassObj?.nom,
+          matiereId: selectedSubjectId,
+          matiereNom: currentSubject?.nom,
+          motif,
+        },
+      });
       setMotifModalOpen(false);
       showToast(
         'Demande envoyée à la Direction',
@@ -1098,6 +1124,31 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
       } else if (isTeacherRole && created > 0) {
         setCorrectionMode(false);
         setCorrectionMotif('');
+      }
+
+      // Enregistrement dans le journal d'audit système
+      if (created > 0 || corrected > 0 || deleted > 0 || nextStatus) {
+        await LocalDatabaseService.addAuditEntry({
+          userId: currentUser?.id,
+          userNom: authorName,
+          userRole: currentUser?.role,
+          action: nextStatus === 'SOUMIS' ? 'SOUMISSION_NOTES' : (corrected > 0 ? 'MODIFICATION_NOTES' : 'SAISIE_NOTES'),
+          module: 'PEDAGOGIE',
+          entite: 'Cote',
+          entiteId: `${selectedClassId}_${selectedSubjectId}`,
+          details: {
+            classeId: selectedClassId,
+            classeNom: currentClassObj?.nom,
+            matiereId: selectedSubjectId,
+            matiereNom: currentSubject?.nom,
+            created,
+            corrected,
+            deleted,
+            statut: nextStatus || 'BROUILLON',
+            isTeacherRole,
+            consumedUnlockRequestId: approvedUnlockRequest?.id,
+          },
+        });
       }
 
       const parts = [

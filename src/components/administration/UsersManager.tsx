@@ -679,7 +679,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
                 aria-label={showPwd ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                 title={showPwd ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                 onClick={() => setShowPwd(!showPwd)}
-                className="absolute inset-y-0 right-1.5 my-auto w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10 transition-colors cursor-pointer"
               >
                 {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
