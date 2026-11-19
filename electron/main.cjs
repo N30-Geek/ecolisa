@@ -1337,12 +1337,8 @@ const initDatabase = () => {
         console.warn('[ECOLISA Migration] Synchronisation Primaire EPST :', e.message);
       }
 
-      // Synchronisation idempotente des comptes utilisateurs depuis le personnel (staff -> users)
-      try {
-        syncStaffToUsers(db);
-      } catch (e) {
-        console.warn('[ECOLISA Migration] Synchronisation staff -> users :', e.message);
-      }
+      // La création des comptes utilisateurs (users) se fait manuellement par l'administrateur/promoteur
+      // dans le module Comptes Utilisateurs (aucune création automatique forcée depuis staff).
     } catch (err) {
       console.warn('[ECOLISA Seeder] Remarque vérification DB :', err);
     }
