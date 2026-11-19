@@ -541,17 +541,22 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="hidden md:flex items-center justify-center flex-1 max-w-3xl min-w-[200px] mx-2 lg:mx-4">
             <button
               onClick={() => setIsCommandPaletteOpen(true)}
-              className="w-full h-8 flex items-center justify-between gap-3 px-3 rounded-none border text-xs font-medium transition-colors cursor-pointer group shadow-2xs"
+              className="w-full h-9 flex items-center justify-between gap-3 px-3 rounded-none text-xs font-normal transition-colors cursor-pointer group"
               style={{
-                background: 'var(--bg-sunken)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-secondary)',
+                background: 'var(--input-bg)',
+                borderTop: 'none',
+                borderLeft: 'none',
+                borderRight: 'none',
+                borderBottom: '1.5px solid var(--input-border-bottom)',
+                color: 'var(--input-placeholder, #94a3b8)',
               }}
               onMouseEnter={(e) => {
-                (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(99,102,241,0.35)';
+                (e.currentTarget as HTMLButtonElement).style.background = 'var(--input-bg-hover)';
+                (e.currentTarget as HTMLButtonElement).style.borderBottomColor = 'var(--brand-500, #4f46e5)';
               }}
               onMouseLeave={(e) => {
-                (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border)';
+                (e.currentTarget as HTMLButtonElement).style.background = 'var(--input-bg)';
+                (e.currentTarget as HTMLButtonElement).style.borderBottomColor = 'var(--input-border-bottom)';
               }}
             >
               <div className="flex items-center gap-2 truncate">

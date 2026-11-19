@@ -4274,6 +4274,15 @@ function createWindow() {
   } else if (hasDist) {
     console.log('[ECOLISA] Chargement du bundle de production :', distIndex);
     mainWindow.loadFile(distIndex);
+    // Rechargement automatique de la fenêtre dès que dist/index.html est reconstruit
+    try {
+      fs.watchFile(distIndex, { interval: 1000 }, (curr, prev) => {
+        if (curr.mtimeMs !== prev.mtimeMs && mainWindow && !mainWindow.isDestroyed()) {
+          console.log('[ECOLISA] Nouveau build détecté dans dist/index.html -> rechargement automatique...');
+          mainWindow.webContents.reloadIgnoringCache();
+        }
+      });
+    } catch (e) {}
   } else {
     console.log('[ECOLISA] Chargement fallback serveur local : http://localhost:3000');
     mainWindow.loadURL('http://localhost:3000');
