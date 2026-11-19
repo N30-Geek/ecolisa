@@ -321,7 +321,7 @@ const StaffPointageView: React.FC<{ currentUser?: UserSession | null }> = ({ cur
         if (s.role !== 'TITULAIRE' && s.role !== 'ENSEIGNANT') return false;
       }
       if (q) {
-        const text = `${s.nom || ''} ${s.prenom || ''} ${s.matricule || ''} ${s.fonction || ''} ${s.role || ''}`.toLowerCase();
+        const text = `${s.nom || ''} ${s.prenom || ''} ${s.matricule || ''} ${(s as any).fonction || ''} ${s.role || ''}`.toLowerCase();
         if (!text.includes(q)) return false;
       }
       if (viewMode === 'journalier' && statusFilter !== 'ALL') {
@@ -397,7 +397,7 @@ const StaffPointageView: React.FC<{ currentUser?: UserSession | null }> = ({ cur
       return [
         s.matricule || '',
         `"${fullName}"`,
-        `"${s.fonction || s.role || ''}"`,
+        `"${(s as any).fonction || s.role || ''}"`,
         ...dayCols,
         t.P,
         t.A,
@@ -659,7 +659,7 @@ const StaffPointageView: React.FC<{ currentUser?: UserSession | null }> = ({ cur
                       </td>
                       <td className="px-3 py-2">
                         <p className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold">
-                          {s.fonction || s.role}
+                          {(s as any).fonction || s.role}
                         </p>
                         <p className="text-[10.5px] text-slate-500 truncate max-w-[240px]">
                           {s.specialite || (s.cyclesAssignes || []).join(', ')}

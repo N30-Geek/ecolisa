@@ -916,7 +916,7 @@ export const StudentPointageManager: React.FC<StudentPointageManagerProps> = ({
                                   {fullName}
                                 </p>
                                 <p className="text-[10px] text-slate-400">
-                                  {s.gender === 'F' ? 'Féminin' : 'Masculin'} · Assiduité mois :{' '}
+                                  {s.sexe === 'F' ? 'Féminin' : 'Masculin'} · Assiduité mois :{' '}
                                   <span className={t.rate < 80 ? 'text-rose-500 font-bold' : 'text-emerald-600 font-bold'}>
                                     {t.rate}%
                                   </span>
