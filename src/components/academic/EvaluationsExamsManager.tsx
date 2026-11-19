@@ -343,6 +343,12 @@ const EvalModal: React.FC<EvalModalProps> = ({
     return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
   }, [scoreMap, classStudents]);
 
+  // Élèves dont les points ont déjà été enregistrés pour cette épreuve (verrouillés pour l'enseignant)
+  const lockedSavedStudentIds = useMemo(() => {
+    if (!isTeacher || !initialEval || !initialEval.cotes) return new Set<string>();
+    return new Set(initialEval.cotes.filter(c => typeof c.score === 'number').map(c => c.eleveId));
+  }, [isTeacher, initialEval]);
+
   const handleSubmit = async () => {
     const effectiveTitle = titre.trim() || `${typeInfo(type).label} - ${availableSubjects.find(s => s.id === matiereId)?.nom || 'Cours'} (${periode})`;
     if (!classeId)     { setError('Veuillez sélectionner une classe.'); return; }
@@ -480,7 +486,12 @@ const EvalModal: React.FC<EvalModalProps> = ({
                   Cotation des Élèves ({classStudents.length})
                 </h3>
                 <p className="text-[10px] text-slate-400">
-                  Saisie immédiate des notes (ou différée après la correction). Barème max : <span className="font-bold text-indigo-500">{baremeMax} pts</span>.
+                  Saisie des notes · Barème max : <span className="font-bold text-indigo-500">{baremeMax} pts</span>.
+                  {isTeacher && lockedSavedStudentIds.size > 0 && (
+                    <span className="ml-2 text-amber-600 dark:text-amber-400 font-bold">
+                      ({lockedSavedStudentIds.size} note(s) déjà enregistrée(s) et verrouillée(s) · modification soumise à autorisation de la Direction)
+                    </span>
+                  )}
                 </p>
               </div>
               {classStudents.length > 0 && (
@@ -514,6 +525,7 @@ const EvalModal: React.FC<EvalModalProps> = ({
                     const isAbs = rawVal === 'ABS';
                     const numVal = typeof rawVal === 'number' ? rawVal : 0;
                     const perf = !isAbs && typeof rawVal === 'number' ? perfBadge(numVal, baremeMax) : null;
+                    const isLockedSaved = lockedSavedStudentIds.has(st.id);
                     return (
                       <div key={st.id} className="grid grid-cols-12 gap-2 px-3 py-2 items-center hover:bg-slate-500/5 transition-colors">
                         <div className="col-span-5 flex items-center gap-2 min-w-0">
@@ -522,17 +534,29 @@ const EvalModal: React.FC<EvalModalProps> = ({
                         </div>
                         <span className="col-span-3 text-[10px] font-mono text-slate-400 text-center truncate">{st.registrationNumber || '—'}</span>
                         <div className="col-span-2 flex items-center gap-1.5 justify-center">
-                          {!isAbs && (
-                            <NumberInput value={numVal} onChange={v => setScoreMap(prev => ({ ...prev, [st.id]: v }))}
-                              min={0} max={baremeMax} id={`score-${st.id}`} placeholder="0"
-                              className="w-16 text-center px-2 py-1 rounded-lg border text-xs font-black outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
-                              style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }} />
+                          {isLockedSaved ? (
+                            <span
+                              className="px-2.5 py-1 rounded-lg border text-xs font-black font-mono bg-slate-500/10 text-slate-600 dark:text-slate-300 cursor-not-allowed"
+                              style={{ borderColor: 'var(--border)' }}
+                              title="Note déjà enregistrée et verrouillée. Demandez l'autorisation de modification à la Direction dans le module Saisie des Cotes."
+                            >
+                              {numVal} / {baremeMax}
+                            </span>
+                          ) : (
+                            <>
+                              {!isAbs && (
+                                <NumberInput value={numVal} onChange={v => setScoreMap(prev => ({ ...prev, [st.id]: v }))}
+                                  min={0} max={baremeMax} id={`score-${st.id}`} placeholder="0"
+                                  className="w-16 text-center px-2 py-1 rounded-lg border text-xs font-black outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+                                  style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }} />
+                              )}
+                              <button type="button" title={isAbs ? 'Marquer présent' : 'Marquer absent'}
+                                onClick={() => setScoreMap(prev => ({ ...prev, [st.id]: isAbs ? 0 : 'ABS' }))}
+                                className={`px-1.5 py-1 rounded-lg border text-[10px] font-black transition-all cursor-pointer ${isAbs ? 'bg-rose-500/15 text-rose-600 border-rose-500/30' : 'bg-slate-500/10 text-slate-400 border-transparent hover:border-slate-300'}`}>
+                                {isAbs ? 'ABS' : <Minus className="w-3 h-3" />}
+                              </button>
+                            </>
                           )}
-                          <button type="button" title={isAbs ? 'Marquer présent' : 'Marquer absent'}
-                            onClick={() => setScoreMap(prev => ({ ...prev, [st.id]: isAbs ? 0 : 'ABS' }))}
-                            className={`px-1.5 py-1 rounded-lg border text-[10px] font-black transition-all cursor-pointer ${isAbs ? 'bg-rose-500/15 text-rose-600 border-rose-500/30' : 'bg-slate-500/10 text-slate-400 border-transparent hover:border-slate-300'}`}>
-                            {isAbs ? 'ABS' : <Minus className="w-3 h-3" />}
-                          </button>
                         </div>
                         <div className="col-span-2 flex justify-center">
                           {isAbs

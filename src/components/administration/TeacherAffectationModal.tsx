@@ -623,14 +623,17 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
         const finalTituls = isPrimMat ? (salleUnique ? [salleUnique] : []) : titularClasses;
         const finalClasses = isPrimMat
           ? (salleUnique ? [salleUnique] : [])
-          : Array.from(new Set(courseEntries.filter(e => e.classe !== 'TOUTES').map(e => e.classe)));
+          : Array.from(new Set([...finalTituls, ...courseEntries.filter(e => e.classe !== 'TOUTES').map(e => e.classe)]));
 
         const titularClassObj = finalTituls[0] ? classesList.find(c => c.nom === finalTituls[0]) : undefined;
         const optionTitulaire = titularClassObj?.optionCode && titularClassObj.optionCode !== 'TRONC_COMMUN'
           ? titularClassObj.optionCode
           : '';
 
+        const teacherFullName = `${teacher.prenom || ''} ${teacher.nom || ''}`.trim();
+
         updates = {
+          role: finalTituls.length > 0 ? ('TITULAIRE' as any) : ('ENSEIGNANT' as any),
           cyclePrincipal: cycle,
           salleUniqueId: isPrimMat ? salleUnique : undefined,
           estTitulaire: finalTituls.length > 0,
@@ -642,6 +645,59 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
           disciplines: coursFormatted,
           volumeHoraireHebdo: volumeHoraire,
         };
+
+        // 1. Synchroniser professeurTitulaire sur les classes dans SQLite
+        const finalTitulLower = new Set(finalTituls.map(t => t.toLowerCase().trim()));
+        for (const cls of classesList) {
+          const isNowTitular = finalTitulLower.has(cls.nom.toLowerCase().trim()) || finalTitulLower.has(cls.id.toLowerCase().trim());
+          const wasTitular = (cls.professeurTitulaire || '').toLowerCase().trim() === teacherFullName.toLowerCase();
+          if (isNowTitular && cls.professeurTitulaire !== teacherFullName) {
+            await LocalDatabaseService.updateClass(cls.id, { professeurTitulaire: teacherFullName });
+          } else if (!isNowTitular && wasTitular) {
+            await LocalDatabaseService.updateClass(cls.id, { professeurTitulaire: '' });
+          }
+        }
+
+        // 2. Synchroniser la titularisation de chaque cours (subjects.enseignantId / enseignantNom / classeIds)
+        for (const entry of courseEntries) {
+          const entryMatiereLower = entry.matiere.toLowerCase().trim();
+          const targetClassObj = entry.classe !== 'TOUTES'
+            ? classesList.find(c => c.nom.toLowerCase().trim() === entry.classe.toLowerCase().trim())
+            : undefined;
+
+          const matchingSubjects = dbDisciplines.filter(sub => {
+            if (sub.nom.toLowerCase().trim() !== entryMatiereLower) return false;
+            if (targetClassObj) {
+              if (sub.cycleCode && targetClassObj.cycleId && sub.cycleCode !== targetClassObj.cycleId) return false;
+              if (sub.optionCode && sub.optionCode !== 'TRONC_COMMUN' && targetClassObj.optionCode && sub.optionCode !== targetClassObj.optionCode) return false;
+            }
+            return true;
+          });
+
+          for (const sub of matchingSubjects) {
+            const nextClasseIds = Array.from(
+              new Set([
+                ...(sub.classeIds || []),
+                ...(targetClassObj ? [targetClassObj.id, targetClassObj.nom] : []),
+              ])
+            );
+            await LocalDatabaseService.updateSubject(sub.id, {
+              enseignantId: teacher.id,
+              enseignantNom: teacherFullName,
+              classeIds: nextClasseIds,
+            });
+          }
+        }
+
+        // 3. Synchroniser le compte utilisateur rattaché à l'enseignant
+        const linkedUser = await LocalDatabaseService.getUserByStaff(teacher);
+        if (linkedUser) {
+          await LocalDatabaseService.updateUser(linkedUser.id, {
+            role: finalTituls.length > 0 ? 'TITULAIRE' : 'ENSEIGNANT',
+            classesAssignees: finalClasses,
+            sallesAssignees: isPrimMat && salleUnique ? [salleUnique] : linkedUser.sallesAssignees,
+          });
+        }
       }
 
       const updated = await LocalDatabaseService.updateStaff(teacher.id, updates);

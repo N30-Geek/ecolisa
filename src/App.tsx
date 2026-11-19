@@ -4,6 +4,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Navbar } from './components/layout/Navbar';
 import { ExecutiveDashboard } from './components/dashboard/ExecutiveDashboard';
 import { TeacherDashboard } from './components/dashboard/TeacherDashboard';
+import { HierarchicalRoleDashboard } from './components/dashboard/HierarchicalRoleDashboard';
 import { AcademicManager } from './components/academic/AcademicManager';
 import { FinanceManager } from './components/finance/FinanceManager';
 import { DocumentEngine } from './components/documents/DocumentEngine';
@@ -297,12 +298,29 @@ export function App() {
   const renderContent = () => {
     switch (activeTab) {
       case 'dashboard':
-        return (userRole === 'ENSEIGNANT' || userRole === 'TITULAIRE') ? (
-          <TeacherDashboard
-            activeSchoolYear={activeSchoolYear}
-            onNavigate={setActiveTab}
-          />
-        ) : (
+        if (userRole === 'ENSEIGNANT' || userRole === 'TITULAIRE') {
+          return (
+            <TeacherDashboard
+              activeSchoolYear={activeSchoolYear}
+              onNavigate={setActiveTab}
+            />
+          );
+        }
+        if (
+          userRole === 'DIRECTEUR_ETUDES' ||
+          userRole === 'DIRECTEUR_DISCIPLINE' ||
+          userRole === 'CENSEUR' ||
+          userRole === 'SECRETAIRE'
+        ) {
+          return (
+            <HierarchicalRoleDashboard
+              userRole={userRole}
+              activeSchoolYear={activeSchoolYear}
+              onNavigate={setActiveTab}
+            />
+          );
+        }
+        return (
           <ExecutiveDashboard
             activeSchoolYear={activeSchoolYear}
             onNavigate={setActiveTab}

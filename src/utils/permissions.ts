@@ -68,9 +68,9 @@ export const ROLE_DETAILS: Record<RôleSystème, RolePermissions> = {
   DIRECTEUR_ETUDES: {
     role: 'DIRECTEUR_ETUDES',
     label: 'Directeur des Études',
-    description: 'Gestion de la pédagogie, cotes, grilles d\'horaires et délibérations.',
+    description: 'Gestion de la pédagogie, affectations des cours, cotes, grilles d\'horaires et délibérations.',
     allowedTabs: [
-      'dashboard', 'students', 'apprenants', 'classes', 'subjects', 'years',
+      'dashboard', 'students', 'apprenants', 'classes', 'subjects', 'teachers', 'years',
       'schedule', 'grades', 'examens', 'deliberation', 'pointage', 'documents', 'messages'
     ],
     canEditConfig: false,
@@ -148,9 +148,9 @@ export const ROLE_DETAILS: Record<RôleSystème, RolePermissions> = {
   TITULAIRE: {
     role: 'TITULAIRE',
     label: 'Enseignant Titulaire',
-    description: 'Gestion de sa classe attribuée, présences, épreuves et préparation des bulletins.',
+    description: 'Gestion de sa classe titularisée, de ses cours, élèves affectés, présences, épreuves et préparation des bulletins.',
     allowedTabs: [
-      'dashboard', 'students', 'grades', 'examens', 'schedule', 'classes', 'pointage', 'documents'
+      'dashboard', 'students', 'subjects', 'grades', 'examens', 'schedule', 'classes', 'pointage', 'documents'
     ],
     canEditConfig: false,
     canManageUsers: false,
@@ -161,9 +161,9 @@ export const ROLE_DETAILS: Record<RôleSystème, RolePermissions> = {
   ENSEIGNANT: {
     role: 'ENSEIGNANT',
     label: 'Enseignant / Professeur',
-    description: 'Saisie des notes, épreuves, pointage des présences et consultation des horaires.',
+    description: 'Gestion de ses cours titularisés, accès aux élèves affectés à ses cours, épreuves, saisie sécurisée des cotes et présences.',
     allowedTabs: [
-      'dashboard', 'grades', 'examens', 'schedule', 'pointage'
+      'dashboard', 'students', 'subjects', 'grades', 'examens', 'schedule', 'pointage'
     ],
     canEditConfig: false,
     canManageUsers: false,

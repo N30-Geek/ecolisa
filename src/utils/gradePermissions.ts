@@ -39,10 +39,26 @@ const EDITABLE_STATUSES: (StatutCote | undefined)[] = [undefined, 'BROUILLON', '
 
 export const isEditableWorkflow = (status?: StatutCote) => EDITABLE_STATUSES.includes(status);
 
+export interface GradeUnlockRequest {
+  id: string;
+  classeId: string;
+  classeNom: string;
+  matiereId: string;
+  matiereNom: string;
+  teacherId: string;
+  teacherNom: string;
+  motif: string;
+  statut: 'EN_ATTENTE' | 'AUTORISEE' | 'REFUSEE' | 'CONSOMMEE';
+  createdAt: string;
+  decidedByNom?: string;
+  decidedAt?: string;
+}
+
 export function getGradeAccess(params: {
   role?: RôleSystème | string | null;
   workflowStatus?: StatutCote;
   isSubjectOwner: boolean;
+  hasSuperiorApproval?: boolean;
 }): GradeAccess {
   const role = (params.role || '') as RôleSystème;
   const editable = isEditableWorkflow(params.workflowStatus);
@@ -71,13 +87,16 @@ export function getGradeAccess(params: {
         reason: "Ce cours ne vous est pas attribué : consultation uniquement.",
       };
     }
+    const approvedBySuperior = Boolean(params.hasSuperiorApproval);
     return {
       level: 'ENTRY',
       canEnterNew: editable,
-      canCorrectSaved: editable,
-      reason: editable
-        ? undefined
-        : 'Fiche soumise : modification impossible tant que la direction ne la renvoie pas.',
+      canCorrectSaved: approvedBySuperior,
+      reason: approvedBySuperior
+        ? 'Autorisation de modification accordée par la Direction.'
+        : editable
+        ? 'Une fois enregistrées, les cotes sont verrouillées. Toute modification nécessite une autorisation de vos supérieurs (Directeur des Études / Préfet).'
+        : 'Fiche soumise : modification impossible sans autorisation de la Direction.',
     };
   }
 

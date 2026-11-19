@@ -523,6 +523,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       items: [
         { id: 'dashboard', label: 'Tableau de Bord', icon: Home },
+        { id: 'subjects', label: 'Mes Cours & Programme', icon: BookOpen },
         { id: 'examens', label: 'Mes Épreuves & Évaluations', icon: ClipboardList },
         { id: 'schedule', label: 'Mon Emploi du Temps', icon: Calendar },
         { id: 'grades', label: 'Mes Cotes & Bulletins', icon: Award },
@@ -530,12 +531,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       key: 'ma_classe',
-      title: 'Ma Classe',
+      title: 'Mes Élèves & Classes',
       icon: School,
 
       items: [
-        { id: 'students', label: 'Mes Élèves', icon: UserCheck, badge: isTeacherRole ? counts.eleves : undefined },
-        { id: 'classes', label: 'Ma Classe', icon: School },
+        { id: 'students', label: 'Mes Élèves Affectés', icon: UserCheck, badge: isTeacherRole ? counts.eleves : undefined },
+        { id: 'classes', label: 'Ma Classe Titularisée', icon: School },
         { id: 'pointage', label: 'Présences & Pointage', icon: CalendarCheck },
       ],
     },
@@ -545,7 +546,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Briefcase,
 
       items: [
-        { id: 'documents', label: 'Documents', icon: FileText },
+        { id: 'documents', label: 'Documents Pédagogiques', icon: FileText },
       ],
     },
   ];

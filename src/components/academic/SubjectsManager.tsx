@@ -101,6 +101,9 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
   const [subjectsList, setSubjectsList] = useState<Discipline[]>([]);
   const [staffList, setStaffList] = useState<MembrePersonnel[]>([]);
   const [classes, setClasses] = useState<ClasseScolaire[]>([]);
+  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [currentStaff, setCurrentStaff] = useState<MembrePersonnel | null>(null);
+  const [onlyMyCourses, setOnlyMyCourses] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [importSuccess, setImportSuccess] = useState(false);
@@ -112,6 +115,8 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
   const [niveauFilter, setNiveauFilter] = useState<string>('');
   const [teacherFilter, setTeacherFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
+
+  const isTeacherAccount = currentUser?.role === 'ENSEIGNANT' || currentUser?.role === 'TITULAIRE';
 
   // Filtre par classe : ajuste automatiquement le cycle, l'option et le niveau
   useEffect(() => {
@@ -146,6 +151,7 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
     optionCode: string;
     groupeMaternelle?: GroupeActiviteMaternelle;
     enseignantId?: string;
+    classeIds: string[];
     isOptionMajora: boolean;
   }>({
     code: '',
@@ -161,12 +167,15 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
     optionCode: 'COMMERCIALE',
     groupeMaternelle: undefined,
     enseignantId: '',
+    classeIds: [],
     isOptionMajora: false,
   });
 
   const loadData = async () => {
     setLoading(true);
     try {
+      const user = LocalDatabaseService.getCurrentUser();
+      setCurrentUser(user);
       const [subjects, staff, classList] = await Promise.all([
         LocalDatabaseService.getSubjects(),
         LocalDatabaseService.getStaff(),
@@ -175,6 +184,20 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
       setSubjectsList(subjects || []);
       setStaffList(staff || []);
       setClasses(classList || []);
+
+      if (user) {
+        const userFullName = (user.nom || '').toLowerCase().trim();
+        const matched = (staff || []).find((s: MembrePersonnel) =>
+          (s.email && s.email.toLowerCase() === user.email?.toLowerCase()) ||
+          (userFullName &&
+            (userFullName === `${(s.prenom || '').toLowerCase().trim()} ${(s.nom || '').toLowerCase().trim()}`.trim() ||
+             userFullName === (s.nom || '').toLowerCase().trim()))
+        ) || null;
+        setCurrentStaff(matched);
+        if ((user.role === 'ENSEIGNANT' || user.role === 'TITULAIRE') && matched) {
+          setOnlyMyCourses(true);
+        }
+      }
     } catch (e) {
       console.error('Erreur chargement matières & personnel:', e);
     } finally {
@@ -198,9 +221,37 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
     ];
   }, [staffList]);
 
+  // Vérifie si un cours appartient à l'enseignant connecté
+  const isSubjectOwnedByCurrentStaff = (s: Discipline): boolean => {
+    if (!currentStaff) return false;
+    if (s.enseignantId && s.enseignantId === currentStaff.id) return true;
+    const staffFullName = `${currentStaff.nom || ''} ${currentStaff.prenom || ''}`.toLowerCase().trim();
+    const staffRevName = `${currentStaff.prenom || ''} ${currentStaff.nom || ''}`.toLowerCase().trim();
+    const subTeacher = (s.enseignantNom || '').toLowerCase().trim();
+    if (subTeacher && (subTeacher === staffFullName || subTeacher === staffRevName)) return true;
+
+    const subNameLower = (s.nom || '').toLowerCase().trim();
+    return [...(currentStaff.coursAttribues || []), ...(currentStaff.disciplines || [])].some(c => {
+      const base = c.replace(/\s*\([^)]+\)\s*$/, '').toLowerCase().trim();
+      return base === subNameLower;
+    });
+  };
+
   // FILTRAGE DES MATIÈRES
   const filteredSubjects = useMemo(() => {
     return subjectsList.filter((s) => {
+      if (isTeacherAccount && onlyMyCourses && currentStaff) {
+        if (!isSubjectOwnedByCurrentStaff(s)) return false;
+      }
+      if (classFilter !== 'ALL') {
+        const selectedCls = classes.find(c => c.id === classFilter);
+        if (s.classeIds && s.classeIds.length > 0 && selectedCls) {
+          const matchesExplicitClass = s.classeIds.some(
+            cid => cid === selectedCls.id || cid.toLowerCase() === selectedCls.nom.toLowerCase()
+          );
+          if (!matchesExplicitClass && s.cycleCode !== selectedCls.cycleId) return false;
+        }
+      }
       if (cycleFilter !== 'ALL' && s.cycleCode && s.cycleCode !== cycleFilter) return false;
       if (optionFilter !== 'ALL' && s.optionCode && s.optionCode !== optionFilter) return false;
       if (niveauFilter && s.niveau && s.niveau !== niveauFilter) return false;
@@ -222,7 +273,7 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
       }
       return true;
     });
-  }, [subjectsList, cycleFilter, optionFilter, niveauFilter, teacherFilter, search]);
+  }, [subjectsList, isTeacherAccount, onlyMyCourses, currentStaff, classFilter, classes, cycleFilter, optionFilter, niveauFilter, teacherFilter, search]);
 
   const { paginated: paginatedSubjects, ...subjectsTabPagination } = usePagination(filteredSubjects, { defaultPageSize: 10 });
 
@@ -233,6 +284,7 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
     const exactSciences = subjectsList.filter((s) => s.categorie === 'SCIENCES_EXACTES' || s.categorie === 'SCIENCES').length;
     const languages = subjectsList.filter((s) => s.categorie === 'LANGUES').length;
     const maternelleActivities = subjectsList.filter((s) => s.cycleCode === 'MATERNELLE').length;
+    const assignedCount = subjectsList.filter((s) => Boolean(s.enseignantId || s.enseignantNom)).length;
 
     return {
       totalCount,
@@ -240,8 +292,45 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
       exactSciences,
       languages,
       maternelleActivities,
+      assignedCount,
     };
   }, [subjectsList]);
+
+  // Affectation rapide en 1 clic du Professeur Titulaire d'un cours (Secondaire & Humanités)
+  const handleQuickAssignTitulaireToSubject = async (sub: Discipline, newTeacherId: string) => {
+    const cleanId = newTeacherId === 'NON_ASSIGNE' ? '' : newTeacherId;
+    const assignedStaff = staffList.find((st) => st.id === cleanId);
+    const teacherName = assignedStaff ? `${assignedStaff.nom} ${assignedStaff.prenom || ''}`.trim() : undefined;
+    const selectedCls = classFilter !== 'ALL' ? classes.find(c => c.id === classFilter) : undefined;
+    const nextClasseIds = selectedCls
+      ? Array.from(new Set([...(sub.classeIds || []), selectedCls.id, selectedCls.nom]))
+      : sub.classeIds;
+
+    try {
+      await LocalDatabaseService.updateSubject(sub.id, {
+        enseignantId: cleanId || undefined,
+        enseignantNom: teacherName,
+        classeIds: nextClasseIds,
+      });
+
+      if (assignedStaff) {
+        const courseLabel = selectedCls ? `${sub.nom} (${selectedCls.nom})` : sub.nom;
+        const nextCours = Array.from(new Set([...(assignedStaff.coursAttribues || []), courseLabel]));
+        const nextClasses = selectedCls
+          ? Array.from(new Set([...(assignedStaff.classesAssignees || []), selectedCls.nom]))
+          : assignedStaff.classesAssignees;
+        await LocalDatabaseService.updateStaff(assignedStaff.id, {
+          coursAttribues: nextCours,
+          disciplines: nextCours,
+          classesAssignees: nextClasses,
+        });
+      }
+
+      await loadData();
+    } catch (e) {
+      console.error('Erreur affectation titulaire de cours :', e);
+    }
+  };
 
   // CHARGER LE PROGRAMME OFFICIEL EPST RDC EN 1 CLIC
   const handleLoadOfficialProgram = async () => {
@@ -262,6 +351,7 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
 
   const handleOpenAdd = () => {
     setEditingSubject(null);
+    const defaultCls = classFilter !== 'ALL' ? classes.find(c => c.id === classFilter) : classes[0];
     setFormData({
       code: `DISC-${Math.floor(Math.random() * 900 + 100)}`,
       nom: '',
@@ -272,10 +362,11 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
       maxAnnuel: 160,
       coefficient: 2,
       volumeHoraire: 4,
-      cycleCode: 'HUMANITES',
-      optionCode: 'COMMERCIALE',
+      cycleCode: defaultCls?.cycleId || 'HUMANITES',
+      optionCode: defaultCls?.optionCode || 'COMMERCIALE',
       groupeMaternelle: undefined,
-      enseignantId: '',
+      enseignantId: isTeacherAccount && currentStaff ? currentStaff.id : '',
+      classeIds: defaultCls ? [defaultCls.nom] : [],
       isOptionMajora: false,
     });
     setShowModal(true);
@@ -301,7 +392,8 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
       cycleCode: sub.cycleCode || 'HUMANITES',
       optionCode: sub.optionCode || 'COMMERCIALE',
       groupeMaternelle: sub.groupeMaternelle,
-      enseignantId: sub.enseignantId || '',
+      enseignantId: sub.enseignantId || (isTeacherAccount && currentStaff ? currentStaff.id : ''),
+      classeIds: sub.classeIds || [],
       isOptionMajora: !!sub.isOptionMajora,
     });
     setShowModal(true);
@@ -406,8 +498,9 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
       return;
     }
 
-    // Trouver le nom de l'enseignant si assigné
-    const assignedStaff = staffList.find((st) => st.id === formData.enseignantId);
+    // Si c'est un compte enseignant, l'affecter automatiquement comme titulaire du cours qu'il crée
+    const effectiveTeacherId = isTeacherAccount && currentStaff ? currentStaff.id : formData.enseignantId;
+    const assignedStaff = staffList.find((st) => st.id === effectiveTeacherId);
     const teacherName = assignedStaff ? `${assignedStaff.nom} ${assignedStaff.prenom || ''}`.trim() : undefined;
 
     const payload: Discipline = {
@@ -424,8 +517,9 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
       cycleCode: formData.cycleCode,
       optionCode: formData.optionCode,
       groupeMaternelle: formData.groupeMaternelle,
-      enseignantId: formData.enseignantId || undefined,
+      enseignantId: effectiveTeacherId || undefined,
       enseignantNom: teacherName,
+      classeIds: formData.classeIds.length > 0 ? formData.classeIds : undefined,
       isOptionMajora: formData.isOptionMajora,
     };
 
@@ -435,6 +529,21 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
       } else {
         await LocalDatabaseService.addSubject(payload);
       }
+
+      // Synchroniser la fiche RH de l'enseignant titulaire du cours
+      if (assignedStaff) {
+        const entriesToAdd = formData.classeIds.length > 0
+          ? formData.classeIds.map(cName => `${payload.nom} (${cName})`)
+          : [payload.nom];
+        const nextCours = Array.from(new Set([...(assignedStaff.coursAttribues || []), ...entriesToAdd]));
+        const nextClasses = Array.from(new Set([...(assignedStaff.classesAssignees || []), ...formData.classeIds]));
+        await LocalDatabaseService.updateStaff(assignedStaff.id, {
+          coursAttribues: nextCours,
+          disciplines: nextCours,
+          classesAssignees: nextClasses,
+        });
+      }
+
       setShowModal(false);
       await loadData();
     } catch (err) {
@@ -497,26 +606,51 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
 
         {/* Boutons d'Action */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            onClick={handleLoadOfficialProgram}
-            disabled={importing}
-            className="px-3.5 py-2 rounded-lg font-bold text-xs shadow-xs flex items-center gap-2 transition-all cursor-pointer border text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 disabled:opacity-50"
-            style={{
-              background: 'var(--bg-sunken)',
-              borderColor: 'var(--border)',
-            }}
-            title="Charger le catalogue officiel complet des cours et activités EPST RDC"
-          >
-            <RefreshCw className={`w-4 h-4 text-indigo-600 dark:text-indigo-400 ${importing ? 'animate-spin' : ''}`} />
-            <span>{importing ? 'Synchronisation EPST...' : 'Référentiel Officiel RDC'}</span>
-          </button>
+          {isTeacherAccount && (
+            <div className="flex items-center gap-1 p-1 rounded-lg border bg-slate-500/10" style={{ borderColor: 'var(--border)' }}>
+              <button
+                type="button"
+                onClick={() => setOnlyMyCourses(true)}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                  onlyMyCourses ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Mes Cours Titularisés
+              </button>
+              <button
+                type="button"
+                onClick={() => setOnlyMyCourses(false)}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                  !onlyMyCourses ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Tous les Cours de mes Classes
+              </button>
+            </div>
+          )}
+
+          {!isTeacherAccount && (
+            <button
+              onClick={handleLoadOfficialProgram}
+              disabled={importing}
+              className="px-3.5 py-2 rounded-lg font-bold text-xs shadow-xs flex items-center gap-2 transition-all cursor-pointer border text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 disabled:opacity-50"
+              style={{
+                background: 'var(--bg-sunken)',
+                borderColor: 'var(--border)',
+              }}
+              title="Charger le catalogue officiel complet des cours et activités EPST RDC"
+            >
+              <RefreshCw className={`w-4 h-4 text-indigo-600 dark:text-indigo-400 ${importing ? 'animate-spin' : ''}`} />
+              <span>{importing ? 'Synchronisation EPST...' : 'Référentiel Officiel RDC'}</span>
+            </button>
+          )}
 
           <button
             onClick={handleOpenAdd}
             className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs shadow-xs flex items-center gap-2 transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4 text-white" />
-            <span>Ajouter Cours / Activité</span>
+            <span>{isTeacherAccount ? 'Créer un Cours (Mon Compte)' : 'Ajouter Cours / Activité'}</span>
           </button>
         </div>
       </div>
@@ -924,12 +1058,18 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
                           </div>
                         </td>
 
-                        {/* Enseignant Titulaire */}
-                        <td className="p-3.5 text-xs font-bold">
-                          {s.enseignantNom ? (
+                        {/* Enseignant Titulaire du Cours (Affectation directe 1-clic pour la Direction) */}
+                        <td className="p-3.5 text-xs font-bold min-w-[200px]">
+                          {!isTeacherAccount ? (
+                            <CustomSelect
+                              value={s.enseignantId || 'NON_ASSIGNE'}
+                              onChange={(val) => handleQuickAssignTitulaireToSubject(s, val)}
+                              options={teacherOptions.filter((t) => t.value !== 'ALL')}
+                            />
+                          ) : s.enseignantNom ? (
                             <div className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-300">
                               <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate max-w-[140px]">{s.enseignantNom}</span>
+                              <span className="truncate max-w-[160px]">{s.enseignantNom}</span>
                             </div>
                           ) : (
                             <span className="text-slate-400 italic text-[11px]">— Non assigné —</span>
@@ -1193,16 +1333,40 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
                 </div>
               </div>
 
-              {/* Professeur Titulaire Assigné */}
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 mb-1 block">
-                  Professeur Titulaire du Cours (Optionnel)
-                </label>
-                <CustomSelect
-                  value={formData.enseignantId || 'NON_ASSIGNE'}
-                  onChange={(v) => setFormData({ ...formData, enseignantId: v === 'NON_ASSIGNE' ? '' : v })}
-                  options={teacherOptions.filter((t) => t.value !== 'ALL')}
-                />
+              {/* Professeur Titulaire Assigné & Classes Ciblées */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 mb-1 block">
+                    Professeur Titulaire du Cours
+                  </label>
+                  {isTeacherAccount && currentStaff ? (
+                    <div className="px-3 py-2 rounded-lg border text-xs font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300" style={{ borderColor: 'var(--border)' }}>
+                      {currentStaff.nom} {currentStaff.prenom || ''} (Votre compte titulaire)
+                    </div>
+                  ) : (
+                    <CustomSelect
+                      value={formData.enseignantId || 'NON_ASSIGNE'}
+                      onChange={(v) => setFormData({ ...formData, enseignantId: v === 'NON_ASSIGNE' ? '' : v })}
+                      options={teacherOptions.filter((t) => t.value !== 'ALL')}
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 mb-1 block">
+                    Classe(s) Affectée(s) à ce Cours
+                  </label>
+                  <CustomSelect
+                    value={formData.classeIds[0] || 'TOUTES'}
+                    onChange={(v) => setFormData({ ...formData, classeIds: v === 'TOUTES' ? [] : [v] })}
+                    options={[
+                      { value: 'TOUTES', label: 'Toutes les classes de ce cycle / option' },
+                      ...classes
+                        .filter(c => !formData.cycleCode || !c.cycleId || c.cycleId === formData.cycleCode)
+                        .map(c => ({ value: c.nom, label: c.nom })),
+                    ]}
+                  />
+                </div>
               </div>
 
               {/* Toggle Branche Majeure */}

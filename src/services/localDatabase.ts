@@ -676,42 +676,102 @@ export class LocalDatabaseService {
     const user = this.getCurrentUser();
     if (!user) return null;
 
-    // Seuls les enseignants et professeurs titulaires ont un périmètre restreint par classes assignées.
-    // Les rôles de direction (Promoteur, Préfet, Directeur d'école, DE, DD, Censeur), de secrétariat et de comptabilité
-    // ont un périmètre institutionnel complet sur leur cycle ou l'ensemble de l'établissement.
+    // Seuls les enseignants et professeurs titulaires ont un périmètre restreint par classes et cours assignés.
     const isTeacher = user.role === 'ENSEIGNANT' || user.role === 'TITULAIRE';
     if (!isTeacher) return null;
 
-    const classes = await this.getClasses();
-    const staffList = await this.getRawStaff();
+    const [classes, staffList, subjects, schedules] = await Promise.all([
+      this.getClasses(),
+      this.getRawStaff(),
+      safeElectronCall<Discipline[]>(() => api()?.getSubjects(), 'subjects').catch(() => []),
+      safeElectronCall<ScheduleSlot[]>(() => api()?.getSchedules(), 'schedules').catch(() => []),
+    ]);
     const staff = this.matchStaffForUser(user, staffList);
 
     const assignedSet = new Set<string>();
-    // Inclure aussi les affectations portées directement sur le compte utilisateur s'il y en a
-    (user.classesAssignees || []).forEach((c: string) => { if (c) assignedSet.add(c.trim()); });
-    (user.sallesAssignees || []).forEach((c: string) => { if (c) assignedSet.add(c.trim()); });
+    const addToken = (val?: string) => {
+      if (!val) return;
+      const clean = val.trim();
+      if (!clean) return;
+      assignedSet.add(clean);
+      // Si format "Matière (Classe)", extraire la classe entre parenthèses
+      const parenMatch = clean.match(/\(([^)]+)\)$/);
+      if (parenMatch && parenMatch[1]) {
+        assignedSet.add(parenMatch[1].trim());
+      }
+    };
+
+    (user.classesAssignees || []).forEach(addToken);
+    (user.sallesAssignees || []).forEach(addToken);
 
     if (staff) {
-      (staff.classesAssignees || []).forEach(c => { if (c) assignedSet.add(c.trim()); });
-      (staff.classesTitularisees || []).forEach(c => { if (c) assignedSet.add(c.trim()); });
-      if (staff.classeTitulaireId) assignedSet.add(staff.classeTitulaireId.trim());
+      (staff.classesAssignees || []).forEach(addToken);
+      (staff.classesTitularisees || []).forEach(addToken);
+      (staff.coursAttribues || []).forEach(addToken);
+      if (staff.classeTitulaireId) addToken(staff.classeTitulaireId);
+      if (staff.salleUniqueId) addToken(staff.salleUniqueId);
 
-      // Recherche par nom de titulaire dans les classes
       const staffFullName = `${staff.prenom || ''} ${staff.nom || ''}`.toLowerCase().trim();
+      const staffRevName = `${staff.nom || ''} ${staff.prenom || ''}`.toLowerCase().trim();
       const staffLastName = (staff.nom || '').toLowerCase().trim();
+
+      // 1. Classes dont l'enseignant est le Professeur Titulaire
       classes.forEach(classe => {
         const titulaire = (classe.professeurTitulaire || (classe as any).professeur_titulaire || '').toLowerCase().trim();
-        if (titulaire && (titulaire.includes(staffFullName) || (staffLastName.length >= 3 && titulaire.includes(staffLastName)))) {
+        if (titulaire && (titulaire.includes(staffFullName) || titulaire.includes(staffRevName) || (staffLastName.length >= 3 && titulaire.includes(staffLastName)))) {
           assignedSet.add(classe.id);
           assignedSet.add(classe.nom);
         }
       });
+
+      // 2. Classes liées aux Cours dont l'enseignant est Titulaire du cours (subjects.enseignantId)
+      (subjects || []).forEach(sub => {
+        const subTeacherName = (sub.enseignantNom || '').toLowerCase().trim();
+        const isMySubject =
+          (sub.enseignantId && sub.enseignantId === staff.id) ||
+          (subTeacherName && (subTeacherName === staffFullName || subTeacherName === staffRevName || (staffLastName.length >= 3 && subTeacherName.includes(staffLastName))));
+
+        if (isMySubject) {
+          if (sub.classeIds && sub.classeIds.length > 0) {
+            sub.classeIds.forEach(cid => addToken(cid));
+          } else {
+            // Rattacher les classes correspondant au cycle/option/niveau de ce cours titularisé
+            classes.forEach(cls => {
+              const clsCycle = cls.cycleId || cls.cycleCode || '';
+              if (sub.cycleCode && clsCycle && sub.cycleCode !== clsCycle) return;
+              if (sub.optionCode && sub.optionCode !== 'TRONC_COMMUN' && cls.optionCode && cls.optionCode !== sub.optionCode) return;
+              assignedSet.add(cls.id);
+              assignedSet.add(cls.nom);
+            });
+          }
+        }
+      });
+
+      // 3. Classes où l'enseignant intervient dans l'emploi du temps (schedules)
+      (schedules || []).forEach(slot => {
+        const slotProfName = (slot.nomProfesseur || '').toLowerCase().trim();
+        const isMySlot =
+          (slot.professeurId && slot.professeurId === staff.id) ||
+          (slotProfName && (slotProfName === staffFullName || slotProfName === staffRevName || (staffLastName.length >= 3 && slotProfName.includes(staffLastName))));
+        if (isMySlot) {
+          if (slot.classeId) assignedSet.add(slot.classeId);
+          if (slot.nomClasse) assignedSet.add(slot.nomClasse);
+        }
+      });
     }
 
-    // Réconcilier les identifiants et les noms lisibles de classes
+    // Réconcilier de manière insensible à la casse les identifiants et les noms lisibles de classes
+    const lowerTokens = new Set(Array.from(assignedSet).map(t => t.toLowerCase().trim()));
     const finalSet = new Set<string>();
     classes.forEach(classe => {
-      if (assignedSet.has(classe.id) || assignedSet.has(classe.nom)) {
+      const cIdLower = (classe.id || '').toLowerCase().trim();
+      const cNomLower = (classe.nom || '').toLowerCase().trim();
+      const cSalleLower = (classe.salle || '').toLowerCase().trim();
+      if (
+        lowerTokens.has(cIdLower) ||
+        lowerTokens.has(cNomLower) ||
+        (cSalleLower && lowerTokens.has(cSalleLower))
+      ) {
         finalSet.add(classe.id);
         finalSet.add(classe.nom);
       }

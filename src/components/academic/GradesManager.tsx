@@ -55,7 +55,7 @@ import {
   formatSubjectSelectOptions,
   isTeacherAllowedForSubject,
 } from '../../utils/academicContext';
-import { getGradeAccess, TEACHING_ROLES } from '../../utils/gradePermissions';
+import { getGradeAccess, TEACHING_ROLES, SUPERVISOR_ROLES, GradeUnlockRequest } from '../../utils/gradePermissions';
 import { showToast } from '../common/ToastNotification';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { getOptionLabel } from '../../utils/options';
@@ -302,11 +302,13 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
   const [isTableFullscreen, setIsTableFullscreen] = useState<boolean>(false);
   const [rowDensity, setRowDensity] = useState<'normal' | 'compact'>('normal');
 
-  // Protection des cotes enregistrées : mode correction avec motif obligatoire
+  // Protection des cotes enregistrées : mode correction avec motif obligatoire + demandes d'autorisation aux supérieurs
   const [correctionMode, setCorrectionMode] = useState(false);
   const [correctionMotif, setCorrectionMotif] = useState('');
   const [motifModalOpen, setMotifModalOpen] = useState(false);
+  const [motifModalMode, setMotifModalMode] = useState<'DIRECT_CORRECTION' | 'REQUEST_AUTHORIZATION'>('DIRECT_CORRECTION');
   const [motifDraft, setMotifDraft] = useState('');
+  const [unlockRequests, setUnlockRequests] = useState<GradeUnlockRequest[]>([]);
   const { config: schoolConfig } = useSchoolConfig();
 
   // Raccourci Échap pour quitter le plein écran
@@ -332,14 +334,16 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
   const loadData = async () => {
     setLoading(true);
     try {
-      const [cls, subs, allSt, cots, staffList, schoolYears] = await Promise.all([
+      const [cls, subs, allSt, cots, staffList, schoolYears, savedUnlockReqs] = await Promise.all([
         LocalDatabaseService.getClasses(),
         LocalDatabaseService.getSubjects(),
         LocalDatabaseService.getEleves(),
         LocalDatabaseService.getCotes(),
         LocalDatabaseService.getStaff().catch(() => []),
         LocalDatabaseService.getSchoolYears(),
+        LocalDatabaseService.getConfig('grade_unlock_requests').catch(() => []),
       ]);
+      setUnlockRequests(Array.isArray(savedUnlockReqs) ? savedUnlockReqs : []);
       setSchoolYear(
         schoolYears.find(year => year.id === activeSchoolYear || year.nom === activeSchoolYear) ||
         schoolYears.find(year => year.statut === 'EN_COURS') ||
@@ -757,18 +761,72 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
   const canRejectDE = (userRole === 'DIRECTEUR_ETUDES' || userRole === 'PREFET_DIRECTEUR' || userRole === 'DIRECTEUR_ECOLE' || userRole === 'PROMOTEUR_ADMIN') && (workflowStatus === 'VALIDE_TITULAIRE' || workflowStatus === 'SOUMIS');
   const canModifyScores = !workflowStatus || workflowStatus === 'BROUILLON' || workflowStatus === 'REJETE_TITULAIRE' || workflowStatus === 'REJETE_DE';
 
-  // ── DROITS D'ACCÈS FINS À LA SAISIE ──
+  // ── DROITS D'ACCÈS FINS À LA SAISIE & AUTORISATION HIÉRARCHIQUE ANTI-FRAUDE ──
+  const isSupervisor = SUPERVISOR_ROLES.includes((userRole || '') as any);
+  const isTeacherRole = TEACHING_ROLES.includes((userRole || '') as any);
+
   const isSubjectOwner = useMemo(() => {
     if (!currentSubject) return false;
-    if (!TEACHING_ROLES.includes((userRole || '') as any)) return true;
+    if (!isTeacherRole) return true;
     if (!currentStaff) return false;
     return isTeacherAllowedForSubject(currentStaff, currentSubject, currentClassObj, classes);
-  }, [currentSubject, currentStaff, currentClassObj, classes, userRole]);
+  }, [currentSubject, currentStaff, currentClassObj, classes, isTeacherRole]);
+
+  const approvedUnlockRequest = useMemo(
+    () =>
+      unlockRequests.find(
+        r => r.classeId === selectedClassId && r.matiereId === selectedSubjectId && r.statut === 'AUTORISEE'
+      ),
+    [unlockRequests, selectedClassId, selectedSubjectId]
+  );
+
+  const pendingUnlockRequest = useMemo(
+    () =>
+      unlockRequests.find(
+        r => r.classeId === selectedClassId && r.matiereId === selectedSubjectId && r.statut === 'EN_ATTENTE'
+      ),
+    [unlockRequests, selectedClassId, selectedSubjectId]
+  );
+
+  const allPendingUnlockRequests = useMemo(
+    () => unlockRequests.filter(r => r.statut === 'EN_ATTENTE'),
+    [unlockRequests]
+  );
 
   const gradeAccess = useMemo(
-    () => getGradeAccess({ role: userRole, workflowStatus, isSubjectOwner }),
-    [userRole, workflowStatus, isSubjectOwner]
+    () =>
+      getGradeAccess({
+        role: userRole,
+        workflowStatus,
+        isSubjectOwner,
+        hasSuperiorApproval: Boolean(approvedUnlockRequest),
+      }),
+    [userRole, workflowStatus, isSubjectOwner, approvedUnlockRequest]
   );
+
+  const saveUnlockRequestsList = async (nextList: GradeUnlockRequest[]) => {
+    setUnlockRequests(nextList);
+    await LocalDatabaseService.setConfig('grade_unlock_requests', nextList);
+  };
+
+  const handleDecideUnlockRequest = async (reqId: string, decision: 'AUTORISEE' | 'REFUSEE') => {
+    const deciderName = currentStaff
+      ? `${currentStaff.prenom || ''} ${currentStaff.nom || ''}`.trim()
+      : currentUser?.nom || 'Direction';
+    const nextList = unlockRequests.map(r =>
+      r.id === reqId
+        ? { ...r, statut: decision, decidedByNom: deciderName, decidedAt: new Date().toISOString() }
+        : r
+    );
+    await saveUnlockRequestsList(nextList);
+    showToast(
+      decision === 'AUTORISEE' ? 'Autorisation accordée' : 'Demande refusée',
+      decision === 'AUTORISEE'
+        ? "L'enseignant est maintenant autorisé à corriger les cotes de cette fiche."
+        : "La demande de modification a été refusée.",
+      decision === 'AUTORISEE' ? 'success' : 'warning'
+    );
+  };
 
   // Cotes manuelles déjà enregistrées (clé période:élève) et cellules calculées
   // automatiquement à partir des évaluations validées (toujours en lecture seule).
@@ -834,20 +892,58 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
       setCorrectionMotif('');
       return;
     }
+    // Si l'enseignant n'a pas encore reçu l'autorisation de son supérieur, ouvrir en mode Demande d'autorisation
+    if (isTeacherRole && !gradeAccess.canCorrectSaved) {
+      setMotifModalMode('REQUEST_AUTHORIZATION');
+      setMotifDraft('');
+      setMotifModalOpen(true);
+      return;
+    }
     if (!gradeAccess.canCorrectSaved) {
       showToast('Correction impossible', gradeAccess.reason || "Vous n'avez pas le droit de corriger ces cotes.", 'warning');
       return;
     }
-    setMotifDraft('');
+    setMotifModalMode('DIRECT_CORRECTION');
+    setMotifDraft(approvedUnlockRequest?.motif || '');
     setMotifModalOpen(true);
   };
 
-  const confirmCorrectionMode = () => {
+  const confirmCorrectionMode = async () => {
     const motif = motifDraft.trim();
     if (motif.length < 5) {
       showToast('Motif requis', 'Indiquez un motif précis (au moins 5 caractères).', 'warning');
       return;
     }
+
+    if (motifModalMode === 'REQUEST_AUTHORIZATION') {
+      const teacherName = currentStaff
+        ? `${currentStaff.prenom || ''} ${currentStaff.nom || ''}`.trim()
+        : currentUser?.nom || 'Enseignant';
+      const newReq: GradeUnlockRequest = {
+        id: uuid(),
+        classeId: selectedClassId,
+        classeNom: currentClassObj?.nom || selectedClassId,
+        matiereId: selectedSubjectId,
+        matiereNom: currentSubject?.nom || selectedSubjectId,
+        teacherId: currentStaff?.id || currentUser?.id || '',
+        teacherNom: teacherName,
+        motif,
+        statut: 'EN_ATTENTE',
+        createdAt: new Date().toISOString(),
+      };
+      const filtered = unlockRequests.filter(
+        r => !(r.classeId === selectedClassId && r.matiereId === selectedSubjectId && r.statut === 'EN_ATTENTE')
+      );
+      await saveUnlockRequestsList([newReq, ...filtered]);
+      setMotifModalOpen(false);
+      showToast(
+        'Demande envoyée à la Direction',
+        'Votre demande d’autorisation de modification a été transmise au Directeur des Études / Préfet.',
+        'info'
+      );
+      return;
+    }
+
     setCorrectionMotif(motif);
     setCorrectionMode(true);
     setMotifModalOpen(false);
@@ -991,16 +1087,29 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
         );
       }
 
+      // Si l'enseignant a utilisé une autorisation de modification accordée par un supérieur, la consommer et reverrouiller les notes
+      if (isTeacherRole && approvedUnlockRequest && (corrected > 0 || deleted > 0)) {
+        const nextReqs = unlockRequests.map(r =>
+          r.id === approvedUnlockRequest.id ? { ...r, statut: 'CONSOMMEE' as const } : r
+        );
+        await saveUnlockRequestsList(nextReqs);
+        setCorrectionMode(false);
+        setCorrectionMotif('');
+      } else if (isTeacherRole && created > 0) {
+        setCorrectionMode(false);
+        setCorrectionMotif('');
+      }
+
       const parts = [
-        created ? `${created} nouvelle(s) cote(s)` : '',
+        created ? `${created} nouvelle(s) cote(s) enregistrée(s) et verrouillée(s)` : '',
         corrected ? `${corrected} correction(s) journalisée(s)` : '',
         deleted ? `${deleted} suppression(s)` : '',
       ].filter(Boolean);
       if (skippedLocked) {
-        showToast('Cotes protégées ignorées', `${skippedLocked} cote(s) verrouillée(s) n'ont pas été modifiées. Activez le mode correction pour les corriger.`, 'warning', 5000);
+        showToast('Cotes protégées ignorées', `${skippedLocked} cote(s) verrouillée(s) n'ont pas été modifiées. Une autorisation de la Direction est requise.`, 'warning', 5000);
       }
       showToast(
-        nextStatus === 'SOUMIS' ? 'Fiche soumise' : 'Cotes enregistrées',
+        nextStatus === 'SOUMIS' ? 'Fiche soumise' : 'Cotes enregistrées et verrouillées',
         parts.length ? parts.join(' · ') : 'Aucune modification à enregistrer.',
         'success'
       );
@@ -1156,50 +1265,134 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
       : { bg: 'var(--bg-surface)', border: 'var(--border)', text: 'text-slate-600 dark:text-slate-300' };
 
     return (
-      <div
-        className={`px-3 py-1.5 border-b flex flex-wrap items-center justify-between gap-2 text-[11px] ${tone.text}`}
-        style={{ background: tone.bg, borderColor: tone.border }}
-      >
-        <div className="flex items-center gap-3 min-w-0 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 font-bold">
-            {isReadOnly ? <Eye className="w-3.5 h-3.5" /> : correctionMode ? <ShieldAlert className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-            {isReadOnly
-              ? 'Consultation uniquement'
-              : correctionMode
-              ? `Mode correction — motif : « ${correctionMotif} »`
-              : gradeAccess.canEnterNew
-              ? 'Saisie ouverte · les cotes enregistrées sont verrouillées'
-              : 'Saisie fermée'}
-          </span>
-          {gradeAccess.reason && !correctionMode && (
-            <span className="text-slate-500 dark:text-slate-400 truncate">{gradeAccess.reason}</span>
-          )}
-          <span className="inline-flex items-center gap-3 text-slate-500 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 border bg-slate-100 dark:bg-slate-800" style={{ borderColor: 'var(--border)' }} />{savedCount} enregistrée(s)</span>
-            {editedScoreCells.size > 0 && (
-              <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400"><span className="w-2.5 h-2.5 border border-amber-400 bg-amber-50 dark:bg-amber-950/40" />{editedScoreCells.size} non enregistrée(s)</span>
-            )}
-            {autoCellKeys.size > 0 && (
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 border bg-sky-50 dark:bg-sky-950/40" style={{ borderColor: 'var(--border)' }} />{autoCellKeys.size} calculée(s)</span>
-            )}
-          </span>
-        </div>
-        {gradeAccess.canCorrectSaved && savedCount > 0 && (
-          <button
-            type="button"
-            onClick={requestCorrectionMode}
-            className={`px-2.5 py-1 border font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
-              correctionMode
-                ? 'bg-amber-600 border-amber-600 text-white hover:bg-amber-700'
-                : 'hover:bg-slate-500/10'
-            }`}
-            style={correctionMode ? undefined : { borderColor: 'var(--border)', color: 'var(--text-primary)', background: 'var(--bg-surface)' }}
-            title={correctionMode ? 'Reverrouiller les cotes enregistrées' : 'Déverrouiller les cotes enregistrées avec un motif (journalisé)'}
-          >
-            {correctionMode ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-            {correctionMode ? 'Terminer la correction' : 'Corriger des cotes enregistrées'}
-          </button>
+      <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+        {/* Bannière Supérieur Hiérarchique : Demandes d'autorisation de modification en attente */}
+        {isSupervisor && allPendingUnlockRequests.length > 0 && (
+          <div className="px-3 py-2 bg-amber-500/10 text-amber-800 dark:text-amber-200 text-xs space-y-1.5">
+            <div className="font-black flex items-center gap-1.5">
+              <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                {allPendingUnlockRequests.length} demande(s) d'autorisation de modification de points enregistrés soumise(s) par les enseignants :
+              </span>
+            </div>
+            <div className="space-y-1">
+              {allPendingUnlockRequests.map(req => (
+                <div key={req.id} className="flex flex-wrap items-center justify-between gap-2 p-2 rounded border bg-white/70 dark:bg-slate-900/60" style={{ borderColor: 'var(--border)' }}>
+                  <div className="min-w-0">
+                    <span className="font-bold text-slate-900 dark:text-white">{req.teacherNom}</span>
+                    <span className="mx-1.5 text-slate-400">·</span>
+                    <span className="font-bold text-indigo-600 dark:text-indigo-400">{req.matiereNom} ({req.classeNom})</span>
+                    <span className="mx-1.5 text-slate-400">·</span>
+                    <span className="italic text-slate-600 dark:text-slate-300">Motif : « {req.motif} »</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedClassId(req.classeId);
+                        setSelectedSubjectId(req.matiereId);
+                      }}
+                      className="px-2 py-1 border text-[10px] font-bold hover:bg-slate-500/10 cursor-pointer"
+                      style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                    >
+                      Voir la fiche
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDecideUnlockRequest(req.id, 'AUTORISEE')}
+                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black cursor-pointer flex items-center gap-1"
+                    >
+                      <Unlock className="w-3 h-3" /> Autoriser la modification
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDecideUnlockRequest(req.id, 'REFUSEE')}
+                      className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold cursor-pointer"
+                    >
+                      Refuser
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
+
+        <div
+          className={`px-3 py-1.5 border-b flex flex-wrap items-center justify-between gap-2 text-[11px] ${tone.text}`}
+          style={{ background: tone.bg, borderColor: tone.border }}
+        >
+          <div className="flex items-center gap-3 min-w-0 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 font-bold">
+              {isReadOnly ? <Eye className="w-3.5 h-3.5" /> : correctionMode ? <ShieldAlert className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+              {isReadOnly
+                ? 'Consultation uniquement'
+                : correctionMode
+                ? `Mode correction — motif : « ${correctionMotif} »`
+                : gradeAccess.canEnterNew
+                ? 'Saisie ouverte · toute cote enregistrée est immédiatement verrouillée'
+                : 'Saisie fermée'}
+            </span>
+            {gradeAccess.reason && !correctionMode && (
+              <span className="text-slate-500 dark:text-slate-400 truncate">{gradeAccess.reason}</span>
+            )}
+            <span className="inline-flex items-center gap-3 text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 border bg-slate-100 dark:bg-slate-800" style={{ borderColor: 'var(--border)' }} />{savedCount} enregistrée(s)</span>
+              {editedScoreCells.size > 0 && (
+                <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400"><span className="w-2.5 h-2.5 border border-amber-400 bg-amber-50 dark:bg-amber-950/40" />{editedScoreCells.size} non enregistrée(s)</span>
+              )}
+              {autoCellKeys.size > 0 && (
+                <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 border bg-sky-50 dark:bg-sky-950/40" style={{ borderColor: 'var(--border)' }} />{autoCellKeys.size} calculée(s)</span>
+              )}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Si enseignant avec cotes enregistrées mais sans autorisation du supérieur */}
+            {isTeacherRole && isSubjectOwner && savedCount > 0 && !gradeAccess.canCorrectSaved && (
+              pendingUnlockRequest ? (
+                <span className="px-2.5 py-1 border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-bold flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5" />
+                  Autorisation de modification en attente (Direction)
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={requestCorrectionMode}
+                  className="px-2.5 py-1 border font-bold flex items-center gap-1.5 cursor-pointer transition-colors hover:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/40"
+                  title="Une cote enregistrée ne peut plus être modifiée sans l'autorisation de vos supérieurs"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  Demander autorisation de modification (Direction)
+                </button>
+              )
+            )}
+
+            {/* Si superviseur OU enseignant ayant obtenu l'autorisation de son supérieur */}
+            {gradeAccess.canCorrectSaved && savedCount > 0 && (
+              <button
+                type="button"
+                onClick={requestCorrectionMode}
+                className={`px-2.5 py-1 border font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  correctionMode
+                    ? 'bg-amber-600 border-amber-600 text-white hover:bg-amber-700'
+                    : isTeacherRole
+                    ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                    : 'hover:bg-slate-500/10'
+                }`}
+                style={correctionMode || isTeacherRole ? undefined : { borderColor: 'var(--border)', color: 'var(--text-primary)', background: 'var(--bg-surface)' }}
+                title={correctionMode ? 'Reverrouiller les cotes enregistrées' : 'Déverrouiller les cotes enregistrées avec un motif (journalisé)'}
+              >
+                {correctionMode ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                {correctionMode
+                  ? 'Terminer la correction'
+                  : isTeacherRole
+                  ? 'Activer la modification autorisée par la Direction'
+                  : 'Corriger des cotes enregistrées'}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     );
   };
@@ -2444,7 +2637,7 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
         />
       )}
 
-      {/* MODALE JUSTIFICATIF / DÉVERROUILLAGE POUR CORRECTION DE COTES */}
+      {/* MODALE JUSTIFICATIF / DEMANDE D'AUTORISATION DE MODIFICATION DE COTES */}
       {motifModalOpen && createPortal(
         <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
           <div className="w-full max-w-lg rounded-none border shadow-2xl p-5 bg-[var(--bg-surface)] text-[var(--text-primary)]" style={{ borderColor: 'var(--border)' }}>
@@ -2454,10 +2647,14 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
               </div>
               <div className="min-w-0 flex-1">
                 <h3 className="font-semibold text-sm uppercase tracking-wide">
-                  Déverrouillage · Correction de Cotes
+                  {motifModalMode === 'REQUEST_AUTHORIZATION'
+                    ? 'Demande d’Autorisation à la Direction'
+                    : 'Déverrouillage · Correction de Cotes'}
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  Protection des cotes enregistrées contre les modifications accidentelles
+                  {motifModalMode === 'REQUEST_AUTHORIZATION'
+                    ? 'Protection anti-fraude : toute modification de cotes enregistrées nécessite l’accord d’un supérieur'
+                    : 'Protection des cotes enregistrées contre les modifications non autorisées'}
                 </p>
               </div>
               <button
@@ -2473,22 +2670,26 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
               <div className="p-3 bg-amber-500/10 border border-amber-500/20 text-[11.5px] text-amber-800 dark:text-amber-200 space-y-1">
                 <p className="font-bold flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5" />
-                  Traçabilité et audit des modifications
+                  {motifModalMode === 'REQUEST_AUTHORIZATION'
+                    ? 'Validation obligatoire par vos supérieurs (Directeur des Études / Préfet)'
+                    : 'Traçabilité et audit des modifications'}
                 </p>
                 <p className="leading-relaxed">
-                  Toute modification de cote déjà enregistrée sera tracée avec votre nom, la date, l'ancienne valeur, la nouvelle valeur et le motif justificatif que vous indiquez ci-dessous.
+                  {motifModalMode === 'REQUEST_AUTHORIZATION'
+                    ? 'Une fois enregistrées dans votre compte, les notes sont verrouillées pour garantir l’intégrité académique. Indiquez le motif de votre demande : la Direction pourra déverrouiller temporairement votre fiche.'
+                    : "Toute modification de cote déjà enregistrée sera tracée avec votre nom, la date, l'ancienne valeur, la nouvelle valeur et le motif justificatif que vous indiquez ci-dessous."}
                 </p>
               </div>
 
               <div>
                 <label className="block text-xs font-bold uppercase mb-1.5 text-slate-500">
-                  Motif justificatif de la correction *
+                  Motif justificatif de la {motifModalMode === 'REQUEST_AUTHORIZATION' ? 'demande d’autorisation' : 'correction'} *
                 </label>
                 <textarea
                   rows={3}
                   value={motifDraft}
                   onChange={(e) => setMotifDraft(e.target.value)}
-                  placeholder="Ex : Rectification suite à recours élève n°2025-04, erreur de transcription constatée par la direction, réévaluation de la copie d'examen..."
+                  placeholder="Ex : Rectification suite à erreur de frappe lors de la saisie, réclamation vérifiée sur la copie de l'élève..."
                   className="w-full p-2.5 rounded-none border text-xs bg-[var(--bg-sunken)] focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium"
                   style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                 />
@@ -2513,8 +2714,12 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
                 disabled={motifDraft.trim().length < 5}
                 className="px-4 py-1.5 rounded-none bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
               >
-                <Unlock className="w-3.5 h-3.5" />
-                <span>Déverrouiller et Activer la Correction</span>
+                {motifModalMode === 'REQUEST_AUTHORIZATION' ? <Send className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                <span>
+                  {motifModalMode === 'REQUEST_AUTHORIZATION'
+                    ? 'Transmettre la Demande aux Supérieurs'
+                    : 'Déverrouiller et Activer la Correction'}
+                </span>
               </button>
             </div>
           </div>
