@@ -610,10 +610,10 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
       </div>
 
       {filteredInvoices.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
-          {/* Graphique barres - Recouvrement par classe */}
-          <div className="p-3.5 rounded-none border shadow-2xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-            <div className="flex items-center gap-2 mb-3">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-4">
+          {/* Graphique barres - Recouvrement par classe (2/3 de l'espace : 8 colonnes sur 12) */}
+          <div className="lg:col-span-8 p-3.5 rounded-none border shadow-2xs flex flex-col justify-between" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div className="flex items-center gap-2 mb-2">
               <div className="w-7 h-7 rounded-none bg-indigo-500/10 text-indigo-600 flex items-center justify-center border border-indigo-500/20">
                 <Filter className="w-3.5 h-3.5" />
               </div>
@@ -622,9 +622,9 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                 <p className="text-[10px] text-slate-400">Facturé vs Payé</p>
               </div>
             </div>
-            <div className="h-[220px]">
+            <div className="h-[225px]">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={analytics.byClass.slice(0, 8)} margin={{ top: 12, right: 12, left: 8, bottom: 8 }}>
+                <BarChart data={analytics.byClass.slice(0, 10)} margin={{ top: 10, right: 28, left: 8, bottom: 12 }}>
                   <CartesianGrid strokeDasharray="4 4" stroke="var(--border)" opacity={0.4} vertical={false} />
                   <XAxis
                     dataKey="name"
@@ -632,9 +632,9 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                     axisLine={{ stroke: 'var(--border)' }}
                     tickLine={false}
                     interval={0}
-                    angle={analytics.byClass.length > 4 ? 20 : 0}
+                    angle={analytics.byClass.length > 4 ? 18 : 0}
                     textAnchor={analytics.byClass.length > 4 ? 'start' : 'middle'}
-                    height={analytics.byClass.length > 4 ? 45 : 30}
+                    height={analytics.byClass.length > 4 ? 48 : 30}
                   />
                   <YAxis
                     tick={{ fontSize: 10, fill: 'var(--text-muted)' }}
@@ -656,22 +656,22 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                     labelStyle={{ color: 'var(--text-primary)', fontWeight: 600, marginBottom: '2px' }}
                   />
                   <Legend
-                    wrapperStyle={{ fontSize: 11, paddingTop: '4px' }}
+                    wrapperStyle={{ fontSize: 11, paddingTop: '2px' }}
                     iconType="rect"
                     verticalAlign="top"
                     align="right"
-                    height={24}
+                    height={22}
                   />
-                  <Bar dataKey="total" name="Facturé" fill="#6366f1" radius={[0, 0, 0, 0]} maxBarSize={40} barSize={24} />
-                  <Bar dataKey="paid" name="Payé" fill="#10b981" radius={[0, 0, 0, 0]} maxBarSize={40} barSize={24} />
+                  <Bar dataKey="total" name="Facturé" fill="#6366f1" radius={[0, 0, 0, 0]} maxBarSize={36} barSize={22} />
+                  <Bar dataKey="paid" name="Payé" fill="#10b981" radius={[0, 0, 0, 0]} maxBarSize={36} barSize={22} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          {/* Graphique donut - Répartition par statut */}
-          <div className="p-3.5 rounded-none border shadow-2xs" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-            <div className="flex items-center gap-2 mb-3">
+          {/* Graphique donut compact - Répartition par statut (1/3 de l'espace : 4 colonnes sur 12) */}
+          <div className="lg:col-span-4 p-3.5 rounded-none border shadow-2xs flex flex-col justify-between" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+            <div className="flex items-center gap-2 mb-1">
               <div className="w-7 h-7 rounded-none bg-amber-500/10 text-amber-600 flex items-center justify-center border border-amber-500/20">
                 <Eye className="w-3.5 h-3.5" />
               </div>
@@ -680,7 +680,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                 <p className="text-[10px] text-slate-400">{filteredInvoices.length} factures au total</p>
               </div>
             </div>
-            <div className="h-[220px]">
+            <div className="h-[150px]">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
@@ -692,9 +692,9 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                     dataKey="value"
                     nameKey="name"
                     cx="50%"
-                    cy="45%"
-                    innerRadius={52}
-                    outerRadius={78}
+                    cy="50%"
+                    innerRadius={38}
+                    outerRadius={58}
                     cornerRadius={0}
                     paddingAngle={2}
                     stroke="var(--bg-surface)"
@@ -717,7 +717,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                       boxShadow: 'var(--shadow-sm)',
                       color: 'var(--text-primary)',
                     }}
-                    formatter={(v: number, n: string, p: any) => [
+                    formatter={(v: number, n: string) => [
                       `${v} (${filteredInvoices.length > 0 ? Math.round((v / filteredInvoices.length) * 100) : 0}%)`,
                       n,
                     ]}
@@ -727,17 +727,17 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
               </ResponsiveContainer>
             </div>
 
-            {/* Légende personnalisée en Material Design */}
-            <div className="grid grid-cols-3 gap-2 -mt-2">
+            {/* Légende compacte 3 colonnes */}
+            <div className="grid grid-cols-3 gap-1.5 pt-1">
               {[
                 { label: 'Soldée', value: stats.byStatus.PAYE, color: '#10b981', bg: 'bg-emerald-500/10', text: 'text-emerald-600' },
                 { label: 'Partielle', value: stats.byStatus.PARTIEL, color: '#f59e0b', bg: 'bg-amber-500/10', text: 'text-amber-600' },
                 { label: 'Impayée', value: stats.byStatus.NON_PAYE, color: '#ef4444', bg: 'bg-rose-500/10', text: 'text-rose-600' },
               ].map(s => (
-                <div key={s.label} className={`p-2.5 rounded-none border ${s.bg} flex flex-col items-center gap-1`} style={{ borderColor: `${s.color}30` }}>
-                  <span className={`text-xs font-semibold ${s.text}`}>{s.value}</span>
-                  <span className="text-[10px] font-bold" style={{ color: 'var(--text-muted)' }}>{s.label}</span>
-                  <span className="text-[10px] font-semibold" style={{ color: s.color }}>
+                <div key={s.label} className={`py-1.5 px-2 rounded-none border ${s.bg} flex flex-col items-center gap-0.5`} style={{ borderColor: `${s.color}30` }}>
+                  <span className={`text-xs font-bold leading-tight ${s.text}`}>{s.value}</span>
+                  <span className="text-[9.5px] font-semibold leading-tight" style={{ color: 'var(--text-muted)' }}>{s.label}</span>
+                  <span className="text-[9.5px] font-semibold leading-tight" style={{ color: s.color }}>
                     {filteredInvoices.length > 0 ? Math.round((s.value / filteredInvoices.length) * 100) : 0}%
                   </span>
                 </div>
