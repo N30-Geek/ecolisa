@@ -2364,35 +2364,46 @@ export class LocalDatabaseService {
 
   // ── PRESENCES & REGISTRE (SQLITE EXCLUSIF) ────────────────────────────────
   public static async getPresences(filters?: { eleveId?: string; classeId?: string; anneeScolaireId?: string; dateJour?: string; dateDebut?: string; dateFin?: string; session?: string; statut?: string }): Promise<Presence[]> {
-    const items = await safeElectronCall<Presence[]>(() => api()?.getPresences(filters), 'presences');
-    return filters ? memFilter(items, filters) : items;
+    const items = (await safeElectronCall<Presence[]>(() => api()?.getPresences(filters), 'presences')) || [];
+    if (!filters) return items;
+    return items.filter((item) => {
+      if (filters.eleveId && item.eleveId !== filters.eleveId) return false;
+      if (filters.classeId && item.classeId !== filters.classeId) return false;
+      if (filters.anneeScolaireId && item.anneeScolaireId && item.anneeScolaireId !== filters.anneeScolaireId) return false;
+      if (filters.dateJour && item.dateJour !== filters.dateJour) return false;
+      if (filters.dateDebut && item.dateJour < filters.dateDebut) return false;
+      if (filters.dateFin && item.dateJour > filters.dateFin) return false;
+      if (filters.session && (item.session || 'JOURNEE') !== filters.session) return false;
+      if (filters.statut && item.statut !== filters.statut) return false;
+      return true;
+    });
   }
 
   public static async addPresence(presence: Presence): Promise<Presence | null> {
-    const p = { ...presence, id: presence.id || uuid() };
-    // Upsert : un seul pointage par élève/classe/date/session.
-    const existing = (await this.getPresences({
-      eleveId: p.eleveId,
-      classeId: p.classeId,
-      dateJour: p.dateJour,
-      session: p.session,
-    })).find(x =>
-      x.eleveId === p.eleveId &&
-      x.classeId === p.classeId &&
-      x.dateJour === p.dateJour &&
-      x.session === p.session
-    );
-    if (existing) {
-      p.id = existing.id;
-    }
+    const p: Presence = {
+      ...presence,
+      id: presence.id || uuid(),
+      session: presence.session || 'JOURNEE',
+    };
     const fromDb = await safeElectronCall<Presence | null>(() => api()?.addPresence(p));
     return memAdd('presences', fromDb || p);
   }
 
   public static async bulkAddPresences(presences: Presence[]): Promise<Presence[]> {
+    if (!presences || presences.length === 0) return [];
+    const prepared = presences.map((p) => ({
+      ...p,
+      id: p.id || uuid(),
+      session: p.session || 'JOURNEE',
+    }));
+    const fromDb = await safeElectronCall<Presence[] | null>(() => api()?.addPresence(prepared as any));
+    if (Array.isArray(fromDb) && fromDb.length > 0) {
+      fromDb.forEach((item) => memAdd('presences', item));
+      return fromDb;
+    }
     const results: Presence[] = [];
-    for (const p of presences) {
-      const r = await this.addPresence({ ...p, id: p.id || uuid() });
+    for (const p of prepared) {
+      const r = await this.addPresence(p);
       if (r) results.push(r);
     }
     return results;

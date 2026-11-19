@@ -3485,14 +3485,63 @@ function registerIpcHandlers() {
     q += ' ORDER BY date_jour DESC, eleve_id';
     return db.prepare(q).all(...p).map(mapPresence);
   });
-  ipcMain.handle('db-add-presence', (_, p) => {
-    if (!db) return null;
-    db.prepare('INSERT OR REPLACE INTO presences (id,eleve_id,annee_scolaire_id,classe_id,date_jour,session,heure_arrivee,statut,motif,pointe_par,data_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(
-      p.id, p.eleveId, p.anneeScolaireId || null, p.classeId || null, p.dateJour,
-      p.session || 'JOURNEE', p.heureArrivee || null, p.statut || 'PRESENT',
-      p.motif || null, p.pointePar || null, JSON.stringify(p)
+  ipcMain.handle('db-add-presence', (_, payload) => {
+    if (!db || !payload) return null;
+    const findExistingStmt = db.prepare(
+      'SELECT id FROM presences WHERE eleve_id = ? AND IFNULL(classe_id, "") = IFNULL(?, "") AND date_jour = ? AND IFNULL(session, "JOURNEE") = IFNULL(?, "JOURNEE") LIMIT 1'
     );
-    return mapPresence(db.prepare('SELECT * FROM presences WHERE id=?').get(p.id));
+    const upsertStmt = db.prepare(
+      'INSERT OR REPLACE INTO presences (id,eleve_id,annee_scolaire_id,classe_id,date_jour,session,heure_arrivee,statut,motif,pointe_par,data_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
+    );
+    const getByIdStmt = db.prepare('SELECT * FROM presences WHERE id=?');
+
+    if (Array.isArray(payload)) {
+      const savedList = [];
+      const tx = db.transaction((items) => {
+        for (const p of items) {
+          if (!p || !p.eleveId || !p.dateJour) continue;
+          const existing = findExistingStmt.get(p.eleveId, p.classeId || null, p.dateJour, p.session || 'JOURNEE');
+          const finalId = existing?.id || p.id || randomUUID();
+          const finalObj = { ...p, id: finalId, session: p.session || 'JOURNEE', statut: p.statut || 'PRESENT' };
+          upsertStmt.run(
+            finalId,
+            p.eleveId,
+            p.anneeScolaireId || null,
+            p.classeId || null,
+            p.dateJour,
+            finalObj.session,
+            p.heureArrivee || null,
+            finalObj.statut,
+            p.motif || null,
+            p.pointePar || null,
+            JSON.stringify(finalObj)
+          );
+          const row = getByIdStmt.get(finalId);
+          if (row) savedList.push(mapPresence(row));
+        }
+      });
+      tx(payload);
+      return savedList;
+    }
+
+    const p = payload;
+    const existing = findExistingStmt.get(p.eleveId, p.classeId || null, p.dateJour, p.session || 'JOURNEE');
+    const finalId = existing?.id || p.id || randomUUID();
+    const finalObj = { ...p, id: finalId, session: p.session || 'JOURNEE', statut: p.statut || 'PRESENT' };
+    upsertStmt.run(
+      finalId,
+      p.eleveId,
+      p.anneeScolaireId || null,
+      p.classeId || null,
+      p.dateJour,
+      finalObj.session,
+      p.heureArrivee || null,
+      finalObj.statut,
+      p.motif || null,
+      p.pointePar || null,
+      JSON.stringify(finalObj)
+    );
+    return mapPresence(getByIdStmt.get(finalId));
   });
   ipcMain.handle('db-delete-presence', (_, id) => { if (!db) return false; db.prepare('DELETE FROM presences WHERE id=?').run(id); return true; });
 

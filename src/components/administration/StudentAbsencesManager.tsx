@@ -61,8 +61,8 @@ export const StudentAbsencesManager: React.FC<StudentAbsencesManagerProps> = ({ 
       ]);
       setStudents(st || []);
       setClasses(cls || []);
-      // On ne garde que les absences/retards (pas les présences "normales")
-      setPresences((pres || []).filter(p => p.statut !== 'PRESENT'));
+      // On ne garde que les absences/retards des élèves (pas les présences "normales" ni le pointage RH)
+      setPresences((pres || []).filter(p => p.statut !== 'PRESENT' && p.classeId !== 'STAFF_ATTENDANCE'));
     } catch (e) {
       console.warn('[StudentAbsencesManager] Erreur de chargement :', e);
     } finally {
