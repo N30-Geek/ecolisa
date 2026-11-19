@@ -64,6 +64,7 @@ interface EpreuveEnrichi {
   id: string; titre: string; type: TypeEvaluation; periode: string;
   classeId: string; nomClasse: string; matiereId: string; nomMatiere: string;
   optionCode?: string; professeurId?: string; nomProfesseur?: string; dateEvaluation: string;
+  dateEmission?: string; dateRemise?: string; dateDerogation?: string;
   baremeMax: number; statut: StatutEvaluation; remarques?: string; cotes: Cote[];
   moyenne: number; moyennePct: number; nbParticipants: number;
   nbReussi: number; nbEchoue: number; tauxReussite: number;
@@ -121,6 +122,9 @@ const buildEpreuves = (
       professeurId: ep.professeurId,
       nomProfesseur: ep.nomProfesseur,
       dateEvaluation: ep.dateEpreuve,
+      dateEmission: ep.dateEmission || ep.dateEpreuve,
+      dateRemise: ep.dateRemise,
+      dateDerogation: ep.dateDerogation,
       baremeMax: ep.maxPoints,
       statut: ep.statut === 'PROGRAMMEE' ? 'PLANIFIEE' : ep.statut,
       remarques: ep.remarques,
@@ -255,6 +259,9 @@ const EvalModal: React.FC<EvalModalProps> = ({
   const [matiereId,    setMatiereId]    = useState('');
   const [professeurId, setProfesseurId] = useState('');
   const [dateEval,     setDateEval]     = useState(new Date().toISOString().split('T')[0]);
+  const [dateEmission, setDateEmission] = useState(new Date().toISOString().split('T')[0]);
+  const [dateRemise,   setDateRemise]   = useState('');
+  const [dateDerogation, setDateDerogation] = useState('');
   const [baremeMax,    setBaremeMax]    = useState(10);
   const [statut,       setStatut]       = useState<StatutEvaluation>('PLANIFIEE');
   const [remarques,    setRemarques]    = useState('');
@@ -295,6 +302,9 @@ const EvalModal: React.FC<EvalModalProps> = ({
       setMatiereId(initialEval.matiereId);
       setProfesseurId(initialEval.professeurId || (isTeacher ? currentStaff?.id || '' : ''));
       setDateEval(initialEval.dateEvaluation || new Date().toISOString().split('T')[0]);
+      setDateEmission(initialEval.dateEmission || initialEval.dateEvaluation || new Date().toISOString().split('T')[0]);
+      setDateRemise(initialEval.dateRemise || '');
+      setDateDerogation(initialEval.dateDerogation || '');
       setBaremeMax(initialEval.baremeMax); setStatut(initialEval.statut);
       setRemarques(initialEval.remarques || '');
       const sm: Record<string, number | 'ABS'> = {};
@@ -309,7 +319,11 @@ const EvalModal: React.FC<EvalModalProps> = ({
       setOptionCode(targetClass?.optionCode && targetClass.optionCode !== 'TRONC_COMMUN' ? targetClass.optionCode : '');
       setMatiereId(presets?.subjectId || '');
       setProfesseurId(presets?.teacherId || (isTeacher ? currentStaff?.id || '' : ''));
-      setDateEval(new Date().toISOString().split('T')[0]);
+      const today = new Date().toISOString().split('T')[0];
+      setDateEval(today);
+      setDateEmission(today);
+      setDateRemise('');
+      setDateDerogation('');
       setBaremeMax(10);
       setStatut('PLANIFIEE');
       setRemarques('');
@@ -356,7 +370,23 @@ const EvalModal: React.FC<EvalModalProps> = ({
     const sm: Record<string, number> = {};
     for (const [k, v] of Object.entries(scoreMap))
       sm[k] = v === 'ABS' ? 0 : Math.min(baremeMax, Math.max(0, Number(v) || 0));
-    await onSave({ titre: effectiveTitle, type, periode, classeId, optionCode, matiereId, professeurId, dateEvaluation: dateEval, baremeMax, statut, remarques, scoreMap: sm });
+    await onSave({
+      titre: effectiveTitle,
+      type,
+      periode,
+      classeId,
+      optionCode,
+      matiereId,
+      professeurId,
+      dateEvaluation: dateEval,
+      dateEmission: dateEmission || undefined,
+      dateRemise: dateRemise || undefined,
+      dateDerogation: dateDerogation || undefined,
+      baremeMax,
+      statut,
+      remarques,
+      scoreMap: sm,
+    });
   };
 
   if (!isOpen) return null;
@@ -447,15 +477,11 @@ const EvalModal: React.FC<EvalModalProps> = ({
               </div>
             </div>
 
-            {/* Période + Date + Barème + Statut */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {/* Période + Barème + Statut */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-primary)' }}>Période</label>
                 <CustomSelect options={periodOpts} value={periode} onChange={setPeriode} placeholder="Période" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-primary)' }}>Date de l'épreuve</label>
-                <CustomDatePicker value={dateEval} onChange={setDateEval} placeholder="Date" className="w-full" />
               </div>
               <div>
                 <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-primary)' }}>Barème (Max)</label>
@@ -466,6 +492,42 @@ const EvalModal: React.FC<EvalModalProps> = ({
               <div>
                 <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-primary)' }}>Statut</label>
                 <CustomSelect options={statutOpts} value={statut} onChange={v => setStatut(v as StatutEvaluation)} />
+              </div>
+            </div>
+
+            {/* Cycle et Calendrier des Dates (Émission, Passation, Remise, Dérogation) */}
+            <div className="p-3.5 rounded-xl border space-y-2.5" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-black uppercase tracking-wider text-indigo-500 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5" /> Calendrier et Cycle des Dates de l'Épreuve
+                </span>
+                <span className="text-[10px] text-slate-400">Traçabilité & Rattrapages</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
+                    Date d'émission / Définition <span className="text-slate-400 font-normal">(Sujet)</span>
+                  </label>
+                  <CustomDatePicker value={dateEmission} onChange={setDateEmission} placeholder="Émission" className="w-full" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
+                    Date de l'épreuve / Passation <span className="text-rose-500">*</span>
+                  </label>
+                  <CustomDatePicker value={dateEval} onChange={setDateEval} placeholder="Passation" className="w-full" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
+                    Date limite de remise <span className="text-slate-400 font-normal">(Devoirs/Copies)</span>
+                  </label>
+                  <CustomDatePicker value={dateRemise} onChange={setDateRemise} placeholder="Optionnelle" className="w-full" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
+                    Date de dérogation / Rattrapage
+                  </label>
+                  <CustomDatePicker value={dateDerogation} onChange={setDateDerogation} placeholder="Optionnelle" className="w-full" />
+                </div>
               </div>
             </div>
 
@@ -985,6 +1047,9 @@ export const EvaluationsExamsManager: React.FC = () => {
         nomProfesseur: prof ? `${prof.prenom} ${prof.nom}` : '',
         schoolYearId: cls?.schoolYearId,
         dateEpreuve: data.dateEvaluation || new Date().toISOString().split('T')[0],
+        dateEmission: data.dateEmission || data.dateEvaluation || new Date().toISOString().split('T')[0],
+        dateRemise: data.dateRemise,
+        dateDerogation: data.dateDerogation,
         maxPoints: data.baremeMax || 10,
         statut: evaluationStatus === 'PLANIFIEE' ? 'PROGRAMMEE' : evaluationStatus,
         validationStatut: hasScores ? 'EN_ATTENTE' : editingEval?.validationStatut,
@@ -1021,6 +1086,10 @@ export const EvaluationsExamsManager: React.FC = () => {
           type: storedEvaluation.type,
           classeNom: storedEvaluation.nomClasse,
           matiereNom: storedEvaluation.nomMatiere,
+          dateEpreuve: storedEvaluation.dateEpreuve,
+          dateEmission: storedEvaluation.dateEmission,
+          dateRemise: storedEvaluation.dateRemise,
+          dateDerogation: storedEvaluation.dateDerogation,
           nombreCotesSaisies: toSave.length,
           baremeMax: storedEvaluation.maxPoints,
         },
@@ -1577,6 +1646,21 @@ export const EvaluationsExamsManager: React.FC = () => {
                                 <span className="font-mono text-slate-500">
                                   Barème : {ev.baremeMax} pts
                                 </span>
+                                {ev.dateEmission && ev.dateEmission !== ev.dateEvaluation && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-slate-500/10 text-slate-500 font-semibold" title="Date d'émission / définition du sujet">
+                                    Émission : {ev.dateEmission}
+                                  </span>
+                                )}
+                                {ev.dateRemise && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold" title="Date limite de remise des devoirs/copies">
+                                    Remise : {ev.dateRemise}
+                                  </span>
+                                )}
+                                {ev.dateDerogation && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold" title="Date de dérogation programmée / session de rattrapage">
+                                    Rattrapage : {ev.dateDerogation}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -1949,7 +2033,22 @@ export const EvaluationsExamsManager: React.FC = () => {
                             <span className="flex items-center gap-1"><Target className="w-3 h-3 text-violet-400" />{ev.nomMatiere}</span>
                             <span className="flex items-center gap-1"><Calendar className="w-3 h-3 text-sky-400" />{ev.periode}</span>
                             {ev.nomProfesseur && <span className="flex items-center gap-1"><User className="w-3 h-3 text-emerald-400" />{ev.nomProfesseur}</span>}
-                            {ev.dateEvaluation && <span className="flex items-center gap-1"><Clock className="w-3 h-3 text-amber-400" />{ev.dateEvaluation}</span>}
+                            {ev.dateEvaluation && <span className="flex items-center gap-1" title="Date de passation"><Clock className="w-3 h-3 text-amber-400" />{ev.dateEvaluation}</span>}
+                            {ev.dateEmission && ev.dateEmission !== ev.dateEvaluation && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-slate-500/10 text-slate-500 font-semibold" title="Date d'émission / définition du sujet">
+                                Émission : {ev.dateEmission}
+                              </span>
+                            )}
+                            {ev.dateRemise && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold" title="Date limite de remise des devoirs/copies">
+                                Remise : {ev.dateRemise}
+                              </span>
+                            )}
+                            {ev.dateDerogation && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold" title="Date de dérogation programmée / session de rattrapage">
+                                Rattrapage : {ev.dateDerogation}
+                              </span>
+                            )}
                             <span className={`flex items-center gap-1 font-bold ${ev.integreeRegistre ? 'text-emerald-500' : 'text-amber-500'}`}>
                               <FileText className="w-3 h-3" />{ev.integreeRegistre ? 'Au registre' : 'Hors registre'}
                             </span>

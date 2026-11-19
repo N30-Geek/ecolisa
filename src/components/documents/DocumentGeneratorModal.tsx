@@ -1980,7 +1980,10 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
       throw new Error('En-tête ou pied de page trop long : réduisez les textes ou les marges.');
     const logo = await loadLogo(documentTemplate.showLogo ? logoUrl : undefined);
     const doc = new jsPDF({ orientation, unit: 'mm', format: 'a4' });
-    const tableMargin = { top, bottom, left: margin, right: margin };
+    const tableMargin = content.certificate
+      ? { top, bottom, left: margin, right: margin }
+      : { top: margin + 10, bottom, left: margin, right: margin };
+
     const addBody = (paragraphs?: string[]) => {
       autoTable(doc, {
         startY: top,
@@ -2023,27 +2026,61 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
       doc.setFont(font.pdf, 'normal');
       doc.setFontSize(9);
       doc.setTextColor('#0f172a');
-      if (logo) {
-        const logoW = Math.min(16 * logo.ratio, bodyWidth);
-        const logoH = logoW / logo.ratio;
-        doc.addImage(logo.data, 'PNG', (width - logoW) / 2, margin, logoW, logoH);
+
+      // EN-TÊTE : Uniquement sur la page 1 (ou sur chaque certificat individuel)
+      const isHeaderPage = content.certificate || page === 1;
+      if (isHeaderPage) {
+        if (logo) {
+          const logoW = Math.min(16 * logo.ratio, bodyWidth);
+          const logoH = logoW / logo.ratio;
+          doc.addImage(logo.data, 'PNG', (width - logoW) / 2, margin, logoW, logoH);
+        }
+        header.forEach((line, index) =>
+          doc.text(line, width / 2, margin + content.logoHeight + 3 + index * 4.5, { align: 'center' })
+        );
+        doc.setDrawColor(documentTemplate.accent);
+        doc.line(margin, top - 3, width - margin, top - 3);
+      } else {
+        // En-tête compact de continuation sur les pages suivantes (évite la répétition du grand bloc)
+        doc.setFont(font.pdf, 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(documentTemplate.accent);
+        doc.text(`${title} (Suite)`, margin, margin + 4);
+        doc.setFont(font.pdf, 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor('#64748b');
+        if (content.subtitle) {
+          doc.text(content.subtitle.slice(0, 80), margin + 50, margin + 4);
+        }
+        doc.setDrawColor('#cbd5e1');
+        doc.line(margin, margin + 6, width - margin, margin + 6);
       }
-      header.forEach((line, index) =>
-        doc.text(line, width / 2, margin + content.logoHeight + 3 + index * 4.5, { align: 'center' })
-      );
-      doc.setDrawColor(documentTemplate.accent);
-      doc.line(margin, top - 3, width - margin, top - 3);
-      let y = height - bottom + 5;
-      signature.forEach(line => {
-        doc.text(line, width - margin, y, { align: 'right' });
-        y += 4.5;
-      });
-      if (signature.length) y += 15;
-      footer.forEach(line => {
-        doc.text(line, width / 2, y, { align: 'center' });
-        y += 4.5;
-      });
-      if (documentTemplate.showPagination) doc.text(`Page ${page} / ${count}`, width - margin, y + 1, { align: 'right' });
+
+      // BLOC SIGNATURE : Uniquement sur la DERNIÈRE PAGE (ou sur chaque certificat individuel)
+      const isSignaturePage = content.certificate || page === count;
+      if (isSignaturePage && signature.length > 0) {
+        let y = height - bottom + 5;
+        doc.setFont(font.pdf, 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor('#0f172a');
+        signature.forEach(line => {
+          doc.text(line, width - margin, y, { align: 'right' });
+          y += 4.5;
+        });
+      }
+
+      // BAS DE PAGE & PAGINATION : Sur toutes les pages
+      doc.setFont(font.pdf, 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor('#94a3b8');
+      if (footer.length > 0) {
+        footer.forEach((line, idx) => {
+          doc.text(line, width / 2, height - margin + 2 + idx * 3.5, { align: 'center' });
+        });
+      }
+      if (documentTemplate.showPagination) {
+        doc.text(`Page ${page} / ${count}`, width - margin, height - margin + 2, { align: 'right' });
+      }
     }
     return doc;
   }, [content, documentTemplate, logoUrl, orientation, title]);

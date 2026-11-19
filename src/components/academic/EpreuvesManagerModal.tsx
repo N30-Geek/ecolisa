@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Plus, Edit3, Trash2, CheckCircle2, Calendar, Award, Layers, Sparkles, BarChart3, GraduationCap, ClipboardList, Home, FlaskConical } from 'lucide-react';
 import { CustomSelect } from '../common/CustomSelect';
+import { CustomDatePicker } from '../common/CustomDatePicker';
 import { NumberInput } from '../common/NumberInput';
 
 export interface EpreuveItem {
@@ -11,7 +12,10 @@ export interface EpreuveItem {
   type: 'INTERROGATION' | 'DEVOIR' | 'TP' | 'EXAMEN' | 'PERIODE';
   periode: 'P1' | 'P2' | 'EX1' | 'P3' | 'P4' | 'EX2';
   maxPoints: number;
-  date?: string;
+  date?: string; // Date de passation / administration
+  dateEmission?: string; // Date d'émission / de définition du sujet
+  dateRemise?: string; // Date limite de remise des devoirs / copies
+  dateDerogation?: string; // Date de dérogation programmée / session de rattrapage
   disciplineId?: string;
   classeId?: string;
 }
@@ -41,7 +45,10 @@ export const EpreuvesManagerModal: React.FC<EpreuvesManagerModalProps> = ({
   const [type, setType] = useState<'INTERROGATION' | 'DEVOIR' | 'TP' | 'EXAMEN' | 'PERIODE'>('PERIODE');
   const [periode, setPeriode] = useState<'P1' | 'P2' | 'EX1' | 'P3' | 'P4' | 'EX2'>('P1');
   const [maxPoints, setMaxPoints] = useState(20);
+  const [dateEmission, setDateEmission] = useState(new Date().toISOString().split('T')[0]);
   const [dateEpreuve, setDateEpreuve] = useState(new Date().toISOString().split('T')[0]);
+  const [dateRemise, setDateRemise] = useState('');
+  const [dateDerogation, setDateDerogation] = useState('');
 
   if (!isOpen) return null;
 
@@ -51,7 +58,11 @@ export const EpreuvesManagerModal: React.FC<EpreuvesManagerModalProps> = ({
     setType('PERIODE');
     setPeriode('P1');
     setMaxPoints(20);
-    setDateEpreuve(new Date().toISOString().split('T')[0]);
+    const today = new Date().toISOString().split('T')[0];
+    setDateEmission(today);
+    setDateEpreuve(today);
+    setDateRemise('');
+    setDateDerogation('');
   };
 
   const handleEdit = (ep: EpreuveItem) => {
@@ -60,7 +71,10 @@ export const EpreuvesManagerModal: React.FC<EpreuvesManagerModalProps> = ({
     setType(ep.type);
     setPeriode(ep.periode);
     setMaxPoints(ep.maxPoints);
+    setDateEmission(ep.dateEmission || ep.date || new Date().toISOString().split('T')[0]);
     setDateEpreuve(ep.date || new Date().toISOString().split('T')[0]);
+    setDateRemise(ep.dateRemise || '');
+    setDateDerogation(ep.dateDerogation || '');
   };
 
   const handleDelete = (id: string) => {
@@ -79,7 +93,10 @@ export const EpreuvesManagerModal: React.FC<EpreuvesManagerModalProps> = ({
         type,
         periode,
         maxPoints,
-        date: dateEpreuve
+        date: dateEpreuve,
+        dateEmission: dateEmission || undefined,
+        dateRemise: dateRemise || undefined,
+        dateDerogation: dateDerogation || undefined,
       } : item);
       setList(updated);
     } else {
@@ -90,7 +107,10 @@ export const EpreuvesManagerModal: React.FC<EpreuvesManagerModalProps> = ({
         type,
         periode,
         maxPoints,
-        date: dateEpreuve
+        date: dateEpreuve,
+        dateEmission: dateEmission || undefined,
+        dateRemise: dateRemise || undefined,
+        dateDerogation: dateDerogation || undefined,
       };
       setList([...list, newItem]);
     }
@@ -210,6 +230,34 @@ export const EpreuvesManagerModal: React.FC<EpreuvesManagerModalProps> = ({
               </div>
             </div>
 
+            {/* Cycle et Calendrier des Dates */}
+            <div className="p-3.5 rounded-xl border space-y-2.5" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-black uppercase tracking-wider text-indigo-500 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5" /> Cycle des Dates de l'Épreuve
+                </span>
+                <span className="text-[10px] text-slate-400">Émission, Passation, Remise & Rattrapage</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-500">Date d'émission (Sujet)</label>
+                  <CustomDatePicker value={dateEmission} onChange={setDateEmission} placeholder="Émission" className="w-full" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-500">Date de passation *</label>
+                  <CustomDatePicker value={dateEpreuve} onChange={setDateEpreuve} placeholder="Passation" className="w-full" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-500">Date limite de remise</label>
+                  <CustomDatePicker value={dateRemise} onChange={setDateRemise} placeholder="Optionnelle" className="w-full" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-500">Date rattrapage / dérogation</label>
+                  <CustomDatePicker value={dateDerogation} onChange={setDateDerogation} placeholder="Optionnelle" className="w-full" />
+                </div>
+              </div>
+            </div>
+
             <div className="flex justify-end">
               <button
                 type="submit"
@@ -250,10 +298,26 @@ export const EpreuvesManagerModal: React.FC<EpreuvesManagerModalProps> = ({
                           {ep.intitule}
                         </h5>
                       </div>
-                      <p className="text-[11px] font-semibold text-slate-400 flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold text-slate-400">
                         <span>Max: <strong className="text-amber-600 dark:text-amber-400">{ep.maxPoints} pts</strong></span>
                         <span>• Type: {ep.type}</span>
-                      </p>
+                        {ep.date && <span>• Passation: {ep.date}</span>}
+                        {ep.dateEmission && ep.dateEmission !== ep.date && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-500/10 text-slate-500 text-[10px]" title="Date d'émission">
+                            Émission: {ep.dateEmission}
+                          </span>
+                        )}
+                        {ep.dateRemise && (
+                          <span className="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 text-[10px] font-bold" title="Date limite de remise">
+                            Remise: {ep.dateRemise}
+                          </span>
+                        )}
+                        {ep.dateDerogation && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-bold" title="Session de rattrapage programmée">
+                            Rattrapage: {ep.dateDerogation}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-1">

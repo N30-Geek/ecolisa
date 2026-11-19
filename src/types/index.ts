@@ -262,7 +262,10 @@ export interface EpreuveScolaire {
   professeurId: string;
   nomProfesseur: string;
   schoolYearId?: string;
-  dateEpreuve: string;
+  dateEpreuve: string; // Date de passation / administration de l'épreuve
+  dateEmission?: string; // Date d'émission / de définition du sujet
+  dateRemise?: string; // Date limite de remise des devoirs / copies
+  dateDerogation?: string; // Date de dérogation programmée / session de rattrapage
   maxPoints: number;
   statut: 'PROGRAMMEE' | 'EN_COURS' | 'CORRIGEE' | 'PUBLIEE';
   validationStatut?: 'EN_ATTENTE' | 'VALIDEE' | 'REJETEE';
