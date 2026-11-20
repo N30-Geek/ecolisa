@@ -32,6 +32,11 @@ import {
   Minimize2,
   ChevronUp,
   ChevronDown,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { LocalDatabaseService } from '../../services/localDatabase';
@@ -39,6 +44,7 @@ import { formatCurrency, convertCurrency } from '../../utils/currency';
 import { isFeeTypeApplicable } from '../../utils/feeFilters';
 import { getStudentOption, getOptionLabel } from '../../utils/options';
 import { getInvoiceTotal, getInvoicePaid, getPaymentAmount, getInvoiceStatus } from '../../utils/financeCalculations';
+import { formatAmountInFrenchWords } from '../../utils/numberWords';
 import type { FactureEleve, TransactionPaiement, Eleve, TypeFraisScolaire, LigneFacture, AnneeScolaireConfig, ClasseScolaire } from '../../types';
 import { showToast } from '../common/ToastNotification';
 import { useSearchTarget } from '../../hooks/useSearchTarget';
@@ -413,23 +419,47 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                 <td>{invoiceStatusBadge(invStatus)}</td>
                 <td className="text-[11px] font-mono text-slate-400">{inv.dateEcheance?.split('T')[0] || '—'}</td>
                 <td className="text-right">
-                  <ActionMenu
-                    items={[
-                      { label: 'Voir détails', icon: Eye, onClick: () => setViewInvoice(inv) },
-                      ...(invStatus !== 'PAYE' ? [{ label: 'Encaisser', icon: CreditCard, onClick: () => setPayInvoice(inv) }] : []),
-                      {
-                        label: 'Voir reçu',
-                        icon: FileText,
-                        onClick: () => {
-                          const invPayments = payments.filter(p => p.invoiceId === inv.id);
-                          if (invPayments.length > 0) setViewReceipt(invPayments[invPayments.length - 1]);
+                  <div className="flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setViewInvoice(inv)}
+                      className="p-1.5 rounded-none border hover:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20 transition-all cursor-pointer"
+                      title="Aperçu & Impression de la Facture (A4 / Ticket)"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                    </button>
+                    {invStatus !== 'PAYE' && (
+                      <button
+                        type="button"
+                        onClick={() => setPayInvoice(inv)}
+                        className="p-1.5 rounded-none border hover:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 transition-all cursor-pointer"
+                        title="Encaisser les frais de cette facture"
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <ActionMenu
+                      items={[
+                        { label: 'Aperçu Facture (A4 & Ticket)', icon: Eye, onClick: () => setViewInvoice(inv) },
+                        ...(invStatus !== 'PAYE' ? [{ label: 'Encaisser les frais', icon: CreditCard, onClick: () => setPayInvoice(inv) }] : []),
+                        {
+                          label: 'Voir reçu de paiement',
+                          icon: FileText,
+                          onClick: () => {
+                            const invPayments = payments.filter(p => p.invoiceId === inv.id);
+                            if (invPayments.length > 0) {
+                              setViewReceipt(invPayments[invPayments.length - 1]);
+                            } else {
+                              showToast('Aucun reçu disponible', `Aucun paiement n'a encore été enregistré pour la facture ${inv.numeroFacture}.`, 'info');
+                            }
+                          },
                         },
-                      },
-                      { label: 'Imprimer la facture', icon: Printer, onClick: () => setViewInvoice(inv) },
-                      { label: 'Envoyer / Partager', icon: Send, onClick: () => setSendInvoice(inv) },
-                      { label: 'Supprimer', icon: Trash2, onClick: () => handleDelete(inv.id), danger: true, separatorBefore: true },
-                    ]}
-                  />
+                        { label: 'Imprimer / Exporter', icon: Printer, onClick: () => setViewInvoice(inv) },
+                        { label: 'Envoyer / Partager', icon: Send, onClick: () => setSendInvoice(inv) },
+                        { label: 'Supprimer', icon: Trash2, onClick: () => handleDelete(inv.id), danger: true, separatorBefore: true },
+                      ]}
+                    />
+                  </div>
                 </td>
               </tr>
             );
@@ -1133,6 +1163,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
           feeTypes={feeTypes}
           onClose={() => setViewInvoice(null)}
           onPay={() => { setPayInvoice(viewInvoice); setViewInvoice(null); }}
+          onViewReceipt={setViewReceipt}
         />
       )}
 
@@ -1370,7 +1401,7 @@ const InvoiceExportModal: React.FC<{
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] animate-fade-in">
+    <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] animate-fade-in">
       <div className="w-full max-w-4xl rounded-none border shadow-2xl overflow-hidden flex flex-col max-h-[92vh]" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
         <div className="p-4 border-b flex items-center justify-between shrink-0" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-2.5">
@@ -1611,7 +1642,7 @@ const CreateInvoiceModal: React.FC<{
   }, []);
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] animate-fade-in">
+    <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] animate-fade-in">
       <div className="w-full max-w-2xl rounded-none border shadow-2xl p-6 max-h-[92vh] overflow-y-auto animate-scale-in" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)', boxShadow: 'var(--shadow-2xl)' }}>
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-3">
@@ -1701,20 +1732,27 @@ const CreateInvoiceModal: React.FC<{
   );
 };
 
-// ── MODALE DE DÉTAILS FACTURE ──────────────────────────────────────────────
+// ── MODALE DE PRÉVISUALISATION & DÉTAILS FACTURE (A4, TICKET & ENCAISSEMENTS) ────
 export const InvoiceDetailModal: React.FC<{
   invoice: FactureEleve;
   payments: TransactionPaiement[];
   feeTypes: TypeFraisScolaire[];
   onClose: () => void;
   onPay: () => void;
-}> = ({ invoice, payments, feeTypes, onClose, onPay }) => {
+  onViewReceipt?: (payment: TransactionPaiement) => void;
+}> = ({ invoice, payments, feeTypes, onClose, onPay, onViewReceipt }) => {
   const { config, currency, exchangeRate, format } = useSchoolConfig();
   const invTotal = getInvoiceTotal(invoice, currency);
   const invPaid = payments.reduce((a, p) => a + getPaymentAmount(p, currency), 0);
   const remaining = Math.max(0, invTotal - invPaid);
+
+  const [activeTab, setActiveTab] = useState<'a4' | 'ticket' | 'details'>('a4');
+  const [zoom, setZoom] = useState<number>(1.0);
   const [isPrinting, setIsPrinting] = useState(false);
-  const invoicePrintRef = useRef<HTMLDivElement>(null);
+  const [copied, setCopied] = useState(false);
+
+  const a4PrintRef = useRef<HTMLDivElement>(null);
+  const ticketPrintRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -1722,248 +1760,610 @@ export const InvoiceDetailModal: React.FC<{
     return () => { document.body.style.overflow = prev; };
   }, []);
 
-  const handlePrintInvoice = async () => {
-    if (!invoicePrintRef.current) return;
+  const schoolName = config?.schoolName || (config as any)?.nom || 'COMPLEXE SCOLAIRE';
+  const schoolAddress = [config?.address, config?.subDivision, config?.province].filter(Boolean).join(', ') || '';
+  const schoolPhone = config?.phone || '';
+  const schoolEmail = config?.email || '';
+
+  const dateEcheanceFmt = invoice.dateEcheance?.split('T')[0] || '—';
+  const isSolde = remaining <= 0.001;
+
+  const handleCopyNumber = () => {
+    navigator.clipboard.writeText(invoice.numeroFacture).then(() => {
+      setCopied(true);
+      showToast('N° de Facture copié !', invoice.numeroFacture, 'info', 2000);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  // Impression A4 Directe
+  const handlePrintA4 = async () => {
+    if (!a4PrintRef.current) return;
+    setIsPrinting(true);
+    const electron = (window as any).electronAPI;
+    const configuredPrinter = config?.a4PrinterName;
+    try {
+      if (electron?.printA4) {
+        const result = await electron.printA4({
+          html: a4PrintRef.current.innerHTML,
+          deviceName: configuredPrinter,
+          silent: !!configuredPrinter,
+        });
+        if (result?.success) {
+          showToast('Facture imprimée', configuredPrinter || 'Imprimante A4 par défaut', 'success');
+          setIsPrinting(false);
+          return;
+        }
+      }
+      window.print();
+    } catch (err) {
+      console.warn('Impression A4 fallback:', err);
+      window.print();
+    } finally {
+      setIsPrinting(false);
+    }
+  };
+
+  // Impression Ticket Directe
+  const handlePrintTicket = async () => {
+    const targetRef = ticketPrintRef.current || a4PrintRef.current;
+    if (!targetRef) return;
+    setIsPrinting(true);
+    const electron = (window as any).electronAPI;
+    const configuredPrinter = config?.thermalPrinterName;
+    try {
+      if (electron?.printReceipt) {
+        const result = await electron.printReceipt({
+          html: targetRef.innerHTML,
+          deviceName: configuredPrinter,
+          silent: !!configuredPrinter,
+        });
+        if (result?.success) {
+          showToast('Ticket Facture imprimé', configuredPrinter || 'Imprimante thermique par défaut', 'success');
+          setIsPrinting(false);
+          return;
+        }
+      }
+      window.print();
+    } catch (err) {
+      console.warn('Impression ticket fallback:', err);
+      window.print();
+    } finally {
+      setIsPrinting(false);
+    }
+  };
+
+  // Export PDF Haute Définition
+  const handleDownloadPDF = async () => {
+    const targetEl = activeTab === 'ticket' ? ticketPrintRef.current : a4PrintRef.current;
+    if (!targetEl) return;
     setIsPrinting(true);
     try {
       const html2canvasModule = await import('html2canvas');
       const { jsPDF } = await import('jspdf');
       const html2canvas = (html2canvasModule as any).default || html2canvasModule;
 
-      const canvas = await html2canvas(invoicePrintRef.current, {
+      const isTicket = activeTab === 'ticket';
+      const canvas = await html2canvas(targetEl, {
         scale: 2.5,
         useCORS: true,
         logging: false,
         backgroundColor: '#ffffff',
       });
       const imgData = canvas.toDataURL('image/jpeg', 0.95);
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      pdf.addImage(imgData, 'JPEG', 0, 0, 210, (canvas.height * 210) / canvas.width);
+      const pdf = isTicket
+        ? new jsPDF({ orientation: 'p', unit: 'mm', format: [80, 220] })
+        : new jsPDF('p', 'mm', 'a4');
+
+      const pdfWidth = isTicket ? 80 : 210;
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
       pdf.save(`Facture_${invoice.numeroFacture}.pdf`);
+      showToast('PDF Téléchargé !', `Facture N° ${invoice.numeroFacture} enregistrée en PDF.`, 'success');
     } catch (err) {
-      console.error('Erreur impression facture :', err);
+      console.error('Erreur export PDF facture :', err);
+      showToast('Erreur export', 'Impossible de générer le fichier PDF.', 'error');
     } finally {
       setIsPrinting(false);
     }
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] animate-fade-in">
-      <div className="w-full max-w-2xl rounded-none border shadow-2xl max-h-[92vh] overflow-y-auto animate-scale-in relative" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
-        <div className="flex items-center justify-between p-5 border-b" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-none bg-indigo-500/15 text-indigo-600">
-              <FileText className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold">Facture {invoice.numeroFacture}</h3>
-              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{invoice.nomEleve} · {invoice.nomClasse}</p>
-            </div>
+    <div className="fixed inset-0 z-[100000] flex flex-col items-center justify-start p-3 sm:p-5 bg-slate-950/80 backdrop-blur-[2px] animate-fade-in overflow-y-auto">
+      {/* BARRE DE COMMANDES EN-TÊTE AVEC CHOIX DU FORMAT, ZOOM ET IMPRESSION */}
+      <div
+        className="w-full max-w-5xl mb-4 p-3 rounded-none border flex flex-wrap items-center justify-between gap-3 shadow-xl shrink-0 animate-scale-in"
+        onClick={e => e.stopPropagation()}
+        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+      >
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-none bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+            <Receipt className="w-5 h-5" />
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handlePrintInvoice}
-              disabled={isPrinting}
-              className="px-3 py-1.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
-            >
-              {isPrinting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
-              <span>Imprimer / PDF</span>
-            </button>
-            <button onClick={onClose} className="p-2 rounded-none hover:bg-slate-500/10 text-slate-400 hover:text-rose-500 transition-all">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <div className="p-5 space-y-4">
-          {/* Statut + montants */}
-          <div className="grid grid-cols-3 gap-3">
-            <div className="p-3 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-              <p className="text-[10px] font-semibold uppercase text-slate-500">Total</p>
-              <p className="text-lg font-semibold" style={{ color: 'var(--text-primary)' }}>{format(invTotal, currency)}</p>
-            </div>
-            <div className="p-3 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-              <p className="text-[10px] font-semibold uppercase text-slate-500">Payé</p>
-              <p className="text-lg font-semibold text-emerald-600">{format(invPaid, currency)}</p>
-            </div>
-            <div className="p-3 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-              <p className="text-[10px] font-semibold uppercase text-slate-500">Reste</p>
-              <p className="text-lg font-semibold" style={{ color: remaining > 0 ? '#ef4444' : '#10b981' }}>{format(remaining, currency)}</p>
-            </div>
-          </div>
-
-          {/* Lignes de facture */}
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Lignes de facturation</h4>
-            <div className="rounded-none border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
-              {(invoice.lignes || []).map((l, idx) => (
-                <div key={idx} className="flex items-center justify-between p-3 text-sm" style={{ background: idx % 2 ? 'var(--bg-sunken)' : 'transparent' }}>
-                  <div>
-                    <p className="font-bold" style={{ color: 'var(--text-primary)' }}>{l.nom}</p>
-                    <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{l.categorie?.replace(/_/g, ' ')}</p>
-                  </div>
-                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{format(l.montant, l.devise || invoice.devise)}</span>
-                </div>
-              ))}
-              {(!invoice.lignes || invoice.lignes.length === 0) && (
-                <div className="p-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>Aucune ligne détaillée.</div>
-              )}
-            </div>
-          </div>
-
-          {/* Paiements reçus */}
-          <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Paiements reçus ({payments.length})</h4>
-            <div className="rounded-none border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
-              {payments.map((p, idx) => (
-                <div key={p.id} className="flex items-center justify-between p-3 text-sm" style={{ background: idx % 2 ? 'var(--bg-sunken)' : 'transparent' }}>
-                  <div>
-                    <p className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{p.numeroRecu}</p>
-                    <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{p.moyenPaiement} · {p.dateCreation?.split('T')[0]}</p>
-                  </div>
-                  <span className="font-semibold text-emerald-600">{format(getPaymentAmount(p, currency), currency)}</span>
-                </div>
-              ))}
-              {payments.length === 0 && (
-                <div className="p-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>Aucun paiement enregistré.</div>
-              )}
-            </div>
-          </div>
-
-          {/* Actions */}
-          <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
-            <button onClick={onClose} className="px-4 py-2 rounded-none border text-xs font-semibold" style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
-              Fermer
-            </button>
-            <button
-              onClick={handlePrintInvoice}
-              disabled={isPrinting}
-              className="px-4 py-2 rounded-none bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-indigo-700 transition-all cursor-pointer"
-            >
-              {isPrinting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
-              <span>Imprimer la Facture</span>
-            </button>
-            {remaining > 0 && (
-              <button onClick={onPay} className="px-4 py-2 rounded-none bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-emerald-700 transition-all">
-                <CreditCard className="w-3.5 h-3.5" /> Encaisser le reste
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Facture Scolaire {invoice.numeroFacture}
+              </h3>
+              <button
+                type="button"
+                onClick={handleCopyNumber}
+                className="text-[10px] px-1.5 py-0.5 rounded-none border font-bold text-slate-400 hover:text-indigo-600 transition-colors cursor-pointer"
+                style={{ borderColor: 'var(--border)' }}
+                title="Copier le N° de facture"
+              >
+                {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
               </button>
-            )}
+            </div>
+            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              {invoice.nomEleve} · Classe : {invoice.nomClasse} · Année : {invoice.anneeScolaire || 'En cours'}
+            </p>
           </div>
         </div>
 
-        {/* Template caché d'impression de la facture A4 */}
-        <div className="hidden">
-          <div ref={invoicePrintRef} className="relative bg-white text-slate-900 p-8 w-[210mm] min-h-[297mm] font-sans text-xs overflow-hidden">
+        {/* ONGLETS FORMAT : A4 / TICKET POS / DÉTAILS */}
+        <div className="flex items-center gap-1 p-1 rounded-none border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+          <button
+            type="button"
+            onClick={() => { setActiveTab('a4'); setZoom(1.0); }}
+            className={`px-3 py-1.5 rounded-none text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === 'a4' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Facture A4</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setActiveTab('ticket'); setZoom(1.2); }}
+            className={`px-3 py-1.5 rounded-none text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === 'ticket' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            <span>Ticket POS (80mm)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('details')}
+            className={`px-3 py-1.5 rounded-none text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === 'details' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <CreditCard className="w-3.5 h-3.5" />
+            <span>Versements ({payments.length})</span>
+          </button>
+        </div>
+
+        {/* OUTILS DE ZOOM ET ACTIONS */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {activeTab !== 'details' && (
+            <div className="flex items-center rounded-none border p-0.5 shadow-xs" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
+              <button
+                type="button"
+                onClick={() => setZoom(z => Math.max(0.6, Math.round((z - 0.1) * 100) / 100))}
+                className="p-1 rounded-none text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-500/10 cursor-pointer"
+                title="Dézoomer"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[11px] font-mono font-bold px-2 text-center min-w-[42px] select-none text-slate-700 dark:text-slate-300">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setZoom(z => Math.min(1.8, Math.round((z + 0.1) * 100) / 100))}
+                className="p-1 rounded-none text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-500/10 cursor-pointer"
+                title="Zoomer"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoom(activeTab === 'ticket' ? 1.2 : 1.0)}
+                className="p-1 rounded-none text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                title="Réinitialiser zoom"
+              >
+                <RotateCcw className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
+          {activeTab === 'ticket' ? (
+            <button
+              type="button"
+              onClick={handlePrintTicket}
+              disabled={isPrinting}
+              className="px-3 py-1.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+            >
+              {isPrinting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
+              <span>Imprimer Ticket</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handlePrintA4}
+              disabled={isPrinting}
+              className="px-3 py-1.5 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+            >
+              {isPrinting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
+              <span>Imprimer Facture A4</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleDownloadPDF}
+            disabled={isPrinting}
+            className="px-3 py-1.5 rounded-none border font-semibold text-xs flex items-center gap-1.5 transition-all cursor-pointer hover:bg-slate-500/10"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>PDF</span>
+          </button>
+
+          {remaining > 0 && (
+            <button
+              type="button"
+              onClick={onPay}
+              className="px-3 py-1.5 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>Encaisser ({format(remaining, currency)})</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-none border text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+            style={{ borderColor: 'var(--border)' }}
+            title="Fermer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* ZONE D'AFFICHAGE DU DOCUMENT VISUEL */}
+      <div className="w-full max-w-5xl flex-1 flex flex-col items-center justify-start pb-8">
+        {/* VUE 1 : FACTURE FORMAT A4 OFFICIELLE */}
+        {activeTab === 'a4' && (
+          <div
+            ref={a4PrintRef}
+            className="relative bg-white text-slate-900 p-8 sm:p-10 w-[210mm] min-h-[297mm] shadow-2xl mx-auto font-sans text-xs overflow-hidden border border-slate-200 select-text"
+            style={{
+              transform: `scale(${zoom})`,
+              transformOrigin: 'top center',
+              marginBottom: `${Math.max(0, (zoom - 1) * 310)}mm`,
+            }}
+          >
             {/* LOGO EN FILIGRANE DISCRET ET ÉLÉGANT */}
             {config?.logoUrl && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.06] z-0">
-                <img src={config.logoUrl} alt="Filigrane Logo" className="w-[180mm] max-h-[180mm] object-contain filter grayscale" />
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.05] z-0">
+                <img src={config.logoUrl} alt="Filigrane Logo" className="w-[170mm] max-h-[170mm] object-contain filter grayscale" />
               </div>
             )}
 
             <div className="relative z-10 space-y-6">
-              {/* EN-TÊTE OFFICIEL AVEC LOGO DE L'ÉCOLE EN HAUT */}
+              {/* EN-TÊTE RÉPUBLIQUE & ÉTABLISSEMENT AVEC LOGO */}
               <div className="flex justify-between items-start border-b-2 border-slate-900 pb-5">
                 <div className="flex items-center gap-4">
                   {config?.logoUrl ? (
-                    <img src={config.logoUrl} alt="Logo Établissement" className="h-14 max-w-[160px] object-contain" />
+                    <img src={config.logoUrl} alt="Logo" className="h-16 max-w-[140px] object-contain" />
                   ) : null}
                   <div>
-                    <h1 className="text-lg font-semibold uppercase tracking-wider text-slate-900">{config?.schoolName || 'ÉCOLISA ENTERPRISE'}</h1>
-                    <p className="text-[10px] text-slate-600 font-semibold">{[config?.address, config?.subDivision, config?.province].filter(Boolean).join(', ')}</p>
-                    <p className="text-[10px] text-slate-600 font-semibold">Tél: {config?.phone || '—'} | Email: {config?.email || '—'}</p>
+                    <p className="text-[9px] font-black tracking-widest text-slate-500 uppercase">RÉPUBLIQUE DÉMOCRATIQUE DU CONGO</p>
+                    <p className="text-[8px] font-bold text-slate-500 uppercase mb-1">MINISTÈRE DE L'ÉDUCATION NATIONALE ET NOUVELLE CITOYENNETÉ</p>
+                    <h1 className="text-lg font-black uppercase tracking-wider text-slate-900">{schoolName}</h1>
+                    {schoolAddress && <p className="text-[10px] text-slate-600 font-semibold">{schoolAddress}</p>}
+                    {(schoolPhone || schoolEmail) && (
+                      <p className="text-[10px] text-slate-600 font-semibold">
+                        {schoolPhone && <span>Tél: {schoolPhone}</span>} {schoolEmail && <span>| Email: {schoolEmail}</span>}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className="inline-block px-3 py-1 bg-slate-900 text-white text-[10px] font-semibold uppercase tracking-widest rounded-none mb-1.5 shadow-sm">FACTURE ÉLÈVE</span>
-                  <p className="text-[11px] font-mono font-semibold text-slate-900">N° {invoice.numeroFacture}</p>
-                  <p className="text-[10px] text-slate-500 font-bold">Échéance : {invoice.dateEcheance?.split('T')[0] || '—'}</p>
+                  <span className={`inline-block px-3 py-1 text-white text-[10px] font-black uppercase tracking-widest rounded-none mb-1.5 shadow-xs ${
+                    isSolde ? 'bg-emerald-700' : remaining < invTotal ? 'bg-amber-600' : 'bg-slate-900'
+                  }`}>
+                    {isSolde ? 'FACTURE ACQUITTÉE' : 'FACTURE ÉLÈVE / ÉCOLAGE'}
+                  </span>
+                  <p className="text-xs font-mono font-black text-slate-900">N° {invoice.numeroFacture}</p>
+                  <p className="text-[10px] text-slate-600 font-bold">Échéance : {dateEcheanceFmt}</p>
+                  <p className="text-[9px] text-slate-500 font-semibold">Statut : {isSolde ? 'SOLDÉE (100%)' : remaining < invTotal ? 'PARTIELLEMENT RÉGLÉE' : 'NON PAYÉE'}</p>
                 </div>
               </div>
 
-              {/* PETIT TABLEAU PROPRE ET PRO DE SYNTHÈSE ÉLÈVE & FACTURE */}
+              {/* FICHE IDENTITÉ ÉLÈVE & CLASSE */}
               <div className="rounded-none border border-slate-300 overflow-hidden shadow-xs">
-                <table className="w-full text-[10.5px]">
+                <table className="w-full text-[11px]">
                   <tbody>
                     <tr className="border-b border-slate-200 bg-slate-50">
-                      <td className="p-2.5 font-extrabold uppercase text-slate-500 w-1/4">Nom de l'Élève :</td>
-                      <td className="p-2.5 font-semibold text-slate-900 text-sm w-1/4">{invoice.nomEleve}</td>
-                      <td className="p-2.5 font-extrabold uppercase text-slate-500 w-1/4 border-l border-slate-200">Matricule :</td>
-                      <td className="p-2.5 font-mono font-semibold text-indigo-700 w-1/4">{invoice.studentId || '—'}</td>
+                      <td className="p-2.5 font-black uppercase text-slate-500 w-1/4">Élève :</td>
+                      <td className="p-2.5 font-black text-slate-900 text-sm w-1/4">{invoice.nomEleve}</td>
+                      <td className="p-2.5 font-black uppercase text-slate-500 w-1/4 border-l border-slate-200">Matricule EPST :</td>
+                      <td className="p-2.5 font-mono font-bold text-indigo-700 w-1/4">{invoice.studentId || '—'}</td>
                     </tr>
                     <tr>
-                      <td className="p-2.5 font-extrabold uppercase text-slate-500">Classe :</td>
+                      <td className="p-2.5 font-black uppercase text-slate-500">Classe :</td>
                       <td className="p-2.5 font-bold text-slate-800">{invoice.nomClasse || '—'}</td>
-                      <td className="p-2.5 font-extrabold uppercase text-slate-500 border-l border-slate-200">Année Scolaire :</td>
+                      <td className="p-2.5 font-black uppercase text-slate-500 border-l border-slate-200">Année Scolaire :</td>
                       <td className="p-2.5 font-bold text-slate-800">{invoice.anneeScolaire || '—'}</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
 
-              {/* TABLEAU DES LIGNES DE FACTURATION */}
+              {/* TABLEAU DES LIGNES DE FRAIS */}
               <div>
-                <h4 className="text-[10.5px] font-semibold uppercase text-slate-700 tracking-wider mb-2">Détail des lignes de frais</h4>
-                <table className="w-full border-collapse text-[10.5px]">
+                <h4 className="text-[10.5px] font-black uppercase text-slate-700 tracking-wider mb-2">Détail des frais scolaires facturés</h4>
+                <table className="w-full border-collapse text-[11px]">
                   <thead>
-                    <tr className="bg-slate-900 text-white font-semibold uppercase tracking-wider">
-                      <th className="p-2.5 text-left rounded-tl-md">Désignation des frais</th>
+                    <tr className="bg-slate-900 text-white font-black uppercase tracking-wider text-[10px]">
+                      <th className="p-2.5 text-left">Désignation du Frais</th>
                       <th className="p-2.5 text-left">Catégorie</th>
-                      <th className="p-2.5 text-right rounded-tr-md">Montant</th>
+                      <th className="p-2.5 text-right">Montant</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 border-b border-slate-300">
                     {(invoice.lignes || []).map((l, idx) => (
-                      <tr key={idx} className="even:bg-slate-50">
+                      <tr key={idx} className={idx % 2 === 1 ? 'bg-slate-50' : ''}>
                         <td className="p-2.5 font-bold text-slate-900">{l.nom}</td>
-                        <td className="p-2.5 text-slate-600 font-medium">{l.categorie?.replace(/_/g, ' ')}</td>
-                        <td className="p-2.5 text-right font-mono font-semibold text-slate-900">{format(l.montant, l.devise || invoice.devise)}</td>
+                        <td className="p-2.5 text-slate-600 font-medium">{l.categorie?.replace(/_/g, ' ') || 'Frais'}</td>
+                        <td className="p-2.5 text-right font-mono font-bold text-slate-900">
+                          {format(l.montant, l.devise || invoice.devise || currency)}
+                        </td>
                       </tr>
                     ))}
+                    {(!invoice.lignes || invoice.lignes.length === 0) && (
+                      <tr>
+                        <td colSpan={3} className="p-4 text-center text-slate-400 italic">
+                          Frais d'écolage annuel / Minerval standard
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
 
               {/* SYNTHÈSE FINANCIÈRE */}
               <div className="flex justify-end pt-2">
-                <div className="w-72 space-y-1.5 text-[11px] p-3.5 rounded-none bg-slate-50 border border-slate-300">
+                <div className="w-80 space-y-2 text-[11px] p-4 rounded-none bg-slate-50 border border-slate-300 shadow-xs">
                   <div className="flex justify-between border-b border-slate-200 pb-1.5 font-bold text-slate-700">
                     <span>TOTAL FACTURÉ :</span>
-                    <span className="font-mono font-semibold text-slate-900">{format(invTotal, currency)}</span>
+                    <span className="font-mono font-black text-slate-900">{format(invTotal, currency)}</span>
                   </div>
                   <div className="flex justify-between border-b border-slate-200 pb-1.5 font-bold text-emerald-700">
-                    <span>TOTAL ENCAISSÉ :</span>
-                    <span className="font-mono font-semibold text-emerald-700">{format(invPaid, currency)}</span>
+                    <span>TOTAL DÉJÀ VERSÉ :</span>
+                    <span className="font-mono font-black text-emerald-700">{format(invPaid, currency)}</span>
                   </div>
-                  <div className="flex justify-between py-1 font-semibold text-xs" style={{ color: remaining > 0 ? '#b91c1c' : '#047857' }}>
-                    <span>SOLDE RESTANT :</span>
-                    <span className="font-mono text-sm">{format(remaining, currency)}</span>
+                  <div className="flex justify-between py-1.5 font-black text-sm border-t-2 border-slate-900" style={{ color: remaining > 0 ? '#b91c1c' : '#047857' }}>
+                    <span>SOLDE RESTANT DÛ :</span>
+                    <span className="font-mono text-base">{format(remaining, currency)}</span>
                   </div>
                 </div>
               </div>
 
-              {/* CODE BARRE COMPACT RECULÉ ET SIGNATURES */}
+              {/* MONTANT EN TOUTES LETTRES CONFORME OHADA / RDC */}
+              <div className="p-3 bg-slate-50 border border-slate-300 text-[10.5px] italic text-slate-800">
+                <span className="font-bold not-italic">Arrêté la présente facture à la somme de : </span>
+                <span className="font-semibold underline">
+                  {formatAmountInFrenchWords(remaining > 0 ? remaining : invTotal, invoice.devise || currency)}
+                </span>
+              </div>
+
+              {/* CODE BARRE ET SIGNATURES */}
               <div className="pt-8 border-t border-slate-300 flex items-end justify-between text-[10px] font-bold text-slate-700">
-                <div>
-                  <p className="font-semibold text-slate-900">Le Service de Comptabilité</p>
-                  <div className="h-12" />
-                  <p className="text-slate-500 font-normal">Sceau & Signature</p>
+                <div className="text-center w-1/3">
+                  <p className="font-black text-slate-900 uppercase">La Caisse / Recouvrement</p>
+                  <div className="h-14 flex items-center justify-center text-[9px] text-slate-400 italic">Cachet & Signature</div>
+                  <p className="text-slate-500 font-normal">Mention « Pour Acquit »</p>
                 </div>
 
-                <div className="text-center px-4">
+                <div className="text-center px-4 w-1/3">
                   <Barcode128 value={invoice.numeroFacture} height={28} />
                   <span className="text-[9px] font-mono text-slate-500 font-bold block mt-0.5">* {invoice.numeroFacture} *</span>
                 </div>
 
-                <div className="text-right">
-                  <p className="font-semibold text-slate-900">Pour la Direction de l'Établissement</p>
-                  <div className="h-12" />
-                  <p className="text-slate-500 font-normal">Sceau & Signature</p>
+                <div className="text-center w-1/3">
+                  <p className="font-black text-slate-900 uppercase">La Direction Scolaire</p>
+                  <div className="h-14 flex items-center justify-center text-[9px] text-slate-400 italic">Sceau officiel de l'école</div>
+                  <p className="text-slate-500 font-normal">Approbation Direction</p>
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
+
+        {/* VUE 2 : FACTURE FORMAT TICKET THERMIQUE (80MM) */}
+        {activeTab === 'ticket' && (
+          <div
+            ref={ticketPrintRef}
+            className="receipt-ticket bg-white text-black p-4 shadow-2xl mx-auto text-[11px] leading-relaxed border border-slate-300 select-text"
+            style={{
+              width: '100%',
+              maxWidth: '76mm',
+              fontFamily: 'Calibri, Arial, "Helvetica Neue", sans-serif',
+              transform: `scale(${zoom})`,
+              transformOrigin: 'top center',
+              marginBottom: `${Math.max(0, (zoom - 1) * 200)}mm`,
+            }}
+          >
+            {/* EN-TÊTE TICKET */}
+            <div style={{ textAlign: 'center', borderBottom: '2px solid #000', paddingBottom: '6px', marginBottom: '6px' }}>
+              <div style={{ fontSize: '9px', fontWeight: 900, textTransform: 'uppercase' }}>RÉPUBLIQUE DÉMOCRATIQUE DU CONGO</div>
+              <div style={{ fontSize: '8px', fontWeight: 700, textTransform: 'uppercase' }}>MINISTÈRE DE L'ÉDUCATION NATIONALE</div>
+              {config?.logoUrl && (
+                <img src={config.logoUrl} alt="Logo" style={{ height: '40px', maxWidth: '140px', objectFit: 'contain', margin: '4px auto', display: 'block' }} />
+              )}
+              <div style={{ fontSize: '13px', fontWeight: 900, textTransform: 'uppercase' }}>{schoolName}</div>
+              {schoolAddress && <div style={{ fontSize: '9.5px', fontWeight: 700 }}>{schoolAddress}</div>}
+            </div>
+
+            {/* TITRE TICKET */}
+            <div style={{ textAlign: 'center', marginBottom: '6px' }}>
+              <div style={{
+                display: 'inline-block',
+                padding: '3px 8px',
+                border: '1.5px solid #000',
+                fontSize: '11px',
+                fontWeight: 900,
+                textTransform: 'uppercase',
+              }}>
+                {isSolde ? 'FACTURE ACQUITTÉE' : 'NOTE DE DÉBIT / FACTURE'}
+              </div>
+              <div style={{ fontSize: '11px', fontWeight: 900, marginTop: '4px' }}>N° FACTURE : {invoice.numeroFacture}</div>
+              <div style={{ fontSize: '9px', fontWeight: 700 }}>ÉCHÉANCE : {dateEcheanceFmt}</div>
+            </div>
+
+            {/* ÉLÈVE INFO */}
+            <div style={{ borderTop: '1px dashed #000', borderBottom: '1px dashed #000', padding: '5px 0', marginBottom: '6px', fontSize: '10.5px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px' }}>
+                <span style={{ fontWeight: 700 }}>ÉLÈVE :</span>
+                <span style={{ fontWeight: 900 }}>{invoice.nomEleve}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px' }}>
+                <span style={{ fontWeight: 700 }}>MATRICULE :</span>
+                <span style={{ fontWeight: 900 }}>{invoice.studentId || '—'}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ fontWeight: 700 }}>CLASSE :</span>
+                <span style={{ fontWeight: 900 }}>{invoice.nomClasse || '—'}</span>
+              </div>
+            </div>
+
+            {/* LIGNES DE FRAIS */}
+            <div style={{ borderBottom: '1px dashed #000', paddingBottom: '6px', marginBottom: '6px' }}>
+              <div style={{ fontSize: '9.5px', fontWeight: 900, textAlign: 'center', marginBottom: '4px' }}>— FRAIS FACTURÉS —</div>
+              {(invoice.lignes || []).map((l, idx) => (
+                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2.5px', fontSize: '10.5px' }}>
+                  <span style={{ fontWeight: 700, flex: 1, paddingRight: '4px' }}>• {l.nom}</span>
+                  <span style={{ fontWeight: 900 }}>{format(l.montant, l.devise || invoice.devise || currency)}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* TOTAUX */}
+            <div style={{ borderBottom: '1.5px solid #000', paddingBottom: '6px', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px', fontSize: '10px' }}>
+                <span style={{ fontWeight: 700 }}>TOTAL FACTURÉ :</span>
+                <span style={{ fontWeight: 900 }}>{format(invTotal, currency)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px', fontSize: '10px' }}>
+                <span style={{ fontWeight: 700 }}>DÉJÀ VERSÉ :</span>
+                <span style={{ fontWeight: 900 }}>{format(invPaid, currency)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px', border: '1.5px solid #000', marginTop: '4px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 900 }}>RESTE DÛ :</span>
+                <span style={{ fontSize: '14px', fontWeight: 900 }}>{format(remaining, currency)}</span>
+              </div>
+              <div style={{ marginTop: '4px', fontSize: '9px', fontStyle: 'italic' }}>
+                En lettres : {formatAmountInFrenchWords(remaining > 0 ? remaining : invTotal, invoice.devise || currency)}
+              </div>
+            </div>
+
+            {/* CODE BARRE */}
+            <div style={{ textAlign: 'center', marginBottom: '6px' }}>
+              <Barcode128 value={invoice.numeroFacture} height={26} />
+            </div>
+
+            {/* SIGNATURES */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', textAlign: 'center', fontSize: '8.5px', fontWeight: 900 }}>
+              <div style={{ flex: 1 }}>POUR ACQUIT / LA CAISSE</div>
+              <div style={{ flex: 1 }}>LA DIRECTION</div>
+            </div>
+          </div>
+        )}
+
+        {/* VUE 3 : DÉTAILS & HISTORIQUE DES ENCAISSEMENTS */}
+        {activeTab === 'details' && (
+          <div
+            className="w-full max-w-2xl rounded-none border shadow-2xl p-6 space-y-4 animate-scale-in"
+            style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+          >
+            {/* STATUT + MONTANTS */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-none border shadow-2xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <p className="text-[10px] font-bold uppercase text-slate-500">Total Facturé</p>
+                <p className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>{format(invTotal, currency)}</p>
+              </div>
+              <div className="p-3.5 rounded-none border shadow-2xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <p className="text-[10px] font-bold uppercase text-slate-500">Total Versé</p>
+                <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{format(invPaid, currency)}</p>
+              </div>
+              <div className="p-3.5 rounded-none border shadow-2xs" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                <p className="text-[10px] font-bold uppercase text-slate-500">Reste Dû</p>
+                <p className="text-xl font-bold" style={{ color: remaining > 0 ? '#ef4444' : '#10b981' }}>{format(remaining, currency)}</p>
+              </div>
+            </div>
+
+            {/* LIGNES DE FRAIS */}
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider mb-2 text-slate-500">Lignes de facturation</h4>
+              <div className="rounded-none border overflow-hidden divide-y" style={{ borderColor: 'var(--border)' }}>
+                {(invoice.lignes || []).map((l, idx) => (
+                  <div key={idx} className="flex items-center justify-between p-3 text-xs" style={{ background: idx % 2 ? 'var(--bg-sunken)' : 'transparent' }}>
+                    <div>
+                      <p className="font-bold" style={{ color: 'var(--text-primary)' }}>{l.nom}</p>
+                      <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{l.categorie?.replace(/_/g, ' ')}</p>
+                    </div>
+                    <span className="font-mono font-bold" style={{ color: 'var(--text-primary)' }}>{format(l.montant, l.devise || invoice.devise || currency)}</span>
+                  </div>
+                ))}
+                {(!invoice.lignes || invoice.lignes.length === 0) && (
+                  <div className="p-4 text-center text-xs text-slate-400">Aucune ligne détaillée enregistrée.</div>
+                )}
+              </div>
+            </div>
+
+            {/* PAIEMENTS REÇUS */}
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider mb-2 text-slate-500">Paiements & Reçus enregistrés ({payments.length})</h4>
+              <div className="rounded-none border overflow-hidden divide-y" style={{ borderColor: 'var(--border)' }}>
+                {payments.map((p, idx) => (
+                  <div key={p.id} className="flex items-center justify-between p-3 text-xs" style={{ background: idx % 2 ? 'var(--bg-sunken)' : 'transparent' }}>
+                    <div>
+                      <p className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{p.numeroRecu}</p>
+                      <p className="text-[10px] text-slate-500">{p.moyenPaiement} · {p.dateCreation?.split('T')[0]}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">{format(getPaymentAmount(p, currency), currency)}</span>
+                      {onViewReceipt && (
+                        <button
+                          type="button"
+                          onClick={() => onViewReceipt(p)}
+                          className="px-2 py-1 rounded-none border text-[10px] font-bold text-indigo-600 hover:bg-indigo-500/10 cursor-pointer"
+                          style={{ borderColor: 'var(--border)' }}
+                        >
+                          Voir Reçu
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {payments.length === 0 && (
+                  <div className="p-4 text-center text-xs text-slate-400">Aucun paiement enregistré pour cette facture.</div>
+                )}
+              </div>
+            </div>
+
+            {/* BOUTON D'ACTION ENCAISSEMENT */}
+            {remaining > 0 && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={onPay}
+                  className="w-full py-3 rounded-none bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+                >
+                  <CreditCard className="w-4 h-4" />
+                  <span>Encaisser le solde restant ({format(remaining, currency)})</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>,
     document.body

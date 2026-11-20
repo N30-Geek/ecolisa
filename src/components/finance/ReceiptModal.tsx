@@ -438,12 +438,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 • {a.label}{a.isPartial ? ' (partiel)' : ''}
                 {a.total && a.total > 0.001 ? (
                   <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#000000', opacity: 0.7 }}>
-                    {' '}({fmt(a.montant, payment.devise)} / {fmt(a.total, a.devise || payment.devise)})
+                    {' '}({fmt(a.montant, payment.devise || currency || 'USD')} / {fmt(a.total, a.devise || payment.devise || currency || 'USD')})
                   </span>
                 ) : null}
               </span>
               <span style={{ fontWeight: 900, color: '#000000' }}>
-                {fmt(a.montant, payment.devise)}
+                {fmt(a.montant, payment.devise || currency || 'USD')}
               </span>
             </div>
           ))}
@@ -512,7 +512,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           lineHeight: '1.3'
         }}>
           <span style={{ fontWeight: 800, fontStyle: 'normal' }}>Montant en lettres : </span>
-          {formatAmountInFrenchWords(payment.montantPaye, payment.devise)}
+          {formatAmountInFrenchWords(payment.montantPaye, payment.devise || currency || 'USD')}
         </div>
       </div>
 
@@ -550,7 +550,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   return createPortal(
     <>
       <div
-        className="fixed inset-0 z-[9999] flex flex-col items-center justify-start p-3 sm:p-5 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in overflow-y-auto"
+        className="fixed inset-0 z-[100001] flex flex-col items-center justify-start p-3 sm:p-5 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in overflow-y-auto"
         onClick={onClose}
       >
         {/* BARRE D'ACTIONS ÉLÉGANTE DE L'EN-TÊTE AVEC ZOOM, EXPORTATION PDF, REGLAGE IMPRIMANTE & IMPRESSION */}

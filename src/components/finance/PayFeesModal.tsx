@@ -818,7 +818,28 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
         if (group.invoiceId) {
           // Paiement sur une facture existante : on ne crée pas de doublon.
           invId = group.invoiceId;
-          targetInvoice = invoices.find(i => i.id === group.invoiceId)!;
+          const found = invoices.find(i => i.id === group.invoiceId);
+          if (found) {
+            targetInvoice = found;
+          } else {
+            const allInvs = await LocalDatabaseService.getInvoices();
+            targetInvoice = allInvs.find(i => i.id === group.invoiceId) || {
+              id: group.invoiceId,
+              anneeScolaireId: yearId,
+              anneeScolaire: activeYear?.nom,
+              numeroFacture: `F-${Date.now()}`,
+              eleveId: selectedStudent.id,
+              studentId: selectedStudent.registrationNumber,
+              nomEleve: `${selectedStudent.prenom || ''} ${selectedStudent.nom}`.trim(),
+              nomClasse: cls?.nom || '',
+              montantTotal: group.items.reduce((a, it) => a + it.amount, 0),
+              montantPaye: 0,
+              devise: invoiceDevise || currency || 'USD',
+              statut: 'NON_PAYE',
+              dateEcheance: new Date().toISOString().split('T')[0],
+              lignes: [],
+            };
+          }
         } else {
           // Nouveau frais : création de la facture dans la devise native du frais.
           const newLines: LigneFacture[] = [];
@@ -927,7 +948,7 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
       setSubmitting(false);
 
       const lastPayment = createdPayments[createdPayments.length - 1];
-      const lastInvoice = createdInvoices[createdInvoices.length - 1];
+      const lastInvoice = createdInvoices[createdInvoices.length - 1] || invoices.find(i => i.id === lastPayment?.invoiceId) || null;
 
       showToast('Encaissement réussi !', `${createdPayments.length} reçu(s) enregistré(s) pour ${selectedStudent.prenom} ${selectedStudent.nom}.`, 'success');
 
@@ -948,7 +969,7 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/70 backdrop-blur-[2px] animate-fade-in select-none overflow-y-auto">
+    <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4 sm:p-6 bg-black/70 backdrop-blur-[2px] animate-fade-in select-none overflow-y-auto">
       <div
         className="w-full max-w-6xl rounded-none border shadow-2xl flex flex-col max-h-[94vh] overflow-hidden animate-scale-in relative my-auto"
         style={{

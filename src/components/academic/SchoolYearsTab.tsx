@@ -99,14 +99,19 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
     }
   }, [activeSchoolYear, years]);
 
-  const selectedYear = useMemo(() => years.find(y => y.id === selectedYearId) || years[0], [years, selectedYearId]);
+  const selectedYear = useMemo(() => {
+    if (!Array.isArray(years) || years.length === 0) return null;
+    return years.find(y => y?.id === selectedYearId) || years[0] || null;
+  }, [years, selectedYearId]);
 
   // ── Fusion des salles physiques (année + répertoire global) ──
   const displaySalles = useMemo<SalleConfig[]>(() => {
-    const yearSalles = selectedYear?.salles || [];
+    const yearSalles = Array.isArray(selectedYear?.salles) ? selectedYear.salles : [];
+    const validAllSalles = Array.isArray(allSalles) ? allSalles : [];
     const seen = new Map<string, SalleConfig>();
-    [...yearSalles, ...allSalles].forEach(s => {
-      const key = s.id || s.codeSalle;
+    [...yearSalles, ...validAllSalles].filter(Boolean).forEach(s => {
+      const key = s?.id || s?.codeSalle;
+      if (!key) return;
       if (!seen.has(key) || !s.id) {
         const existing = seen.get(key);
         if (!existing || (s as any).updatedAt || !existing.statut) seen.set(key, s);
@@ -117,35 +122,38 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
 
   // ── Fusion des options (année + classes de l'année + options de l'établissement) ──
   const displayOptions = useMemo<OptionConfig[]>(() => {
-    const fromYear = selectedYear?.options || [];
-    const fromClasses = yearClasses
+    const fromYear = Array.isArray(selectedYear?.options) ? selectedYear.options : [];
+    const fromClasses = (Array.isArray(yearClasses) ? yearClasses : [])
+      .filter(Boolean)
       .map(cls => {
-        const codes = Array.from(new Set([cls.optionCode, ...(cls.options || [])].filter(Boolean) as string[]));
+        const codes = Array.from(new Set([cls.optionCode, ...(Array.isArray(cls.options) ? cls.options : [])].filter(Boolean) as string[]));
         return codes.map(code => ({
           id: `cls-opt-${cls.id}-${code}`,
           code,
-          nom: getOptionLabel(code),
+          nom: getOptionLabel(code) || code,
           cycleCode: cls.cycleCode || cls.cycleId || 'HUMANITES',
         } as OptionConfig));
       })
       .flat();
-    const fromSchool = (config?.selectedOptions || []).map(code => {
-      const national = NATIONAL_EPST_OPTIONS.find(o => o.code === code);
+    const fromSchool = (Array.isArray(config?.selectedOptions) ? config.selectedOptions : []).filter(Boolean).map(code => {
+      const national = Array.isArray(NATIONAL_EPST_OPTIONS) ? NATIONAL_EPST_OPTIONS.find(o => o.code === code) : undefined;
       return {
         id: `sch-opt-${code}`,
         code,
-        nom: national?.label || getOptionLabel(code),
+        nom: national?.label || getOptionLabel(code) || code,
         cycleCode: 'HUMANITES',
       } as OptionConfig;
     });
     const seen = new Map<string, OptionConfig>();
-    [...fromYear, ...fromClasses, ...fromSchool].forEach(o => {
-      if (!seen.has(o.code)) seen.set(o.code, o);
+    [...fromYear, ...fromClasses, ...fromSchool].filter(Boolean).forEach(o => {
+      if (o?.code && !seen.has(o.code)) {
+        seen.set(o.code, { ...o, nom: o.nom || getOptionLabel(o.code) || o.code });
+      }
     });
-    return Array.from(seen.values()).sort((a, b) => a.nom.localeCompare(b.nom));
+    return Array.from(seen.values()).sort((a, b) => (a?.nom || '').localeCompare(b?.nom || ''));
   }, [selectedYear, yearClasses, config?.selectedOptions]);
 
-  const totalRoomCapacity = useMemo(() => displaySalles.reduce((acc, s) => acc + (s.capacite || 0), 0), [displaySalles]);
+  const totalRoomCapacity = useMemo(() => (Array.isArray(displaySalles) ? displaySalles : []).reduce((acc, s) => acc + (s?.capacite || 0), 0), [displaySalles]);
 
   const { paginated: paginatedYears, ...yearsPagination } = usePagination(years, { defaultPageSize: 6 });
   const { paginated: paginatedSalles, ...sallesPagination } = usePagination(displaySalles, { defaultPageSize: 6 });
@@ -424,7 +432,14 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {paginatedYears.map(y => {
+          {paginatedYears.length === 0 ? (
+            <div className="col-span-1 md:col-span-3 p-10 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 space-y-3" style={{ background: 'var(--bg-surface)' }}>
+              <Calendar className="w-10 h-10 mx-auto text-slate-400 opacity-60" />
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">Aucune année scolaire trouvée</p>
+              <p className="text-xs text-slate-500">Cliquez sur « Nouvelle Année Scolaire » pour configurer la première année de l'établissement.</p>
+            </div>
+          ) : (
+            paginatedYears.map(y => {
             const isCurrent = y.statut === 'EN_COURS';
             const isSelected = selectedYearId === y.id;
             return (
@@ -617,7 +632,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                 </div>
               </div>
             );
-          })}
+          }))}
         </div>
 
         {years.length > 0 && (
@@ -905,7 +920,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                   ))}
                 </div>
 
-                {selectedYear?.salles?.length > 0 && (
+                {(selectedYear?.salles || []).length > 0 && (
                   <Pagination
                     currentPage={sallesPagination.page}
                     totalPages={sallesPagination.totalPages}

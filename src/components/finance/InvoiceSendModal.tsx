@@ -225,7 +225,7 @@ export const InvoiceSendModal: React.FC<InvoiceSendModalProps> = ({ invoice, stu
   ];
 
   return createPortal(
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm" onClick={onClose}>
       <div className="w-full max-w-4xl rounded-none border shadow-2xl p-6 max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">

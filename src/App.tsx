@@ -28,6 +28,7 @@ import { useThemeConfig } from './hooks/useThemeConfig';
 import { useSchoolConfig } from './hooks/useSchoolConfig';
 import { useAdaptiveResolution } from './hooks/useAdaptiveResolution';
 import { EquipmentManager } from './components/equipment/EquipmentManager';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ShieldAlert, Clock } from 'lucide-react';
 
 // ─── Placeholder pour les modules en développement ───────────────────────────
@@ -509,7 +510,9 @@ export function App() {
           {/* Zone de contenu principale */}
           <main className="flex-1 overflow-y-auto overflow-x-auto min-w-0 p-3 sm:p-4" style={{ background: 'var(--bg-base)' }}>
             <div key={activeTab} className="animate-fade-in w-full min-w-0">
-              {renderContent()}
+              <ErrorBoundary key={activeTab}>
+                {renderContent()}
+              </ErrorBoundary>
             </div>
           </main>
         </div>

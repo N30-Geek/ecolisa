@@ -95,19 +95,21 @@ export function integerToFrenchWords(n: number): string {
  *          35.50 USD -> "Trente-cinq Dollars Américains et cinquante Cents"
  */
 export function formatAmountInFrenchWords(amount: number, currency: string = 'CDF'): string {
-  if (isNaN(amount) || amount === 0) {
-    const curName = currency.toUpperCase() === 'USD' ? 'Dollars Américains' : 'Francs Congolais';
+  const safeCurrency = (currency || 'USD').toUpperCase();
+  const num = typeof amount === 'number' && !isNaN(amount) ? amount : Number(amount) || 0;
+  if (num === 0) {
+    const curName = safeCurrency === 'USD' ? 'Dollars Américains' : 'Francs Congolais';
     return `Zéro ${curName}`;
   }
 
-  const isUSD = currency.toUpperCase() === 'USD';
+  const isUSD = safeCurrency === 'USD';
   const majorName = isUSD ? 'Dollar' : 'Franc Congolais';
   const majorNamePlural = isUSD ? 'Dollars Américains' : 'Francs Congolais';
   const minorName = isUSD ? 'Cent' : 'Centime';
   const minorNamePlural = isUSD ? 'Cents' : 'Centimes';
 
-  const intPart = Math.floor(Math.abs(amount));
-  const decPart = Math.round((Math.abs(amount) - intPart) * 100);
+  const intPart = Math.floor(Math.abs(num));
+  const decPart = Math.round((Math.abs(num) - intPart) * 100);
 
   const intWords = integerToFrenchWords(intPart);
   const majorLabel = intPart > 1 ? majorNamePlural : majorName;
