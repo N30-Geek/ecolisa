@@ -13,6 +13,10 @@ import {
   ZoomOut,
   Plus,
   Trash2,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  Filter,
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -75,10 +79,21 @@ interface DocumentGeneratorModalProps {
 interface FilterState {
   yearId: string;
   classId: string;
+  salle: string;
+  optionCode: string;
   sexe: string;
   statut: string;
   search: string;
+  scheduleMode?: 'SYNTHETIQUE' | 'COMPLET';
+  scheduleVacation?: string;
 }
+
+const vacationOptions = [
+  { value: 'ALL', label: 'Toutes les vacations' },
+  { value: 'MATIN', label: "Avant-midi (Matin)" },
+  { value: 'APRES_MIDI', label: "Après-midi" },
+  { value: 'SOIR', label: "Soir" },
+];
 
 const statutOptions = [
   { value: '', label: 'Tous les statuts' },
@@ -208,7 +223,15 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
 
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState<string | null>(null);
-  const [documentTemplate, setDocumentTemplate] = useState<DocumentTemplate>({ ...DEFAULT_DOCUMENT_TEMPLATE });
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [scheduleMode, setScheduleMode] = useState<'SYNTHETIQUE' | 'COMPLET'>('SYNTHETIQUE');
+  const [documentTemplate, setDocumentTemplate] = useState<DocumentTemplate>(() => {
+    const tpl = { ...DEFAULT_DOCUMENT_TEMPLATE };
+    if (template === 'EMPLOI_DU_TEMPS' || template === 'TABLEAU_SYNOPTIQUE' || template === 'PALMARES_ANNUEL') {
+      tpl.orientation = 'landscape';
+    }
+    return tpl;
+  });
   const [loadError, setLoadError] = useState('');
   const [previewError, setPreviewError] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
@@ -219,9 +242,13 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
   const [filters, setFilters] = useState<FilterState>({
     yearId: '',
     classId: '',
+    salle: '',
+    optionCode: '',
     sexe: '',
     statut: '',
     search: '',
+    scheduleMode: 'SYNTHETIQUE',
+    scheduleVacation: 'ALL',
   });
 
   // États de saisie rapide pour CAHIER_VISITES
@@ -310,7 +337,11 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
         setDeliberations(delibList || []);
         setVisits(visList || []);
         setInventory(invMatList || []);
-        setDocumentTemplate(resolveDocumentTemplatesConfig(stored).active);
+        const storedConfig = resolveDocumentTemplatesConfig(stored).active;
+        if (template === 'EMPLOI_DU_TEMPS' || template === 'TABLEAU_SYNOPTIQUE' || template === 'PALMARES_ANNUEL') {
+          storedConfig.orientation = 'landscape';
+        }
+        setDocumentTemplate(storedConfig);
         if (yrList?.length) {
           const activeYr = yrList.find(y => y.statut === 'EN_COURS') || yrList[0];
           setFilters(prev => ({ ...prev, yearId: activeYr.id }));
@@ -402,22 +433,71 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
     [years]
   );
 
+  const salleOptions = useMemo(() => {
+    const set = new Set<string>();
+    classes.forEach(c => {
+      if (c.salle) set.add(c.salle.trim());
+      if (c.salles && Array.isArray(c.salles)) {
+        c.salles.forEach(s => s && set.add(s.trim()));
+      }
+    });
+    schedules.forEach(s => {
+      if (s.salle) set.add(s.salle.trim());
+    });
+    return [
+      { value: '', label: 'Toutes les salles / locaux' },
+      ...Array.from(set).sort().map(s => ({ value: s, label: `Salle / Local ${s}` })),
+    ];
+  }, [classes, schedules]);
+
+  const optionOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    classes.forEach(c => {
+      const code = c.optionCode || (c as any).option || '';
+      if (code && code !== 'TRONC_COMMUN') {
+        const label = (c as any).optionNom || (c as any).section || code;
+        map.set(code, label);
+      }
+    });
+    return [
+      { value: '', label: 'Toutes les options' },
+      { value: 'TRONC_COMMUN', label: 'Tronc Commun' },
+      ...Array.from(map.entries()).map(([value, label]) => ({ value, label })),
+    ];
+  }, [classes]);
+
   const filteredStudents = useMemo(() => {
     return students.filter(s => {
       if (filters.yearId && s.schoolYearId && s.schoolYearId !== filters.yearId) return false;
       if (filters.classId && s.classId !== filters.classId) return false;
+      const studentClass = classes.find(c => c.id === s.classId || (s.nomClasse && c.nom === s.nomClasse));
+      if (filters.salle) {
+        const studentSalle = (s as any).salle || studentClass?.salle;
+        const studentSalles = studentClass?.salles || [];
+        if (studentSalle !== filters.salle && !studentSalles.includes(filters.salle)) return false;
+      }
+      if (filters.optionCode) {
+        const studentOpt = (s as any).optionCode || (s as any).option || studentClass?.optionCode;
+        if (filters.optionCode === 'TRONC_COMMUN') {
+          if (studentOpt && studentOpt !== 'TRONC_COMMUN') return false;
+        } else if (studentOpt !== filters.optionCode) {
+          return false;
+        }
+      }
       if (filters.sexe && s.sexe !== filters.sexe) return false;
       if (filters.statut && s.statut !== filters.statut) return false;
       if (filters.search) {
-        const q = filters.search.toLowerCase();
+        const q = filters.search.toLowerCase().trim();
         const name = `${s.prenom} ${s.nom} ${s.postnom || ''}`.toLowerCase();
         const mat = (s.registrationNumber || '').toLowerCase();
         const cls = (s.nomClasse || '').toLowerCase();
-        if (!name.includes(q) && !mat.includes(q) && !cls.includes(q)) return false;
+        const room = ((s as any).salle || studentClass?.salle || '').toLowerCase();
+        const opt = ((s as any).optionCode || studentClass?.optionCode || '').toLowerCase();
+        if (!name.includes(q) && !mat.includes(q) && !cls.includes(q) && !room.includes(q) && !opt.includes(q)) return false;
       }
       return true;
     });
-  }, [students, filters]);
+  }, [students, filters, classes]);
 
   const selectedYear = years.find(y => y.id === filters.yearId)?.nom || 'Toutes les années';
   const selectedClass = classes.find(c => c.id === filters.classId)?.nom || 'Toutes les classes';
@@ -1069,32 +1149,103 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
       case 'EMPLOI_DU_TEMPS': {
         const filteredSlots = schedules.filter(slot => {
           if (filters.classId && slot.classeId !== filters.classId) return false;
+          if (filters.salle && slot.salle !== filters.salle) return false;
+          if (filters.optionCode) {
+            const cl = classes.find(c => c.id === slot.classeId);
+            const opt = cl?.optionCode || (cl as any)?.option;
+            if (filters.optionCode === 'TRONC_COMMUN') {
+              if (opt && opt !== 'TRONC_COMMUN') return false;
+            } else if (opt !== filters.optionCode) {
+              return false;
+            }
+          }
+          if (filters.scheduleVacation && filters.scheduleVacation !== 'ALL' && slot.vacation !== filters.scheduleVacation) {
+            return false;
+          }
           if (q) {
-            const hay = `${slot.nomClasse} ${slot.nomMatiere} ${slot.nomProfesseur} ${slot.jour} ${slot.salle}`.toLowerCase();
+            const hay = `${slot.nomClasse || ''} ${slot.nomMatiere || ''} ${slot.nomProfesseur || ''} ${slot.jour || ''} ${slot.salle || ''}`.toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
         });
-        const headers = ['JOUR', 'CRÉNEAU HORAIRE', 'VACATION', 'CLASSE', 'DISCIPLINE / COURS', 'ENSEIGNANT', 'SALLE'];
-        const rows = filteredSlots.map(slot => [
-          slot.jour,
-          `${slot.heureDebut} - ${slot.heureFin}`,
-          slot.vacation || 'MATIN',
-          slot.nomClasse || '—',
-          slot.nomMatiere || '—',
-          slot.nomProfesseur || '—',
-          slot.salle || '—',
-        ]);
-        return {
-          isCertificate: false,
-          subtitle: `Grille Horaire & Emploi du Temps Officiel — Classe : ${selectedClass} | Séances : ${filteredSlots.length}`,
-          countLabel: `${filteredSlots.length} créneau(x) horaire(s)`,
-          headers,
-          rows: rows.length
-            ? rows
-            : [['Lundi', '07:30 - 08:20', 'MATIN', selectedClass, 'Cours selon grille EPST', 'Titulaire', 'Salle principale']],
-          certificates: [] as string[][],
-        };
+
+        const isSynthetique = scheduleMode === 'SYNTHETIQUE';
+
+        if (isSynthetique) {
+          // Format Grille Hebdomadaire Synthétique (Lundi - Samedi) en Paysage
+          const days = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+          const headers = ['CRÉNEAU / HORAIRE', ...days];
+
+          // Collect distinct time slots from schedules or standard EPST periods
+          const distinctTimesSet = new Set<string>();
+          filteredSlots.forEach(s => {
+            if (s.heureDebut && s.heureFin) distinctTimesSet.add(`${s.heureDebut} - ${s.heureFin}`);
+          });
+          const standardPeriods = [
+            '07:30 - 08:20',
+            '08:20 - 09:10',
+            '09:10 - 10:00',
+            '10:00 - 10:20 (Pause)',
+            '10:20 - 11:10',
+            '11:10 - 12:00',
+            '12:00 - 12:50',
+          ];
+          const sortedPeriods = distinctTimesSet.size > 0
+            ? Array.from(distinctTimesSet).sort()
+            : standardPeriods;
+
+          const rows = sortedPeriods.map(period => {
+            const [debut] = period.split(' - ');
+            if (period.includes('Pause') || period.includes('Récréation')) {
+              return [period, ...days.map(() => '— RÉCRÉATION GÉNÉRALE —')];
+            }
+            const row = [period];
+            days.forEach(day => {
+              const matchingSlot = filteredSlots.find(s => s.jour === day && s.heureDebut === debut);
+              if (matchingSlot) {
+                const act = matchingSlot.typeActivite && matchingSlot.typeActivite !== 'COURS' ? `[${matchingSlot.typeActivite}] ` : '';
+                const prof = matchingSlot.nomProfesseur ? `\n${matchingSlot.nomProfesseur}` : '';
+                const room = matchingSlot.salle ? ` (${matchingSlot.salle})` : '';
+                row.push(`${act}${matchingSlot.nomMatiere || 'Cours'}${prof}${room}`);
+              } else {
+                row.push('—');
+              }
+            });
+            return row;
+          });
+
+          return {
+            isCertificate: false,
+            subtitle: `Grille Synthétique Hebdomadaire (Format Paysage) — Classe : ${selectedClass} | Année : ${selectedYear}`,
+            countLabel: `${filteredSlots.length} séance(s) programmée(s) · Grille Hebdomadaire Synthétique`,
+            headers,
+            rows: rows.length ? rows : [[sortedPeriods[0] || '07:30 - 08:20', '—', '—', '—', '—', '—', '—']],
+            certificates: [] as string[][],
+          };
+        } else {
+          // Format Complet / Détaillé des Séances
+          const headers = ['JOUR', 'HORAIRE', 'VACATION', 'CLASSE', 'COURS / DISCIPLINE', 'ENSEIGNANT', 'SALLE', 'TYPE'];
+          const rows = filteredSlots.map(slot => [
+            slot.jour,
+            `${slot.heureDebut} - ${slot.heureFin}`,
+            slot.vacation || 'MATIN',
+            slot.nomClasse || '—',
+            slot.nomMatiere || '—',
+            slot.nomProfesseur || '—',
+            slot.salle || '—',
+            slot.typeActivite || 'COURS',
+          ]);
+          return {
+            isCertificate: false,
+            subtitle: `Répertoire Exhaustif des Séances & Horaires — Classe : ${selectedClass} | Séances : ${filteredSlots.length}`,
+            countLabel: `${filteredSlots.length} créneau(x) horaire(s) détaillé(s)`,
+            headers,
+            rows: rows.length
+              ? rows
+              : [['Lundi', '07:30 - 08:20', 'MATIN', selectedClass, 'Cours selon grille EPST', 'Titulaire', 'Salle principale', 'COURS']],
+            certificates: [] as string[][],
+          };
+        }
       }
 
       case 'FICHE_PRESENCE': {
@@ -1976,13 +2127,21 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
 
   const buildPDF = useCallback(async () => {
     const { font, width, height, margin, bodyWidth, header, signature, footer, top, bottom } = content;
-    if (height - top - bottom < 45)
+    if (height - top - bottom < 45 && content.certificate)
       throw new Error('En-tête ou pied de page trop long : réduisez les textes ou les marges.');
     const logo = await loadLogo(documentTemplate.showLogo ? logoUrl : undefined);
     const doc = new jsPDF({ orientation, unit: 'mm', format: 'a4' });
+
+    // Hauteur minimale requise pour le filet de pied de page et la pagination discrète
+    const footerBottomMargin = margin + (footer.length ? footer.length * 3.2 : 0) + (documentTemplate.showPagination ? 6 : 0) + 2;
+
+    // Pour les documents non-certificats (listes et tableaux continus) :
+    // - Marge haute des pages de suite : réduite à margin + 8mm (juste sous l'en-tête compact de continuation)
+    // - Marge basse : réduite à footerBottomMargin (environ 12-14mm au lieu de 65mm!)
+    // Le tableau prend ainsi L'INTÉGRALITÉ DE L'ESPACE VERTICAL disponible avant de sauter de page.
     const tableMargin = content.certificate
       ? { top, bottom, left: margin, right: margin }
-      : { top: margin + 10, bottom, left: margin, right: margin };
+      : { top: margin + 8, bottom: footerBottomMargin, left: margin, right: margin };
 
     const addBody = (paragraphs?: string[]) => {
       autoTable(doc, {
@@ -2015,11 +2174,35 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
         startY,
         margin: tableMargin,
         theme: documentTemplate.tableStyle,
-        styles: { font: font.pdf, fontSize: 7.5, cellPadding: 1.5, overflow: 'linebreak' },
-        headStyles: { fillColor: documentTemplate.accent, textColor: '#ffffff', fontStyle: 'bold' },
-        alternateRowStyles: { fillColor: documentTemplate.tableStyle === 'striped' ? '#f1f5f9' : '#ffffff' },
+        styles: {
+          font: font.pdf,
+          fontSize: orientation === 'landscape' ? 7.2 : 7.0,
+          cellPadding: 1.5,
+          overflow: 'linebreak',
+          minCellHeight: 5,
+        },
+        headStyles: {
+          fillColor: documentTemplate.accent,
+          textColor: '#ffffff',
+          fontStyle: 'bold',
+          fontSize: orientation === 'landscape' ? 7.8 : 7.4,
+          cellPadding: 1.8,
+        },
+        alternateRowStyles: { fillColor: documentTemplate.tableStyle === 'striped' ? '#f8fafc' : '#ffffff' },
+        pageBreak: 'auto',
       });
     }
+
+    // Gestion intelligente du bloc de signature sur la dernière page
+    const signatureBlockHeight = signature.length ? signature.length * 4.5 + 10 : 0;
+    if (!content.certificate && signature.length > 0) {
+      const finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 0;
+      // Si le tableau a consommé toute la page et ne laisse pas la place pour le bloc signature sans collision
+      if (finalY + signatureBlockHeight > height - footerBottomMargin) {
+        doc.addPage();
+      }
+    }
+
     const count = doc.getNumberOfPages();
     for (let page = 1; page <= count; page++) {
       doc.setPage(page);
@@ -2050,7 +2233,7 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
         doc.setFontSize(7.5);
         doc.setTextColor('#64748b');
         if (content.subtitle) {
-          doc.text(content.subtitle.slice(0, 80), margin + 50, margin + 4);
+          doc.text(content.subtitle.slice(0, 95), margin + 48, margin + 4);
         }
         doc.setDrawColor('#cbd5e1');
         doc.line(margin, margin + 6, width - margin, margin + 6);
@@ -2059,7 +2242,17 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
       // BLOC SIGNATURE : Uniquement sur la DERNIÈRE PAGE (ou sur chaque certificat individuel)
       const isSignaturePage = content.certificate || page === count;
       if (isSignaturePage && signature.length > 0) {
-        let y = height - bottom + 5;
+        let y: number;
+        if (content.certificate) {
+          y = height - bottom + 5;
+        } else {
+          const finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY;
+          if (finalY && page === count && finalY + signatureBlockHeight <= height - footerBottomMargin) {
+            y = Math.max(finalY + 8, height - footerBottomMargin - signatureBlockHeight + 2);
+          } else {
+            y = height - footerBottomMargin - signatureBlockHeight + 2;
+          }
+        }
         doc.setFont(font.pdf, 'normal');
         doc.setFontSize(8.5);
         doc.setTextColor('#0f172a');
@@ -2071,11 +2264,11 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
 
       // BAS DE PAGE & PAGINATION : Sur toutes les pages
       doc.setFont(font.pdf, 'normal');
-      doc.setFontSize(8);
+      doc.setFontSize(7.5);
       doc.setTextColor('#94a3b8');
       if (footer.length > 0) {
         footer.forEach((line, idx) => {
-          doc.text(line, width / 2, height - margin + 2 + idx * 3.5, { align: 'center' });
+          doc.text(line, width / 2, height - margin + 2 + idx * 3.2, { align: 'center' });
         });
       }
       if (documentTemplate.showPagination) {
@@ -2303,122 +2496,215 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-[96vw] max-w-7xl h-[94vh] overflow-hidden rounded-none border shadow-2xl flex flex-col"
+        className={`overflow-hidden border shadow-2xl flex flex-col transition-all duration-200 ${
+          isFullscreen
+            ? 'fixed inset-0 w-screen h-screen z-[100000] rounded-none border-0'
+            : 'w-[98vw] max-w-[1550px] h-[95vh] rounded-2xl'
+        }`}
         onClick={e => e.stopPropagation()}
         style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between p-4 border-b"
+          className="flex items-center justify-between px-4 py-3 sm:px-6 sm:py-3.5 border-b shrink-0"
           style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}
         >
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-none bg-indigo-500/15 text-indigo-500">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 shrink-0">
               <FileText className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="text-lg font-black">Générateur de Documents Officiels EPST</h3>
-              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h3 className="text-base sm:text-lg font-black truncate tracking-tight">Générateur de Documents Officiels EPST</h3>
+                <span className="hidden sm:inline-block px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">
+                  {orientation === 'landscape' ? 'Paysage' : 'Portrait'}
+                </span>
+              </div>
+              <p className="text-xs truncate font-medium" style={{ color: 'var(--text-muted)' }}>
                 {title}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
+              type="button"
               onClick={() => setOrientation('portrait')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-none text-[11px] font-black transition-all cursor-pointer ${
-                orientation === 'portrait' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-200/50'
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                orientation === 'portrait' ? 'bg-indigo-600 text-white shadow-xs' : 'hover:bg-slate-500/10 text-slate-500'
               }`}
+              title="Orientation Portrait (A4 vertical)"
             >
-              <Square className="w-3.5 h-3.5" /> Portrait
+              <Square className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Portrait</span>
             </button>
             <button
+              type="button"
               onClick={() => setOrientation('landscape')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-none text-[11px] font-black transition-all cursor-pointer ${
-                orientation === 'landscape' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-200/50'
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                orientation === 'landscape' ? 'bg-indigo-600 text-white shadow-xs' : 'hover:bg-slate-500/10 text-slate-500'
               }`}
+              title="Orientation Paysage (A4 horizontal)"
             >
-              <Columns className="w-3.5 h-3.5" /> Paysage
+              <Columns className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Paysage</span>
             </button>
             <button
-              onClick={onClose}
-              className="w-8 h-8 rounded-none flex items-center justify-center hover:bg-slate-200/50 cursor-pointer"
-              style={{ background: 'var(--bg-surface)' }}
+              type="button"
+              onClick={() => setIsFullscreen(f => !f)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                isFullscreen
+                  ? 'bg-emerald-600 border-emerald-500 text-white shadow-xs'
+                  : 'hover:bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+              }`}
+              title={isFullscreen ? 'Quitter le mode plein écran (Échap)' : 'Afficher en plein écran'}
             >
-              <X className="w-4 h-4" />
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              <span className="hidden md:inline">{isFullscreen ? 'Fenêtré' : 'Plein écran'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-rose-500/15 hover:text-rose-600 text-slate-400 cursor-pointer transition-colors"
+              title="Fermer (Échap)"
+            >
+              <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Filters */}
-        <div className="p-4 border-b" style={{ borderColor: 'var(--border)' }}>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        {/* Barre de Recherche Large et Filtres Optimisés */}
+        <div className="p-3 sm:p-4 border-b space-y-3 shrink-0" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
+          {/* Ligne 1 : Champ de recherche large bien fait */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-indigo-500" />
+              <input
+                value={filters.search}
+                onChange={e => setFilters(f => ({ ...f, search: e.target.value }))}
+                placeholder="Recherche instantanée : nom, prénom, matricule, classe, salle, option, cours, référence..."
+                className="w-full h-10 pl-10 pr-10 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-500 transition-all"
+                style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              />
+              {filters.search && (
+                <button
+                  type="button"
+                  onClick={() => setFilters(f => ({ ...f, search: '' }))}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-black px-1.5 py-0.5 rounded-md bg-slate-500/15 hover:bg-slate-500/25 text-slate-400 hover:text-slate-600 transition-colors"
+                >
+                  Effacer
+                </button>
+              )}
+            </div>
+
+            {/* Badges et Réinitialisation rapide */}
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="px-3 py-2 rounded-xl text-xs font-black bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-1.5 whitespace-nowrap">
+                <Filter className="w-3.5 h-3.5" />
+                <span>{content.countLabel}</span>
+              </span>
+              {(filters.classId || filters.salle || filters.optionCode || filters.statut || filters.sexe || filters.search) && (
+                <button
+                  type="button"
+                  onClick={() => setFilters(f => ({
+                    ...f,
+                    classId: '',
+                    salle: '',
+                    optionCode: '',
+                    sexe: '',
+                    statut: '',
+                    search: '',
+                  }))}
+                  className="px-2.5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-rose-600 hover:bg-rose-500/10 transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  title="Réinitialiser tous les filtres"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Réinitialiser</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Ligne 2 : Grille des Filtres Spécifiques */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
             <div>
-              <label
-                className="block text-[10px] font-black uppercase tracking-wider mb-1.5"
-                style={{ color: 'var(--text-muted)' }}
-              >
+              <label className="block text-[10px] font-black uppercase tracking-wider mb-1 text-slate-400">
                 Année scolaire
               </label>
               <CustomSelect options={yearOptions} value={filters.yearId} onChange={v => setFilters(f => ({ ...f, yearId: v }))} />
             </div>
             <div>
-              <label
-                className="block text-[10px] font-black uppercase tracking-wider mb-1.5"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Classe
+              <label className="block text-[10px] font-black uppercase tracking-wider mb-1 text-slate-400">
+                Classe / Promotion
               </label>
-              <CustomSelect
-                options={classOptions}
-                value={filters.classId}
-                onChange={v => setFilters(f => ({ ...f, classId: v }))}
-              />
+              <CustomSelect options={classOptions} value={filters.classId} onChange={v => setFilters(f => ({ ...f, classId: v }))} />
             </div>
             <div>
-              <label
-                className="block text-[10px] font-black uppercase tracking-wider mb-1.5"
-                style={{ color: 'var(--text-muted)' }}
-              >
+              <label className="block text-[10px] font-black uppercase tracking-wider mb-1 text-slate-400">
+                Option / Section
+              </label>
+              <CustomSelect options={optionOptions} value={filters.optionCode} onChange={v => setFilters(f => ({ ...f, optionCode: v }))} />
+            </div>
+            <div>
+              <label className="block text-[10px] font-black uppercase tracking-wider mb-1 text-slate-400">
+                Salle / Local
+              </label>
+              <CustomSelect options={salleOptions} value={filters.salle} onChange={v => setFilters(f => ({ ...f, salle: v }))} />
+            </div>
+            <div>
+              <label className="block text-[10px] font-black uppercase tracking-wider mb-1 text-slate-400">
+                Statut
+              </label>
+              <CustomSelect options={statutOptions} value={filters.statut} onChange={v => setFilters(f => ({ ...f, statut: v }))} />
+            </div>
+            <div>
+              <label className="block text-[10px] font-black uppercase tracking-wider mb-1 text-slate-400">
                 Sexe
               </label>
               <CustomSelect options={sexeOptions} value={filters.sexe} onChange={v => setFilters(f => ({ ...f, sexe: v }))} />
             </div>
-            <div>
-              <label
-                className="block text-[10px] font-black uppercase tracking-wider mb-1.5"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Statut
-              </label>
-              <CustomSelect
-                options={statutOptions}
-                value={filters.statut}
-                onChange={v => setFilters(f => ({ ...f, statut: v }))}
-              />
-            </div>
-            <div>
-              <label
-                className="block text-[10px] font-black uppercase tracking-wider mb-1.5"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Recherche
-              </label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'var(--text-muted)' }} />
-                <input
-                  value={filters.search}
-                  onChange={e => setFilters(f => ({ ...f, search: e.target.value }))}
-                  placeholder="Nom, matricule, référence..."
-                  className="input w-full pl-9 text-sm"
-                />
+          </div>
+
+          {/* Spécifique EMPLOI_DU_TEMPS : Format Synthétique vs Complet + Vacation */}
+          {template === 'EMPLOI_DU_TEMPS' && (
+            <div className="pt-2 border-t flex flex-wrap items-center justify-between gap-3" style={{ borderColor: 'var(--border)' }}>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-black uppercase tracking-wider text-indigo-500">Format Grille Horaire :</span>
+                <div className="inline-flex rounded-xl p-1 bg-slate-500/10 border" style={{ borderColor: 'var(--border)' }}>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleMode('SYNTHETIQUE')}
+                    className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                      scheduleMode === 'SYNTHETIQUE' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    Synthétique (Grille Hebdomadaire Lundi - Samedi)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleMode('COMPLET')}
+                    className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                      scheduleMode === 'COMPLET' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    Complet (Répertoire Détaillé par Créneau)
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-bold text-slate-400">Vacation :</span>
+                <div className="w-52">
+                  <CustomSelect
+                    options={vacationOptions}
+                    value={filters.scheduleVacation || 'ALL'}
+                    onChange={v => setFilters(f => ({ ...f, scheduleVacation: v }))}
+                  />
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Panneau de saisie rapide pour CAHIER_VISITES */}
@@ -2609,23 +2895,54 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
             </span>
             <div className="flex items-center gap-2">
               <div
-                className="flex items-center gap-1 p-1 rounded-xl border"
+                className="flex items-center gap-1.5 p-1 rounded-xl border shadow-xs"
                 style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}
               >
                 <button
+                  type="button"
                   onClick={() => setZoom(z => Math.max(0.5, +(z - 0.1).toFixed(1)))}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-200/50"
-                  title="Zoom arrière"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-500/10 active:scale-95 transition-all cursor-pointer text-slate-600 dark:text-slate-300"
+                  title="Zoom arrière (Ctrl -)"
                 >
                   <ZoomOut className="w-4 h-4" />
                 </button>
-                <span className="text-[10px] font-black w-10 text-center">{Math.round(zoom * 100)}%</span>
                 <button
-                  onClick={() => setZoom(z => Math.min(1.5, +(z + 0.1).toFixed(1)))}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-200/50"
-                  title="Zoom avant"
+                  type="button"
+                  onClick={() => setZoom(1)}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-black font-mono tracking-tight bg-slate-500/10 hover:bg-indigo-500/15 hover:text-indigo-600 transition-all cursor-pointer"
+                  title="Réinitialiser le zoom à 100%"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoom(z => Math.min(2.0, +(z + 0.1).toFixed(1)))}
+                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-500/10 active:scale-95 transition-all cursor-pointer text-slate-600 dark:text-slate-300"
+                  title="Zoom avant (Ctrl +)"
                 >
                   <ZoomIn className="w-4 h-4" />
+                </button>
+                <div className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
+                <button
+                  type="button"
+                  onClick={() => setZoom(0.75)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${zoom === 0.75 ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
+                >
+                  75%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoom(1.0)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${zoom === 1.0 ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
+                >
+                  100%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoom(1.25)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${zoom === 1.25 ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
+                >
+                  125%
                 </button>
               </div>
               <button
@@ -2661,7 +2978,7 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
           {/* A4 Preview */}
           <div className="space-y-3">
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Aperçu PDF paginé identique à l’export officiel EPST. Tous les montants financiers sont convertis dans la devise d’affichage active ({currency}).
+              Aperçu PDF paginé officiel EPST. Les montants financiers sont affichés dans la devise de référence ({currency}).
             </p>
             {documentTemplate.showLogo && !logoUrl && (
               <p className="text-xs" role="status">
@@ -2682,8 +2999,8 @@ export const DocumentGeneratorModal: React.FC<DocumentGeneratorModalProps> = ({ 
                   key={`${previewUrl}-${zoom}`}
                   title={`Aperçu ${title}`}
                   src={`${previewUrl}#zoom=${Math.round(zoom * 100)}`}
-                  className="w-full border-0 rounded-lg"
-                  style={{ height: '65vh', minHeight: 450 }}
+                  className="w-full border-0 rounded-xl shadow-inner"
+                  style={{ height: isFullscreen ? 'calc(100vh - 290px)' : '68vh', minHeight: 480 }}
                 />
                 <a className="text-xs underline" href={previewUrl} target="_blank" rel="noreferrer">
                   Ouvrir l’aperçu PDF dans un nouvel onglet si le lecteur intégré n’est pas disponible

@@ -6,7 +6,7 @@ import {
   Sun, Sunset, Moon, Settings, Coffee, School, GraduationCap,
   Award, Zap, MapPin, User, ArrowUpDown, SlidersHorizontal, FileText,
   AlertTriangle, ShieldCheck, Flag, Dumbbell, Beaker, Check, HelpCircle,
-  Eye, RefreshCw, Info, CheckCircle
+  Eye, RefreshCw, Info, CheckCircle, Maximize2, Minimize2
 } from 'lucide-react';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import type { ClasseScolaire, Discipline, MembrePersonnel, ScheduleSlot, HoraireCreneau, RôleSystème, TypeActiviteHoraire, VacationHoraire } from '../../types';
@@ -173,6 +173,8 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printLayoutMode, setPrintLayoutMode] = useState<'SYNTHETIQUE' | 'COMPLET'>('SYNTHETIQUE');
+  const [printIsFullscreen, setPrintIsFullscreen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<ScheduleSlot | null>(null);
 
   // Formulaire d'ajout / modification de créneau
@@ -2417,29 +2419,102 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
       {showPrintModal &&
         createPortal(
           <div
-            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-[2px] animate-fade-in"
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-[2px] animate-fade-in"
             onClick={() => setShowPrintModal(false)}
           >
+            <style>{`
+              @media print {
+                @page {
+                  size: A4 landscape !important;
+                  margin: 6mm !important;
+                }
+                html, body {
+                  width: 100% !important;
+                  height: 100% !important;
+                  background: #ffffff !important;
+                  color: #0f172a !important;
+                }
+                .printable-document {
+                  width: 100% !important;
+                  max-width: 100% !important;
+                  margin: 0 !important;
+                  padding: 4mm !important;
+                  border: none !important;
+                  box-shadow: none !important;
+                }
+              }
+            `}</style>
             <div
-              className="w-full max-w-5xl rounded-2xl border shadow-2xl p-6 space-y-4 max-h-[95vh] overflow-y-auto"
+              className={`border shadow-2xl p-4 sm:p-6 space-y-4 overflow-y-auto transition-all ${
+                printIsFullscreen
+                  ? 'fixed inset-0 w-screen h-screen z-[100000] rounded-none'
+                  : 'w-full max-w-7xl rounded-2xl max-h-[96vh]'
+              }`}
               style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between pb-3 border-b no-print" style={{ borderColor: 'var(--border)' }}>
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b no-print" style={{ borderColor: 'var(--border)' }}>
                 <div className="flex items-center gap-2">
-                  <Printer className="w-5 h-5 text-indigo-500" />
-                  <h3 className="font-black text-base" style={{ color: 'var(--text-primary)' }}>
-                    Aperçu avant Impression · Grille Officielle A4
-                  </h3>
+                  <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-500">
+                    <Printer className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-base flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+                      <span>Aperçu avant Impression · Grille Officielle EPST</span>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-emerald-500/15 text-emerald-600 border border-emerald-500/30">
+                        Format A4 Paysage
+                      </span>
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Impression plein format paysage conforme aux standards des établissements scolaires.
+                    </p>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* Switcher Mode Synthétique vs Complet */}
+                  <div className="inline-flex rounded-xl p-1 bg-slate-500/10 border" style={{ borderColor: 'var(--border)' }}>
+                    <button
+                      type="button"
+                      onClick={() => setPrintLayoutMode('SYNTHETIQUE')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                        printLayoutMode === 'SYNTHETIQUE'
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      Synthétique (Grille Lundi-Samedi)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPrintLayoutMode('COMPLET')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                        printLayoutMode === 'COMPLET'
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      Complet (+ Répartition & Charges)
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setPrintIsFullscreen(f => !f)}
+                    className="p-2 rounded-xl border text-xs font-bold hover:bg-slate-500/10 transition-all cursor-pointer text-slate-600 dark:text-slate-300"
+                    style={{ borderColor: 'var(--border)' }}
+                    title={printIsFullscreen ? 'Quitter le mode plein écran' : 'Afficher en plein écran'}
+                  >
+                    {printIsFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                  </button>
+
                   <button
                     onClick={() => window.print()}
                     className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Printer className="w-4 h-4" /> Lancer l'Impression
+                    <Printer className="w-4 h-4" /> Imprimer en Paysage
                   </button>
-                  <button onClick={() => setShowPrintModal(false)} className="p-1 rounded-lg hover:bg-slate-500/20 text-slate-400">
+                  <button onClick={() => setShowPrintModal(false)} className="p-2 rounded-xl hover:bg-rose-500/15 hover:text-rose-600 text-slate-400 transition-colors">
                     <X className="w-5 h-5" />
                   </button>
                 </div>
@@ -2459,6 +2534,7 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                       <h2 className="text-base font-black tracking-tight uppercase text-slate-900">GRILLE HORAIRE & EMPLOI DU TEMPS OFFICIEL</h2>
                       <p className="text-xs font-black text-indigo-800">
                         {vacation === 'MATIN' ? "GROUPE D'AVANT-MIDI (MATIN)" : vacation === 'APRES_MIDI' ? "GROUPE D'APRÈS-MIDI" : "HORAIRE SPÉCIAL"}
+                        {printLayoutMode === 'COMPLET' ? ' — ÉTAT COMPLET' : ' — GRILLE SYNTHÉTIQUE'}
                       </p>
                     </div>
                     <div className="text-right">
@@ -2566,84 +2642,122 @@ export const ScheduleManager: React.FC<ScheduleManagerProps> = ({ activeSchoolYe
                     </div>
                   </div>
                 ) : (
-                <table className="w-full border-collapse border border-slate-400 text-xs">
-                  <thead>
-                    <tr className="bg-slate-100 border-b border-slate-400 text-[10px] font-black uppercase text-slate-800">
-                      <th className="border border-slate-400 p-2 text-center w-32">Heure & Période</th>
-                      {DAYS_OF_WEEK.map(d => (
-                        <th key={d} className="border border-slate-400 p-2 text-center font-black">
-                          {d}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {activeTimeSlots.map(ts => {
-                      if (ts.isBreak) {
-                        return (
-                          <tr key={ts.id} className="bg-amber-50/70 border border-slate-400 text-center font-bold">
-                            <td className="border border-slate-400 p-2 font-mono font-black text-[10px] text-amber-900">
-                              {ts.debut} - {ts.fin}
-                            </td>
-                            <td colSpan={DAYS_OF_WEEK.length} className="border border-slate-400 p-2 font-black uppercase text-amber-900 tracking-wider">
-                              — {ts.label || 'RÉCRÉATION / PAUSE GÉNÉRALE'} —
-                            </td>
-                          </tr>
-                        );
-                      }
-
-                      return (
-                        <tr key={ts.id} className="border border-slate-400">
-                          <td className="border border-slate-400 p-2 text-center font-mono font-bold text-[10px] bg-slate-50">
-                            <div>{ts.debut} - {ts.fin}</div>
-                            <div className="text-[9px] text-slate-500 font-normal">{ts.label}</div>
-                          </td>
-                          {DAYS_OF_WEEK.map(day => {
-                            const slot = classSlots.find(s => s.jour === day && s.heureDebut === ts.debut);
-                            if (!slot) return <td key={day} className="border border-slate-400 p-2 text-center text-slate-300">—</td>;
-
-                            return (
-                              <td key={day} className="border border-slate-400 p-2 align-top text-center">
-                                <div className="font-bold text-slate-900 text-xs">
-                                  {slot.typeActivite && slot.typeActivite !== 'COURS' && (
-                                    <span className="font-black text-[9px] uppercase mr-1 text-indigo-800">
-                                      [{slot.typeActivite}]
-                                    </span>
-                                  )}
-                                  {slot.nomMatiere}
-                                </div>
-                                {slot.nomProfesseur && (
-                                  <div className="text-[10px] text-slate-600 mt-0.5">
-                                    {slot.nomProfesseur}
-                                  </div>
-                                )}
-                                {slot.salle && (
-                                  <div className="text-[9px] font-mono text-slate-500 mt-0.5">
-                                    {slot.salle}
-                                  </div>
-                                )}
-                              </td>
-                            );
-                          })}
+                  <>
+                    <table className="w-full border-collapse border border-slate-400 text-xs">
+                      <thead>
+                        <tr className="bg-slate-100 border-b border-slate-400 text-[10px] font-black uppercase text-slate-800">
+                          <th className="border border-slate-400 p-2 text-center w-32">Heure & Période</th>
+                          {DAYS_OF_WEEK.map(d => (
+                            <th key={d} className="border border-slate-400 p-2 text-center font-black">
+                              {d}
+                            </th>
+                          ))}
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                      </thead>
+                      <tbody>
+                        {activeTimeSlots.map(ts => {
+                          if (ts.isBreak) {
+                            return (
+                              <tr key={ts.id} className="bg-amber-50/70 border border-slate-400 text-center font-bold">
+                                <td className="border border-slate-400 p-2 font-mono font-black text-[10px] text-amber-900">
+                                  {ts.debut} - {ts.fin}
+                                </td>
+                                <td colSpan={DAYS_OF_WEEK.length} className="border border-slate-400 p-2 font-black uppercase text-amber-900 tracking-wider">
+                                  — {ts.label || 'RÉCRÉATION / PAUSE GÉNÉRALE'} —
+                                </td>
+                              </tr>
+                            );
+                          }
+
+                          return (
+                            <tr key={ts.id} className="border border-slate-400">
+                              <td className="border border-slate-400 p-2 text-center font-mono font-bold text-[10px] bg-slate-50">
+                                <div>{ts.debut} - {ts.fin}</div>
+                                <div className="text-[9px] text-slate-500 font-normal">{ts.label}</div>
+                              </td>
+                              {DAYS_OF_WEEK.map(day => {
+                                const slot = classSlots.find(s => s.jour === day && s.heureDebut === ts.debut);
+                                if (!slot) return <td key={day} className="border border-slate-400 p-2 text-center text-slate-300">—</td>;
+
+                                return (
+                                  <td key={day} className="border border-slate-400 p-2 align-top text-center">
+                                    <div className="font-bold text-slate-900 text-xs">
+                                      {slot.typeActivite && slot.typeActivite !== 'COURS' && (
+                                        <span className="font-black text-[9px] uppercase mr-1 text-indigo-800">
+                                          [{slot.typeActivite}]
+                                        </span>
+                                      )}
+                                      {slot.nomMatiere}
+                                    </div>
+                                    {slot.nomProfesseur && (
+                                      <div className="text-[10px] text-slate-600 mt-0.5">
+                                        {slot.nomProfesseur}
+                                      </div>
+                                    )}
+                                    {slot.salle && (
+                                      <div className="text-[9px] font-mono text-slate-500 mt-0.5">
+                                        {slot.salle}
+                                      </div>
+                                    )}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+
+                    {/* Tableau complémentaire en mode COMPLET */}
+                    {printLayoutMode === 'COMPLET' && currentClassSubjects.length > 0 && (
+                      <div className="pt-3 border-t border-slate-300 space-y-2">
+                        <h4 className="text-[11px] font-black uppercase text-slate-800 tracking-wider">
+                          Récapitulatif des Disciplines, Enseignants Assignés & Salles
+                        </h4>
+                        <table className="w-full border-collapse border border-slate-400 text-xs">
+                          <thead>
+                            <tr className="bg-slate-100 text-[10px] font-black uppercase text-slate-800">
+                              <th className="border border-slate-400 p-1.5 text-left">Discipline / Cours</th>
+                              <th className="border border-slate-400 p-1.5 text-center">Enseignant Responsable</th>
+                              <th className="border border-slate-400 p-1.5 text-center">Séances Programmées</th>
+                              <th className="border border-slate-400 p-1.5 text-center">Local de Cours</th>
+                              <th className="border border-slate-400 p-1.5 text-center">Pondération Max</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {currentClassSubjects.map(sub => {
+                              const subSlots = classSlots.filter(s => s.matiereId === sub.id);
+                              const teacherName = subSlots[0]?.nomProfesseur || (currentClassObj?.professeurTitulaire || 'Non assigné');
+                              const room = subSlots[0]?.salle || currentClassObj?.salle || 'Salle de classe';
+                              return (
+                                <tr key={sub.id}>
+                                  <td className="border border-slate-400 p-1.5 font-bold text-slate-900 text-[11px]">{sub.nom}</td>
+                                  <td className="border border-slate-400 p-1.5 text-center text-[10px] text-slate-700">{teacherName}</td>
+                                  <td className="border border-slate-400 p-1.5 text-center font-mono font-bold text-[10px]">{subSlots.length} h / sem</td>
+                                  <td className="border border-slate-400 p-1.5 text-center font-mono text-[10px] text-slate-600">{room}</td>
+                                  <td className="border border-slate-400 p-1.5 text-center font-mono font-bold text-[10px] text-indigo-700">{sub.maxScore} pts</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {/* Bloc des signatures officielles EPST */}
-                <div className="pt-6 border-t border-slate-300 grid grid-cols-3 gap-6 text-center text-xs">
+                <div className="pt-4 border-t border-slate-300 grid grid-cols-3 gap-6 text-center text-xs">
                   <div>
-                    <p className="font-bold text-slate-700 mb-10">Le Délégué de Classe</p>
+                    <p className="font-bold text-slate-700 mb-8">Le Délégué de Classe</p>
                     <p className="text-[10px] text-slate-400 font-mono">(Signature)</p>
                   </div>
                   <div>
-                    <p className="font-bold text-slate-700 mb-10">Le Professeur Titulaire</p>
+                    <p className="font-bold text-slate-700 mb-8">Le Professeur Titulaire</p>
                     <p className="text-[10px] text-slate-400 font-mono">(Signature)</p>
                   </div>
                   <div>
-                    <p className="font-bold text-slate-700 mb-10">Le Préfet des Études / Directeur</p>
+                    <p className="font-bold text-slate-700 mb-8">Le Préfet des Études / Directeur</p>
                     <p className="text-[10px] text-slate-400 font-mono">(Sceau & Visa Officiel)</p>
                   </div>
                 </div>

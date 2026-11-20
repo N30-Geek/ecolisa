@@ -68,6 +68,7 @@ export const ScheduleExportModal: React.FC<ScheduleExportModalProps> = ({
 }) => {
   const [profile, setProfile] = useState<ScheduleExportProfile>('ELEVE');
   const [vacation, setVacation] = useState<'MATIN' | 'APRES_MIDI' | 'SOIR' | 'SUR_MESURE'>('MATIN');
+  const [exportFormat, setExportFormat] = useState<'SYNTHETIQUE' | 'COMPLET'>('SYNTHETIQUE');
   const [selectedClassId, setSelectedClassId] = useState<string>('ALL');
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('ALL');
   const [selectedRoom, setSelectedRoom] = useState<string>('ALL');
@@ -140,6 +141,7 @@ export const ScheduleExportModal: React.FC<ScheduleExportModalProps> = ({
       await exportScheduleToPDF({
         profile,
         vacation,
+        exportFormat,
         slots: filteredSlots,
         timeSlots: activeTimeSlots,
         classes,
@@ -214,6 +216,35 @@ export const ScheduleExportModal: React.FC<ScheduleExportModalProps> = ({
             <CustomSelect value={vacation} onChange={(v) => setVacation(v as any)} options={VACATION_OPTIONS} />
           </div>
 
+          <div className="sm:col-span-2">
+            <label className="font-bold mb-1 block">Format d'exportation (A4 Paysage)</label>
+            <div className="flex rounded-none p-1 border gap-1 bg-slate-500/10" style={{ borderColor: 'var(--border)' }}>
+              <button
+                type="button"
+                onClick={() => setExportFormat('SYNTHETIQUE')}
+                className={`flex-1 px-3 py-1.5 rounded-none font-black transition-colors cursor-pointer text-xs ${
+                  exportFormat === 'SYNTHETIQUE' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Synthétique (Grille hebdomadaire)
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportFormat('COMPLET')}
+                className={`flex-1 px-3 py-1.5 rounded-none font-black transition-colors cursor-pointer text-xs ${
+                  exportFormat === 'COMPLET' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Complet (Grille + Répertoire des cours & charges)
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-500 mt-1">
+              {exportFormat === 'SYNTHETIQUE'
+                ? 'Emploi du temps sous forme de grille hebdomadaire (Lundi - Samedi) en orientation paysage.'
+                : 'Grille hebdomadaire suivie du tableau analytique officiel des disciplines, volumes horaires, enseignants et locaux.'}
+            </p>
+          </div>
+
           <div>
             <label className="font-bold mb-1 block">Classe / Promotion</label>
             <CustomSelect
@@ -270,6 +301,7 @@ export const ScheduleExportModal: React.FC<ScheduleExportModalProps> = ({
 interface ScheduleExportJob {
   profile: ScheduleExportProfile;
   vacation: 'MATIN' | 'APRES_MIDI' | 'SOIR' | 'SUR_MESURE';
+  exportFormat: 'SYNTHETIQUE' | 'COMPLET';
   slots: ScheduleSlot[];
   timeSlots: HoraireCreneau[];
   classes: ClasseScolaire[];
@@ -293,6 +325,7 @@ async function exportScheduleToPDF(job: ScheduleExportJob) {
 
   const doc = new jsPDF('l', 'mm', 'a4');
   const pageWidth = doc.internal.pageSize.width;
+  const pageHeight = doc.internal.pageSize.height;
   const margin = 10;
 
   let title = 'Emploi du temps';
@@ -310,7 +343,7 @@ async function exportScheduleToPDF(job: ScheduleExportJob) {
 
   doc.setFontSize(10);
   const vacationLabel = job.vacation === 'MATIN' ? "Groupe d'Avant-Midi (Matin)" : job.vacation === 'APRES_MIDI' ? "Groupe d'Après-Midi" : job.vacation === 'SOIR' ? "Groupe du Soir" : "Sur Mesure";
-  const subtitle = `RDC · EPST · ${vacationLabel} · ${job.activeSchoolYear || 'Année Scolaire'} · Généré le ${new Date().toLocaleDateString('fr-CD')}`;
+  const subtitle = `RDC · EPST · ${vacationLabel} · ${job.exportFormat === 'COMPLET' ? 'Édition Complète' : 'Grille Hebdomadaire'} · ${job.activeSchoolYear || 'Année Scolaire'} · Généré le ${new Date().toLocaleDateString('fr-CD')}`;
   doc.text(subtitle, pageWidth / 2, 22, { align: 'center' });
 
   const days = DAYS_OF_WEEK;
@@ -366,24 +399,128 @@ async function exportScheduleToPDF(job: ScheduleExportJob) {
   }
 
   autoTable(doc, {
-    startY: 30,
-    margin: { left: margin, right: margin },
+    startY: 28,
+    margin: { left: margin, right: margin, bottom: 12 },
     head: [head],
     body,
     theme: 'grid',
     headStyles: { fillColor: [67, 56, 202], textColor: 255, fontSize: 9, halign: 'center', valign: 'middle' },
     styles: { fontSize: 8, cellPadding: 2, overflow: 'linebreak', halign: 'center', valign: 'middle' },
     columnStyles: {
-      0: { halign: 'left', fontStyle: 'bold', cellWidth: 30 },
+      0: { halign: 'left', fontStyle: 'bold', cellWidth: 32 },
     },
     alternateRowStyles: { fillColor: [245, 245, 255] },
-    didParseCell: (data: any) => {
-      if (data.row.index === 0) return;
-    },
   });
 
+  if (job.exportFormat === 'COMPLET') {
+    // Calculer la synthèse des matières, enseignants et volumes horaires
+    const subjectMap = new Map<string, {
+      nom: string;
+      code: string;
+      totalHours: number;
+      teachers: Set<string>;
+      classes: Set<string>;
+      rooms: Set<string>;
+    }>();
+
+    for (const slot of job.slots) {
+      const subj = job.subjects.find(s => s.id === slot.matiereId);
+      const key = slot.matiereId || slot.nomMatiere || 'Autre';
+      const existing = subjectMap.get(key) || {
+        nom: slot.nomMatiere || subj?.nom || 'Discipline',
+        code: subj?.code || '—',
+        totalHours: 0,
+        teachers: new Set<string>(),
+        classes: new Set<string>(),
+        rooms: new Set<string>(),
+      };
+
+      existing.totalHours += 1;
+      if (slot.nomProfesseur) {
+        existing.teachers.add(slot.nomProfesseur);
+      } else if (slot.professeurId) {
+        const t = job.teachers.find(tch => tch.id === slot.professeurId);
+        if (t) existing.teachers.add(`${t.prenom} ${t.nom}`);
+      }
+      if (slot.classeId) {
+        const c = job.classes.find(cls => cls.id === slot.classeId);
+        if (c) existing.classes.add(c.nom);
+      }
+      if (slot.salle) existing.rooms.add(slot.salle);
+
+      subjectMap.set(key, existing);
+    }
+
+    const detailRows = Array.from(subjectMap.values()).map((s, idx) => [
+      (idx + 1).toString(),
+      s.nom,
+      s.code,
+      `${s.totalHours} h / sem`,
+      Array.from(s.teachers).join(', ') || 'Non assigné',
+      Array.from(s.classes).join(', ') || 'Toutes',
+      Array.from(s.rooms).join(', ') || 'Standard',
+    ]);
+
+    if (detailRows.length > 0) {
+      const lastFinalY = (doc as any).lastAutoTable?.finalY || 160;
+      let startY = lastFinalY + 12;
+      // Si la place restante sur la page est trop faible (< 50mm), on passe à une nouvelle page
+      if (startY > pageHeight - 50) {
+        doc.addPage('a4', 'l');
+        startY = 20;
+      }
+
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(30, 41, 59);
+      doc.text('Répertoire Pédagogique & Répartition des Charges Horaires', margin, startY - 4);
+
+      autoTable(doc, {
+        startY,
+        margin: { left: margin, right: margin, bottom: 12 },
+        head: [['N°', 'Discipline / Matière', 'Code', 'Charge', 'Enseignant(s)', 'Classes concernées', 'Salles']],
+        body: detailRows,
+        theme: 'grid',
+        headStyles: { fillColor: [51, 65, 85], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
+        styles: { fontSize: 8, cellPadding: 2, overflow: 'linebreak' },
+        columnStyles: {
+          0: { cellWidth: 10, halign: 'center' },
+          1: { fontStyle: 'bold', cellWidth: 60 },
+          2: { cellWidth: 20, halign: 'center' },
+          3: { cellWidth: 25, halign: 'center', fontStyle: 'bold' },
+          4: { cellWidth: 55 },
+          5: { cellWidth: 55 },
+          6: { halign: 'center' },
+        },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+      });
+    }
+  }
+
+  // Bloc de signature officiel EPST en bas de la dernière page
+  const finalY = (doc as any).lastAutoTable?.finalY || 170;
+  let signatureY = finalY + 12;
+  if (signatureY > pageHeight - 35) {
+    doc.addPage('a4', 'l');
+    signatureY = 25;
+  }
+  doc.setFontSize(8.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(71, 85, 105);
+  const colW = (pageWidth - 2 * margin) / 3;
+  doc.text('Le Délégué de Classe', margin + colW * 0.5, signatureY, { align: 'center' });
+  doc.text('Le Professeur Titulaire', margin + colW * 1.5, signatureY, { align: 'center' });
+  doc.text('Le Préfet des Études / Direction', margin + colW * 2.5, signatureY, { align: 'center' });
+
+  doc.setFontSize(7.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(148, 163, 184);
+  doc.text('(Signature)', margin + colW * 0.5, signatureY + 12, { align: 'center' });
+  doc.text('(Signature)', margin + colW * 1.5, signatureY + 12, { align: 'center' });
+  doc.text('(Sceau & Visa Officiel)', margin + colW * 2.5, signatureY + 12, { align: 'center' });
+
   const pdfData = doc.output('datauristring').split(',')[1];
-  const defaultName = `emploi_du_temps_${profile.toLowerCase()}_${new Date().toISOString().slice(0, 10)}.pdf`;
+  const defaultName = `emploi_du_temps_${job.exportFormat.toLowerCase()}_${profile.toLowerCase()}_${new Date().toISOString().slice(0, 10)}.pdf`;
 
   // Electron : enregistrer via le système natif
   if ((window as any).electronAPI?.saveFile) {
