@@ -964,7 +964,28 @@ export class LocalDatabaseService {
 
   // ── ANNEES SCOLAIRES (SQLITE EXCLUSIF) ────────────────────────────────────
   public static async getSchoolYears(): Promise<AnneeScolaireConfig[]> {
-    return safeElectronCall<AnneeScolaireConfig[]>(() => api()?.getSchoolYears(), 'schoolYears');
+    const raw = await safeElectronCall<AnneeScolaireConfig[]>(() => api()?.getSchoolYears(), 'schoolYears');
+    const safeParseArrayProp = (val: any) => {
+      if (Array.isArray(val)) return val;
+      if (typeof val === 'string') {
+        try {
+          const p = JSON.parse(val);
+          return Array.isArray(p) ? p : [];
+        } catch {
+          return [];
+        }
+      }
+      return [];
+    };
+    return (Array.isArray(raw) ? raw : []).map(y => ({
+      ...y,
+      cycles: safeParseArrayProp(y.cycles),
+      options: safeParseArrayProp(y.options),
+      salles: safeParseArrayProp(y.salles),
+      semestres: safeParseArrayProp(y.semestres),
+      periodes: safeParseArrayProp(y.periodes),
+      fraisAnnexes: safeParseArrayProp(y.fraisAnnexes),
+    }));
   }
 
   public static async addSchoolYear(year: AnneeScolaireConfig): Promise<AnneeScolaireConfig | null> {
@@ -1541,7 +1562,20 @@ export class LocalDatabaseService {
     const targetYearId = yearId;
     // Récupérer toutes les factures : le filtre SQL par school_year_id est parfois
     // inopérant sur les anciennes données (colonne null), on filtre en JS.
-    let invoices = await safeElectronCall<FactureEleve[]>(() => api()?.getInvoices(), 'invoices');
+    const normalizeInvoices = (list: FactureEleve[]): FactureEleve[] =>
+      (Array.isArray(list) ? list : []).map(inv => {
+        let lignes = inv.lignes;
+        if (typeof lignes === 'string') {
+          try { lignes = JSON.parse(lignes); } catch { lignes = []; }
+        }
+        return {
+          ...inv,
+          lignes: Array.isArray(lignes) ? lignes : [],
+        };
+      });
+
+    let rawInvoices = await safeElectronCall<FactureEleve[]>(() => api()?.getInvoices(), 'invoices');
+    let invoices: FactureEleve[] = normalizeInvoices(rawInvoices || []);
 
     const eleves = await this.getEleves();
     const activeYear = years.find(y => y.statut === 'EN_COURS') || years[0];
@@ -1556,7 +1590,8 @@ export class LocalDatabaseService {
     const hasMissingInvoices = activeYearStudents.some(e => !existingStudentIds.has(e.id));
     if (hasMissingInvoices && !syncingInvoices) {
       await this.syncStudentInvoices();
-      invoices = await safeElectronCall<FactureEleve[]>(() => api()?.getInvoices(), 'invoices');
+      const refreshed = await safeElectronCall<FactureEleve[]>(() => api()?.getInvoices(), 'invoices');
+      invoices = normalizeInvoices(refreshed || []);
     }
 
     const user = this.getCurrentUser();
@@ -1663,7 +1698,17 @@ export class LocalDatabaseService {
   }
 
   public static async getPayments(invoiceId?: string): Promise<TransactionPaiement[]> {
-    let items = await safeElectronCall<TransactionPaiement[]>(() => api()?.getPayments(invoiceId), 'payments');
+    let rawItems = await safeElectronCall<TransactionPaiement[]>(() => api()?.getPayments(invoiceId), 'payments');
+    let items: TransactionPaiement[] = (Array.isArray(rawItems) ? rawItems : []).map(p => {
+      let allocations = p.allocations;
+      if (typeof allocations === 'string') {
+        try { allocations = JSON.parse(allocations); } catch { allocations = []; }
+      }
+      return {
+        ...p,
+        allocations: Array.isArray(allocations) ? allocations : [],
+      };
+    });
     const assignedClasses = await this.getCurrentUserAssignedClasses();
     if (invoiceId) {
       const invoicePayments = items.filter(p => p.invoiceId === invoiceId);
@@ -1853,7 +1898,17 @@ export class LocalDatabaseService {
 
   // ── TYPES DE FRAIS ────────────────────────────────────────────────────────
   public static async getFeeTypes(yearId?: string): Promise<TypeFraisScolaire[]> {
-    const items = await safeElectronCall<TypeFraisScolaire[]>(() => api()?.getFeeTypes(yearId), 'feeTypes');
+    const rawItems = await safeElectronCall<TypeFraisScolaire[]>(() => api()?.getFeeTypes(yearId), 'feeTypes');
+    const items = (Array.isArray(rawItems) ? rawItems : []).map(f => {
+      let tranches = f.tranches;
+      if (typeof tranches === 'string') {
+        try { tranches = JSON.parse(tranches); } catch { tranches = undefined; }
+      }
+      return {
+        ...f,
+        tranches: Array.isArray(tranches) ? tranches : undefined,
+      };
+    });
     return yearId ? items.filter(f => f.anneeScolaireId === yearId || f.schoolYearId === yearId) : items;
   }
 
@@ -2068,7 +2123,17 @@ export class LocalDatabaseService {
 
   // ── ÉCRITURES COMPTABLES ──────────────────────────────────────────────────
   public static async getEcritures(filters?: { compteId?: string; journalId?: string; dateFrom?: string; dateTo?: string }): Promise<EcritureComptable[]> {
-    return safeElectronCall<EcritureComptable[]>(() => api()?.getEcritures(filters), 'ecritures');
+    const raw = await safeElectronCall<EcritureComptable[]>(() => api()?.getEcritures(filters), 'ecritures');
+    return (Array.isArray(raw) ? raw : []).map(e => {
+      let lignes = e.lignes;
+      if (typeof lignes === 'string') {
+        try { lignes = JSON.parse(lignes); } catch { lignes = []; }
+      }
+      return {
+        ...e,
+        lignes: Array.isArray(lignes) ? lignes : [],
+      };
+    });
   }
 
   public static async addEcriture(e: EcritureComptable): Promise<EcritureComptable | null> {

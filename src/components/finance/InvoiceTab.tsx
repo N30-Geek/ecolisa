@@ -1742,8 +1742,16 @@ export const InvoiceDetailModal: React.FC<{
   onViewReceipt?: (payment: TransactionPaiement) => void;
 }> = ({ invoice, payments, feeTypes, onClose, onPay, onViewReceipt }) => {
   const { config, currency, exchangeRate, format } = useSchoolConfig();
-  const invTotal = getInvoiceTotal(invoice, currency);
-  const invPaid = payments.reduce((a, p) => a + getPaymentAmount(p, currency), 0);
+  const invoiceLines: LigneFacture[] = useMemo(() => {
+    let raw = invoice?.lignes;
+    if (typeof raw === 'string') {
+      try { raw = JSON.parse(raw); } catch { raw = []; }
+    }
+    return Array.isArray(raw) ? raw : [];
+  }, [invoice?.lignes]);
+
+  const invTotal = getInvoiceTotal({ ...invoice, lignes: invoiceLines }, currency);
+  const invPaid = (Array.isArray(payments) ? payments : []).reduce((a, p) => a + getPaymentAmount(p, currency), 0);
   const remaining = Math.max(0, invTotal - invPaid);
 
   const [activeTab, setActiveTab] = useState<'a4' | 'ticket' | 'details'>('a4');
@@ -2108,7 +2116,7 @@ export const InvoiceDetailModal: React.FC<{
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 border-b border-slate-300">
-                    {(invoice.lignes || []).map((l, idx) => (
+                    {invoiceLines.map((l, idx) => (
                       <tr key={idx} className={idx % 2 === 1 ? 'bg-slate-50' : ''}>
                         <td className="p-2.5 font-bold text-slate-900">{l.nom}</td>
                         <td className="p-2.5 text-slate-600 font-medium">{l.categorie?.replace(/_/g, ' ') || 'Frais'}</td>
@@ -2117,7 +2125,7 @@ export const InvoiceDetailModal: React.FC<{
                         </td>
                       </tr>
                     ))}
-                    {(!invoice.lignes || invoice.lignes.length === 0) && (
+                    {invoiceLines.length === 0 && (
                       <tr>
                         <td colSpan={3} className="p-4 text-center text-slate-400 italic">
                           Frais d'écolage annuel / Minerval standard
@@ -2237,7 +2245,7 @@ export const InvoiceDetailModal: React.FC<{
             {/* LIGNES DE FRAIS */}
             <div style={{ borderBottom: '1px dashed #000', paddingBottom: '6px', marginBottom: '6px' }}>
               <div style={{ fontSize: '9.5px', fontWeight: 900, textAlign: 'center', marginBottom: '4px' }}>— FRAIS FACTURÉS —</div>
-              {(invoice.lignes || []).map((l, idx) => (
+              {invoiceLines.map((l, idx) => (
                 <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2.5px', fontSize: '10.5px' }}>
                   <span style={{ fontWeight: 700, flex: 1, paddingRight: '4px' }}>• {l.nom}</span>
                   <span style={{ fontWeight: 900 }}>{format(l.montant, l.devise || invoice.devise || currency)}</span>
@@ -2303,7 +2311,7 @@ export const InvoiceDetailModal: React.FC<{
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider mb-2 text-slate-500">Lignes de facturation</h4>
               <div className="rounded-none border overflow-hidden divide-y" style={{ borderColor: 'var(--border)' }}>
-                {(invoice.lignes || []).map((l, idx) => (
+                {invoiceLines.map((l, idx) => (
                   <div key={idx} className="flex items-center justify-between p-3 text-xs" style={{ background: idx % 2 ? 'var(--bg-sunken)' : 'transparent' }}>
                     <div>
                       <p className="font-bold" style={{ color: 'var(--text-primary)' }}>{l.nom}</p>
@@ -2312,7 +2320,7 @@ export const InvoiceDetailModal: React.FC<{
                     <span className="font-mono font-bold" style={{ color: 'var(--text-primary)' }}>{format(l.montant, l.devise || invoice.devise || currency)}</span>
                   </div>
                 ))}
-                {(!invoice.lignes || invoice.lignes.length === 0) && (
+                {invoiceLines.length === 0 && (
                   <div className="p-4 text-center text-xs text-slate-400">Aucune ligne détaillée enregistrée.</div>
                 )}
               </div>

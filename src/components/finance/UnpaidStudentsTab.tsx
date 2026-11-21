@@ -94,9 +94,14 @@ export const UnpaidStudentsTab: React.FC<UnpaidStudentsTabProps> = ({ activeScho
   };
 
   const getFeeTypeNames = (inv: FactureEleve) => {
-    if (inv.lignes && inv.lignes.length > 0) {
+    let raw = inv.lignes;
+    if (typeof raw === 'string') {
+      try { raw = JSON.parse(raw); } catch { raw = []; }
+    }
+    const lines = Array.isArray(raw) ? raw : [];
+    if (lines.length > 0) {
       const names = new Set<string>();
-      inv.lignes.forEach(l => {
+      lines.forEach(l => {
         const ft = feeTypes.find(f => f.id === l.feeTypeId);
         names.add(ft?.nom || l.nom || 'Frais');
       });

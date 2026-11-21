@@ -1358,15 +1358,68 @@ const jp = (v, fb='[]') => { try { return JSON.parse(v||fb); } catch { return JS
 
 function mapUser(r) { return { id:r.id, email:r.email, nom:r.nom, prenom:r.prenom, role:r.role, pinCode:r.pin_code, avatarUrl:r.avatar_url, statut:r.statut, telephone:r.telephone, creeLe:r.cree_le, derniereConnexion:r.derniere_connexion }; }
 function mapSalle(r) { return { id:r.id, codeSalle:r.code_salle, nomSalle:r.nom_salle, capacite:r.capacite||45, cycleCode:r.cycle_code, batiment:r.batiment, statut:r.statut||'DISPONIBLE' }; }
-function mapYear(r) { return { id:r.id, nom:r.nom, statut:r.statut, debut:r.debut, fin:r.fin, nombreElevesTotal:r.nombre_eleves_total||0, fraisInscription:r.frais_inscription||0, fraisConnexion:r.frais_connexion||0, fraisReinscription:r.frais_reinscription||0, fraisCarte:r.frais_carte||0, fraisAnnexes:jp(r.frais_annexes_json), cycles:jp(r.cycles_json), options:jp(r.options_json), salles:jp(r.salles_json), semestres:jp(r.semestres_json), periodes:jp(r.periodes_json) }; }
+function mapYear(r) {
+  const norm = (v) => {
+    let p = jp(v, '[]');
+    if (typeof p === 'string') {
+      try { p = JSON.parse(p); } catch { p = []; }
+    }
+    return Array.isArray(p) ? p : [];
+  };
+  return {
+    id: r.id,
+    nom: r.nom,
+    statut: r.statut,
+    debut: r.debut,
+    fin: r.fin,
+    nombreElevesTotal: r.nombre_eleves_total || 0,
+    fraisInscription: r.frais_inscription || 0,
+    fraisConnexion: r.frais_connexion || 0,
+    fraisReinscription: r.frais_reinscription || 0,
+    fraisCarte: r.frais_carte || 0,
+    fraisAnnexes: norm(r.frais_annexes_json),
+    cycles: norm(r.cycles_json),
+    options: norm(r.options_json),
+    salles: norm(r.salles_json),
+    semestres: norm(r.semestres_json),
+    periodes: norm(r.periodes_json)
+  };
+}
 function mapClass(r) { return { id:r.id, cycleId:r.cycle_id, schoolYearId:r.school_year_id, optionCode:r.option_code, salleCode:r.salle_code, nom:r.nom, salle:r.salle, nombreEleves:r.nombre_eleves||0, capacite:r.capacite||45, professeurTitulaire:r.professeur_titulaire }; }
 function mapEleve(r) { const b={id:r.id,registrationNumber:r.registration_number,prenom:r.prenom,nom:r.nom,postnom:r.postnom,sexe:r.sexe,dateNaissance:r.date_naissance,lieuNaissance:r.lieu_naissance,classId:r.class_id,schoolYearId:r.school_year_id,statut:r.statut,photoUrl:r.photo_url,nomParent:r.nom_parent,...(r.contact_parent?{telephoneParent:r.contact_parent}:{}),adresse:r.adresse}; try{return{...b,...JSON.parse(r.data_json||'{}')};}catch{return b;} }
-function mapInvoice(r) { const b={id:r.id,eleveId:r.eleve_id,schoolYearId:r.school_year_id,montantTotal:r.montant_total,montantPaye:r.montant_paye,statut:r.statut,dateEcheance:r.date_echeance}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
+function mapInvoice(r) {
+  const b = {
+    id: r.id,
+    eleveId: r.eleve_id,
+    schoolYearId: r.school_year_id,
+    montantTotal: r.montant_total,
+    montantPaye: r.montant_paye,
+    statut: r.statut,
+    dateEcheance: r.date_echeance
+  };
+  let extra = {};
+  try { extra = JSON.parse(r.data_json || '{}'); } catch {}
+  const res = { ...extra, ...b };
+  if (typeof res.lignes === 'string') {
+    try { res.lignes = JSON.parse(res.lignes); } catch { res.lignes = []; }
+  }
+  if (!Array.isArray(res.lignes)) {
+    res.lignes = [];
+  }
+  return res;
+}
 function mapPayment(r) {
   let extra = {};
   try { extra = JSON.parse(r.data_json || '{}'); } catch {}
   const devise = extra.devise || 'USD';
   const montant = r.montant != null ? r.montant : (extra.montantPaye != null ? extra.montantPaye : (extra.montant || 0));
+  let allocations = extra.allocations;
+  if (typeof allocations === 'string') {
+    try { allocations = JSON.parse(allocations); } catch { allocations = []; }
+  }
+  if (!Array.isArray(allocations)) {
+    allocations = [];
+  }
   const b = {
     id: r.id,
     invoiceId: r.invoice_id || extra.invoiceId,
@@ -1383,7 +1436,8 @@ function mapPayment(r) {
     encaissePar: r.encaisse_par || extra.encaissePar || extra.nomCaissier,
     nomCaissier: extra.nomCaissier || r.encaisse_par || extra.encaissePar,
     nomEleve: extra.nomEleve,
-    registrationNumber: extra.registrationNumber
+    registrationNumber: extra.registrationNumber,
+    allocations: allocations
   };
   return { ...extra, ...b };
 }
@@ -1424,7 +1478,31 @@ function mapSubject(r) {
   }
 }
 
-function mapFeeType(r) { const b={id:r.id,code:r.code,nom:r.nom,categorie:r.categorie,montant:r.montant,devise:r.devise||'USD',obligatoire:!!r.obligatoire,portee:r.portee,schoolYearId:r.school_year_id,modePaiement:r.mode_paiement||'UNIQUE',nombreTranches:r.nombre_tranches||1}; try{return{...JSON.parse(r.data_json||'{}'),...b};}catch{return b;} }
+function mapFeeType(r) {
+  const b = {
+    id: r.id,
+    code: r.code,
+    nom: r.nom,
+    categorie: r.categorie,
+    montant: r.montant,
+    devise: r.devise || 'USD',
+    obligatoire: !!r.obligatoire,
+    portee: r.portee,
+    schoolYearId: r.school_year_id,
+    modePaiement: r.mode_paiement || 'UNIQUE',
+    nombreTranches: r.nombre_tranches || 1
+  };
+  let extra = {};
+  try { extra = JSON.parse(r.data_json || '{}'); } catch {}
+  const res = { ...extra, ...b };
+  if (typeof res.tranches === 'string') {
+    try { res.tranches = JSON.parse(res.tranches); } catch { res.tranches = undefined; }
+  }
+  if (!Array.isArray(res.tranches)) {
+    res.tranches = undefined;
+  }
+  return res;
+}
 function mapCashOp(r) {
   let extra = {};
   try { extra = JSON.parse(r.data_json || '{}'); } catch {}

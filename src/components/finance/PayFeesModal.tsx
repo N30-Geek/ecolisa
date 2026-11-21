@@ -306,20 +306,27 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
     let paid = 0;
     for (const p of invPayments) {
       const pAmount = convertCurrency(p.montantPaye, p.devise, target, exchangeRate);
-      if (!p.allocations || p.allocations.length === 0) {
+      const rawAllocs = p.allocations;
+      const allocs = Array.isArray(rawAllocs)
+        ? rawAllocs
+        : (typeof rawAllocs === 'string'
+            ? (() => { try { const parsed = JSON.parse(rawAllocs); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })()
+            : []);
+
+      if (allocs.length === 0) {
         // Paiement global : prorata
         if (invTotal > 0.001) paid += (pAmount * lineTotal) / invTotal;
         continue;
       }
-      const alloc = p.allocations.find(a =>
-        a.feeTypeId === l.feeTypeId &&
+      const alloc = allocs.find(a =>
+        a && a.feeTypeId === l.feeTypeId &&
         (l.trancheId ? a.trancheId === l.trancheId : !a.trancheId)
       );
       if (alloc) {
         paid += convertCurrency(alloc.montant, p.devise, target, exchangeRate);
       } else {
         // Partie non allouée de ce paiement, répartie au prorata
-        const allocatedToOtherLines = p.allocations.reduce((sum, a) =>
+        const allocatedToOtherLines = allocs.reduce((sum, a) =>
           sum + convertCurrency(a.montant, p.devise, target, exchangeRate), 0);
         const unallocated = Math.max(0, pAmount - allocatedToOtherLines);
         if (invTotal > 0.001) paid += (unallocated * lineTotal) / invTotal;
@@ -380,7 +387,12 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
 
     // 1. Lignes de facture impayées réelles (source de vérité prioritaire)
     for (const inv of studentInvoices) {
-      for (const l of inv.lignes || []) {
+      let rawLignes = inv.lignes;
+      if (typeof rawLignes === 'string') {
+        try { rawLignes = JSON.parse(rawLignes); } catch { rawLignes = []; }
+      }
+      const invLines = Array.isArray(rawLignes) ? rawLignes : [];
+      for (const l of invLines) {
         const bal = lineBalance(inv, l);
         if (bal.remaining <= 0.001) continue;
         const fee = feeTypes.find(ft => ft.id === l.feeTypeId);
@@ -402,7 +414,16 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
           continue;
         }
 
-        const matchedTranche = fee?.tranches?.find(t => t.id === l.trancheId);
+        let matchedTranche: FraisTranche | undefined = undefined;
+        if (fee) {
+          let rawTranches: any = fee.tranches;
+          if (typeof rawTranches === 'string') {
+            try { rawTranches = JSON.parse(rawTranches); } catch { rawTranches = undefined; }
+          }
+          if (Array.isArray(rawTranches)) {
+            matchedTranche = rawTranches.find((t: any) => t && t.id === l.trancheId);
+          }
+        }
         const tranche: FraisTranche = matchedTranche
           ? { ...matchedTranche }
           : {

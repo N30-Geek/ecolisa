@@ -3,6 +3,19 @@ import { convertCurrency, roundMoney, getCurrencyUnit } from './currency';
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+export const safeParseArray = <T>(val: any): T[] => {
+  if (Array.isArray(val)) return val;
+  if (typeof val === 'string') {
+    try {
+      const p = JSON.parse(val);
+      return Array.isArray(p) ? p : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+};
+
 /**
  * Calcule le montant total d'une facture dans la devise cible.
  * Privilégie le recalcul à partir des lignes si elles existent (plus fiable).
@@ -14,8 +27,9 @@ export const getInvoiceTotal = (
   targetCurrency: string
 ): number => {
   const target = (targetCurrency || 'USD').toUpperCase().trim();
-  const lignes = invoice.lignes?.filter((l): l is LigneFacture => !!l && typeof l.montant === 'number');
-  if (lignes && lignes.length > 0) {
+  const safeLignes = safeParseArray<LigneFacture>(invoice.lignes);
+  const lignes = safeLignes.filter((l): l is LigneFacture => !!l && typeof l.montant === 'number');
+  if (lignes.length > 0) {
     const sum = lignes.reduce((acc, l) => {
       const source = (l.devise || invoice.devise || 'USD').toUpperCase().trim();
       const val = source === target ? l.montant : convertCurrency(l.montant, source, target);
@@ -40,11 +54,13 @@ export const getInvoicePaid = (
   targetCurrency: string
 ): number => {
   const target = (targetCurrency || 'USD').toUpperCase().trim();
-  const invoicePayments = payments.filter(p => p.invoiceId === invoice.id);
+  const safePayments = Array.isArray(payments) ? payments : [];
+  const invoicePayments = safePayments.filter(p => p.invoiceId === invoice.id);
   const sum = invoicePayments.reduce((acc, p) => {
     const pDev = (p.devise || invoice.devise || 'USD').toUpperCase().trim();
-    if (p.allocations && p.allocations.length > 0) {
-      return acc + p.allocations.reduce((a, alloc) => {
+    const allocs = safeParseArray<any>(p.allocations);
+    if (allocs.length > 0) {
+      return acc + allocs.reduce((a, alloc) => {
         const val = pDev === target ? alloc.montant : convertCurrency(alloc.montant, pDev, target);
         return a + val;
       }, 0);
@@ -69,9 +85,10 @@ export const getPaymentAmount = (
     return roundMoney(payment.montantPaye, target);
   }
   const fromMontantPaye = roundMoney(convertCurrency(payment.montantPaye, source, target), target);
-  if (payment.allocations && payment.allocations.length > 0) {
+  const allocs = safeParseArray<any>(payment.allocations);
+  if (allocs.length > 0) {
     const fromAllocations = roundMoney(
-      payment.allocations.reduce((a, alloc) => a + convertCurrency(alloc.montant, source, target), 0),
+      allocs.reduce((a, alloc) => a + convertCurrency(alloc.montant, source, target), 0),
       target
     );
     if (fromAllocations > getCurrencyUnit(target) / 2 && Math.abs(fromAllocations - fromMontantPaye) > getCurrencyUnit(target)) {
@@ -135,8 +152,9 @@ export const getStudentTotalDue = (
   targetCurrency: string
 ): number => {
   const byFeeTranche = new Map<string, number>();
-  for (const inv of invoices) {
-    const lignes = inv.lignes?.filter((l): l is LigneFacture => !!l && typeof l.montant === 'number') || [];
+  for (const inv of (Array.isArray(invoices) ? invoices : [])) {
+    const rawLignes = safeParseArray<LigneFacture>(inv.lignes);
+    const lignes = rawLignes.filter((l): l is LigneFacture => !!l && typeof l.montant === 'number');
     if (lignes.length > 0) {
       for (const l of lignes) {
         const key = `${l.feeTypeId}:${l.trancheId || ''}`;
@@ -169,19 +187,32 @@ export interface PaymentAllocationSummary {
  */
 export const getPaymentAllocationsSummary = (
   payment: TransactionPaiement,
-  feeTypes: TypeFraisScolaire[],
+  feeTypes: TypeFraisScolaire[] = [],
   invoice?: FactureEleve
 ): PaymentAllocationSummary[] => {
-  const allocs = payment.allocations && payment.allocations.length > 0
-    ? payment.allocations
+  let rawAllocs: any = payment.allocations;
+  if (typeof rawAllocs === 'string') {
+    try { rawAllocs = JSON.parse(rawAllocs); } catch { rawAllocs = []; }
+  }
+  const allocs = Array.isArray(rawAllocs) && rawAllocs.length > 0
+    ? rawAllocs
     : [{ feeTypeId: '', trancheId: undefined, montant: payment.montantPaye || 0 }];
 
+  const safeFeeTypes = Array.isArray(feeTypes) ? feeTypes : [];
+
   return allocs.map(a => {
-    const feeType = feeTypes.find(f => f.id === a.feeTypeId);
-    const matchedTranche = feeType?.tranches?.find(t => t.id === a.trancheId);
+    const feeType = safeFeeTypes.find(f => f.id === a.feeTypeId);
+    let rawTranches: any = feeType?.tranches;
+    if (typeof rawTranches === 'string') {
+      try { rawTranches = JSON.parse(rawTranches); } catch { rawTranches = []; }
+    }
+    const matchedTranche = Array.isArray(rawTranches)
+      ? rawTranches.find((t: any) => t && t.id === a.trancheId)
+      : undefined;
 
     // Recherche dans les lignes de la facture si le type de frais n'a pas été trouvé
-    const line = invoice?.lignes?.find(l =>
+    const safeLines = Array.isArray(invoice?.lignes) ? invoice.lignes : [];
+    const line = safeLines.find(l =>
       l.feeTypeId === a.feeTypeId &&
       (a.trancheId ? l.trancheId === a.trancheId : !l.trancheId)
     );

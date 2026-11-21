@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -18,7 +18,7 @@ import {
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { getInvoiceTotal, getPaymentAmount } from '../../utils/financeCalculations';
-import type { FactureEleve, Eleve, TransactionPaiement, TypeFraisScolaire, HistoriqueEnvoiFacture } from '../../types';
+import type { FactureEleve, Eleve, TransactionPaiement, TypeFraisScolaire, HistoriqueEnvoiFacture, LigneFacture } from '../../types';
 
 const uuid = () => {
   if (typeof window !== 'undefined' && (window as any).crypto?.randomUUID) {
@@ -37,8 +37,16 @@ interface InvoiceSendModalProps {
 
 export const InvoiceSendModal: React.FC<InvoiceSendModalProps> = ({ invoice, student, payments = [], feeTypes = [], onClose }) => {
   const { config, currency, format } = useSchoolConfig();
-  const invTotal = getInvoiceTotal(invoice, currency);
-  const invPaid = payments.reduce((a, p) => a + getPaymentAmount(p, currency), 0);
+  const invoiceLines: LigneFacture[] = useMemo(() => {
+    let raw = invoice?.lignes;
+    if (typeof raw === 'string') {
+      try { raw = JSON.parse(raw); } catch { raw = []; }
+    }
+    return Array.isArray(raw) ? raw : [];
+  }, [invoice?.lignes]);
+
+  const invTotal = getInvoiceTotal({ ...invoice, lignes: invoiceLines }, currency);
+  const invPaid = (Array.isArray(payments) ? payments : []).reduce((a, p) => a + getPaymentAmount(p, currency), 0);
   const remaining = Math.max(0, invTotal - invPaid);
 
   const printRef = useRef<HTMLDivElement>(null);
@@ -350,13 +358,18 @@ export const InvoiceSendModal: React.FC<InvoiceSendModalProps> = ({ invoice, stu
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 border-b border-slate-300">
-                  {(invoice.lignes || []).map((l, idx) => (
+                  {invoiceLines.map((l, idx) => (
                     <tr key={idx} className="even:bg-slate-50">
                       <td className="p-2.5 font-bold text-slate-900">{l.nom}</td>
                       <td className="p-2.5 text-slate-600 font-medium">{l.categorie?.replace(/_/g, ' ')}</td>
                       <td className="p-2.5 text-right font-mono font-black text-slate-900">{format(l.montant, l.devise || invoice.devise)}</td>
                     </tr>
                   ))}
+                  {invoiceLines.length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="p-3 text-center text-slate-400 italic">Frais d'écolage standard</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

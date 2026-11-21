@@ -403,7 +403,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
               </div>
             </div>
             <div>
-              <p className="text-2xl font-semibold text-emerald-600 dark:text-emerald-400">{(selectedYear?.cycles || []).length} <span className="text-xs font-bold text-slate-500">cycles</span></p>
+              <p className="text-2xl font-semibold text-emerald-600 dark:text-emerald-400">{(Array.isArray(selectedYear?.cycles) ? selectedYear.cycles : []).length} <span className="text-xs font-bold text-slate-500">cycles</span></p>
               <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium mt-1">{displayOptions.length} option(s) EPST associée(s) à l'année</p>
             </div>
           </div>
@@ -416,7 +416,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
               </div>
             </div>
             <div>
-              <p className="text-2xl font-semibold text-amber-600 dark:text-amber-400">{selectedYear.salles ? selectedYear.salles.length : 0} <span className="text-xs font-bold text-slate-500">salles</span></p>
+              <p className="text-2xl font-semibold text-amber-600 dark:text-amber-400">{Array.isArray(selectedYear.salles) ? selectedYear.salles.length : 0} <span className="text-xs font-bold text-slate-500">salles</span></p>
               <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium mt-1">Capacité maximale : {totalRoomCapacity || 0} places physiques</p>
             </div>
           </div>
@@ -581,14 +581,14 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                   {/* Cycles actifs et options */}
                   <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--border)' }}>
                     <div className="flex flex-wrap gap-1.5">
-                      {(y.cycles || []).map(c => (
+                      {(Array.isArray(y.cycles) ? y.cycles : []).map(c => (
                         <span key={c.id} className="px-2 py-1 rounded-none text-[10px] font-semibold border bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30">
                           {c.nom}
                         </span>
                       ))}
-                      {(y.options || []).length > 0 && (
+                      {(Array.isArray(y.options) ? y.options : []).length > 0 && (
                         <span className="px-2 py-1 rounded-none text-[10px] font-semibold border bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
-                          {(y.options || []).length} option(s)
+                          {(Array.isArray(y.options) ? y.options : []).length} option(s)
                         </span>
                       )}
                     </div>
@@ -597,11 +597,11 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                   <div className="space-y-1.5 mt-3 pt-3 border-t text-xs" style={{ borderColor: 'var(--border)' }}>
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="text-slate-500 dark:text-slate-400 font-medium">Salles Physiques :</span>
-                      <span className="font-bold text-indigo-600 dark:text-indigo-400">{y.salles ? y.salles.length : 0} salles</span>
+                      <span className="font-bold text-indigo-600 dark:text-indigo-400">{Array.isArray(y.salles) ? y.salles.length : 0} salles</span>
                     </div>
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="text-slate-500 dark:text-slate-400 font-medium">Découpage :</span>
-                      <span className="font-bold" style={{ color: 'var(--text-primary)' }}>{y.semestres ? y.semestres.length : 2} Semestres</span>
+                      <span className="font-bold" style={{ color: 'var(--text-primary)' }}>{Array.isArray(y.semestres) ? y.semestres.length : 2} Semestres</span>
                     </div>
                   </div>
                 </div>
@@ -700,7 +700,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                 <div className="flex items-center justify-between">
                   <div>
                     <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Cycles Scolaires ({(selectedYear.cycles || []).length})
+                      Cycles Scolaires ({(Array.isArray(selectedYear.cycles) ? selectedYear.cycles : []).length})
                     </h4>
                     <p className="text-xs text-slate-500 dark:text-slate-400">Maternelle, Primaire, Secondaire CTEB, Humanités</p>
                   </div>
@@ -753,7 +753,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {(selectedYear.cycles || []).map(cyc => (
+                  {(Array.isArray(selectedYear.cycles) ? selectedYear.cycles : []).map(cyc => (
                     <div key={cyc.id} className="p-3.5 rounded-none border space-y-2 relative group" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
                       <div className="flex items-center justify-between">
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-none bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
@@ -920,7 +920,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                   ))}
                 </div>
 
-                {(selectedYear?.salles || []).length > 0 && (
+                {(Array.isArray(selectedYear?.salles) ? selectedYear.salles : []).length > 0 && (
                   <Pagination
                     currentPage={sallesPagination.page}
                     totalPages={sallesPagination.totalPages}

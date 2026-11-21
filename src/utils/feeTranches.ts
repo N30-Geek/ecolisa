@@ -116,8 +116,12 @@ export const getTranchesForFee = (
   anneeDebut?: string,
   anneeFin?: string
 ): FraisTranche[] => {
-  if (ft.tranches && ft.tranches.length > 0) {
-    return [...ft.tranches].sort((a, b) => a.ordre - b.ordre);
+  let rawTranches: any = ft.tranches;
+  if (typeof rawTranches === 'string') {
+    try { rawTranches = JSON.parse(rawTranches); } catch { rawTranches = undefined; }
+  }
+  if (Array.isArray(rawTranches) && rawTranches.length > 0) {
+    return [...rawTranches].sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
   }
   if (!ft.modePaiement || ft.modePaiement === 'UNIQUE') {
     return [{
@@ -157,9 +161,18 @@ export const getNextUnpaidDueTranche = (
   const tranches = getTranchesForFee(ft, anneeDebut, anneeFin);
   if (!tranches.length) return { tranche: null, alreadyInvoiced: false };
 
+  // Helper pour extraire les lignes de manière sûre (array ou string JSON)
+  const getSafeLines = (inv: any): any[] => {
+    let raw = inv?.lignes;
+    if (typeof raw === 'string') {
+      try { raw = JSON.parse(raw); } catch { raw = []; }
+    }
+    return Array.isArray(raw) ? raw : [];
+  };
+
   // Si une facture globale sans trancheId existe, on évite de créer une facture mensuelle en doublon.
-  const hasLegacyInvoice = studentInvoices.some(inv =>
-    inv.lignes?.some(l => l.feeTypeId === ft.id && !l.trancheId)
+  const hasLegacyInvoice = (Array.isArray(studentInvoices) ? studentInvoices : []).some(inv =>
+    getSafeLines(inv).some(l => l && l.feeTypeId === ft.id && !l.trancheId)
   );
   if (hasLegacyInvoice) {
     return { tranche: null, alreadyInvoiced: true, legacyFullInvoice: true };
@@ -169,8 +182,8 @@ export const getNextUnpaidDueTranche = (
   now.setHours(23, 59, 59, 999);
 
   for (const t of tranches) {
-    const tInvoices = studentInvoices.filter(inv =>
-      inv.lignes?.some(l => l.feeTypeId === ft.id && l.trancheId === t.id)
+    const tInvoices = (Array.isArray(studentInvoices) ? studentInvoices : []).filter(inv =>
+      getSafeLines(inv).some(l => l && l.feeTypeId === ft.id && l.trancheId === t.id)
     );
 
     if (tInvoices.length > 0) {

@@ -51,7 +51,8 @@ function computeDefaults(existingYears: ExistingYearSummary[]) {
 
 // ─── Pré-remplissage depuis une année existante ───────────────────────────
 function parseFraisAnnexesToDraft(year: AnneeScolaireConfig): DraftFee[] {
-  return (year.fraisAnnexes || []).map(fa => {
+  const safeFrais = Array.isArray(year.fraisAnnexes) ? year.fraisAnnexes : [];
+  return safeFrais.map(fa => {
     const priorite = fa.obligatoire ? 'OBLIGATOIRE' : 'REPARTI';
     const categorie = (fa.typeFrais || 'AUTRE') as DraftFee['categorie'];
     let cycleCode: DraftFee['cycleCode'] = 'TOUS';
@@ -116,7 +117,8 @@ export const SchoolYearOnboardingWizard: React.FC<SchoolYearOnboardingWizardProp
       setStep(1);
 
       // Active les cycles présents dans l'année, sinon tous par défaut
-      const yearCycles = (editingYear.cycles || []).map(c => c.code as CodeCycleWizard).filter(Boolean);
+      const safeCycles = Array.isArray(editingYear.cycles) ? editingYear.cycles : [];
+      const yearCycles = safeCycles.map(c => c.code as CodeCycleWizard).filter(Boolean);
       const baseActive = {
         MATERNELLE: yearCycles.includes('MATERNELLE'),
         PRIMAIRE: yearCycles.includes('PRIMAIRE'),
