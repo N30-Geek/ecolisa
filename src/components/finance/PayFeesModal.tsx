@@ -190,6 +190,51 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
   );
   const yearId = activeYear?.id || '';
 
+  // Options pour sélection progressive
+  const cycleOptions = useMemo(() => [
+    { value: '', label: 'Tous les cycles' },
+    ...CYCLES.map(c => ({ value: c.value, label: c.label })),
+  ], []);
+
+  const classOptions = useMemo(() => {
+    const list = Array.from(new Set(classes.filter(c => !cycle || c.cycleId === cycle || (c as any).cycleCode === cycle).map(c => c.nom))).sort(naturalCompare);
+    return [
+      { value: '', label: 'Toutes les classes' },
+      ...list.map(n => {
+        const count = students.filter(s => s.nomClasse === n || s.classId === classes.find(c => c.nom === n)?.id).length;
+        return {
+          value: n,
+          label: n,
+          description: `${count} élève(s)`,
+        };
+      })
+    ];
+  }, [classes, cycle, students]);
+
+  const roomOptions = useMemo(() => {
+    const candidateRooms = new Set<string>();
+    if (className) {
+      classes.filter(c => c.nom === className).forEach(c => {
+        if (c.salle && c.salle.trim() && c.salle !== '—') candidateRooms.add(c.salle.trim());
+      });
+    } else {
+      classes.forEach(c => {
+        if (c.salle && c.salle.trim() && c.salle !== '—') candidateRooms.add(c.salle.trim());
+      });
+    }
+    const list = Array.from(candidateRooms).sort(naturalCompare);
+    return [
+      { value: '', label: 'Toutes les salles' },
+      ...list.map(r => ({ value: r, label: r, description: 'Salle physique' }))
+    ];
+  }, [classes, className]);
+
+  // Classe sélectionnée déclarée avant studentsWithDues pour éviter toute ReferenceError de TDZ
+  const selectedClass = useMemo(
+    () => classes.find(c => c.nom === className && (room ? c.salle === room : true)) || classes.find(c => c.nom === className),
+    [classes, className, room]
+  );
+
   // Liste des élèves avec le calcul de leur solde impayé pour la sélection et la file d'attente
   const studentsWithDues = useMemo(() => {
     if (!students.length || !invoices.length) return [];
@@ -237,48 +282,7 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
         return true;
       })
       .sort((a, b) => b.totalDue - a.totalDue);
-  }, [students, invoices, payments, currency, cycle, room, classes]);
-
-  // Options pour sélection progressive
-  const cycleOptions = useMemo(() => [
-    { value: '', label: 'Tous les cycles' },
-    ...CYCLES.map(c => ({ value: c.value, label: c.label })),
-  ], []);
-
-  const classOptions = useMemo(() => {
-    const list = Array.from(new Set(classes.filter(c => !cycle || c.cycleId === cycle || (c as any).cycleCode === cycle).map(c => c.nom))).sort(naturalCompare);
-    return [
-      { value: '', label: 'Toutes les classes' },
-      ...list.map(n => {
-        const count = students.filter(s => s.nomClasse === n || s.classId === classes.find(c => c.nom === n)?.id).length;
-        return {
-          value: n,
-          label: n,
-          description: `${count} élève(s)`,
-        };
-      })
-    ];
-  }, [classes, cycle, students]);
-
-  const roomOptions = useMemo(() => {
-    const candidateRooms = new Set<string>();
-    if (className) {
-      classes.filter(c => c.nom === className).forEach(c => {
-        if (c.salle && c.salle.trim() && c.salle !== '—') candidateRooms.add(c.salle.trim());
-      });
-    } else {
-      classes.forEach(c => {
-        if (c.salle && c.salle.trim() && c.salle !== '—') candidateRooms.add(c.salle.trim());
-      });
-    }
-    const list = Array.from(candidateRooms).sort(naturalCompare);
-    return [
-      { value: '', label: 'Toutes les salles' },
-      ...list.map(r => ({ value: r, label: r, description: 'Salle physique' }))
-    ];
-  }, [classes, className]);
-
-  const selectedClass = useMemo(() => classes.find(c => c.nom === className && (room ? c.salle === room : true)) || classes.find(c => c.nom === className), [classes, className, room]);
+  }, [students, invoices, payments, currency, cycle, room, classes, selectedClass]);
 
   const studentOptions = useMemo(() => {
     const list = students.filter(s => {
