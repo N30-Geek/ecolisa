@@ -4,6 +4,7 @@ import {
   Eye,
   CreditCard,
   Printer,
+  Receipt,
   AlertTriangle,
   Loader2,
 } from 'lucide-react';
@@ -52,6 +53,7 @@ export const UnpaidStudentsTab: React.FC<UnpaidStudentsTabProps> = ({ activeScho
   const [sortBy, setSortBy] = useState<string>('reste');
 
   const [viewInvoice, setViewInvoice] = useState<FactureEleve | null>(null);
+  const [viewInvoiceFormat, setViewInvoiceFormat] = useState<'a4' | 'ticket' | 'details'>('a4');
   const [payInvoice, setPayInvoice] = useState<FactureEleve | null>(null);
 
   useEffect(() => {
@@ -297,11 +299,18 @@ export const UnpaidStudentsTab: React.FC<UnpaidStudentsTabProps> = ({ activeScho
                   <td className="px-3 py-2 text-center">
                     <div className="flex items-center justify-center gap-1">
                       <button
-                        onClick={() => setViewInvoice(row.invoice)}
+                        onClick={() => { setViewInvoice(row.invoice); setViewInvoiceFormat('a4'); }}
                         className="p-1.5 rounded-lg hover:bg-slate-500/10 text-indigo-500"
-                        title="Voir la facture"
+                        title="Aperçu Facture A4 (Officiel)"
                       >
                         <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => { setViewInvoice(row.invoice); setViewInvoiceFormat('ticket'); }}
+                        className="p-1.5 rounded-lg hover:bg-slate-500/10 text-amber-500"
+                        title="Aperçu Facture Ticket POS (80mm)"
+                      >
+                        <Receipt className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => setPayInvoice(row.invoice)}
@@ -311,9 +320,9 @@ export const UnpaidStudentsTab: React.FC<UnpaidStudentsTabProps> = ({ activeScho
                         <CreditCard className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        onClick={() => window.print()}
-                        className="p-1.5 rounded-lg hover:bg-slate-500/10 text-amber-500"
-                        title="Imprimer rappel"
+                        onClick={() => { setViewInvoice(row.invoice); setViewInvoiceFormat('a4'); }}
+                        className="p-1.5 rounded-lg hover:bg-slate-500/10 text-slate-500"
+                        title="Imprimer / Exporter Facture"
                       >
                         <Printer className="w-3.5 h-3.5" />
                       </button>
@@ -339,6 +348,7 @@ export const UnpaidStudentsTab: React.FC<UnpaidStudentsTabProps> = ({ activeScho
           invoice={viewInvoice}
           payments={payments.filter(p => p.invoiceId === viewInvoice.id)}
           feeTypes={feeTypes}
+          initialTab={viewInvoiceFormat}
           onClose={() => setViewInvoice(null)}
           onPay={() => { setPayInvoice(viewInvoice); setViewInvoice(null); }}
         />

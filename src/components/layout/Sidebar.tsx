@@ -372,21 +372,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
   useEffect(() => {
     let isMounted = true;
     const loadCounts = async () => {
-      const [eleves, staff, years, invoices] = await Promise.all([
-        LocalDatabaseService.getEleves().catch(() => []),
-        LocalDatabaseService.getStaff().catch(() => []),
-        LocalDatabaseService.getSchoolYears().catch(() => []),
-        LocalDatabaseService.getInvoices().catch(() => []),
-      ]);
-      if (!isMounted) return;
-      const activeY = years.find(y => y.statut === 'EN_COURS') || years[0];
-      const unpaid = invoices.filter(i => i.statut !== 'PAYE').length;
-      setCounts({
-        eleves: eleves.length,
-        teachers: staff.filter(s => s.role === 'ENSEIGNANT').length,
-        yearName: activeY?.nom || '2025–2026',
-        unpaidInvoices: unpaid,
-      });
+      try {
+        const [eleves, staff, years, invoices] = await Promise.all([
+          LocalDatabaseService.getEleves().catch(() => []),
+          LocalDatabaseService.getStaff().catch(() => []),
+          LocalDatabaseService.getSchoolYears().catch(() => []),
+          LocalDatabaseService.getInvoices().catch(() => []),
+        ]);
+        if (!isMounted) return;
+        const safeYears = Array.isArray(years) ? years : [];
+        const safeEleves = Array.isArray(eleves) ? eleves : [];
+        const safeStaff = Array.isArray(staff) ? staff : [];
+        const safeInvoices = Array.isArray(invoices) ? invoices : [];
+
+        const activeY = safeYears.find(y => y && y.statut === 'EN_COURS') || safeYears[0];
+        const unpaid = safeInvoices.filter(i => i && i.statut !== 'PAYE').length;
+        setCounts({
+          eleves: safeEleves.length,
+          teachers: safeStaff.filter(s => s && s.role === 'ENSEIGNANT').length,
+          yearName: activeY?.nom || '2025–2026',
+          unpaidInvoices: unpaid,
+        });
+      } catch (err) {
+        console.warn('[Sidebar] Error loading counts:', err);
+      }
     };
     loadCounts();
     return () => { isMounted = false; };

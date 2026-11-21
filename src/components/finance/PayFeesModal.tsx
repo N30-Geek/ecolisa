@@ -5,6 +5,7 @@ import {
   CreditCard,
   Loader2,
   User,
+  Users,
   ReceiptText,
   Printer,
   Search,
@@ -40,6 +41,9 @@ import type {
   LigneFacture,
   FraisTranche,
 } from '../../types';
+
+const naturalCompare = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
 interface PayFeesModalProps {
   activeSchoolYear?: string;
@@ -186,6 +190,55 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
   );
   const yearId = activeYear?.id || '';
 
+  // Liste des élèves avec le calcul de leur solde impayé pour la sélection et la file d'attente
+  const studentsWithDues = useMemo(() => {
+    if (!students.length || !invoices.length) return [];
+    
+    const duesByStudent = new Map<string, { totalDue: number; unpaidCount: number }>();
+    
+    for (const inv of invoices) {
+      if (inv.statut === 'PAYE') continue;
+      const targetId = inv.eleveId || inv.studentId;
+      if (!targetId) continue;
+      
+      const invTotal = getInvoiceTotal(inv, currency);
+      const invPaid = getInvoicePaid(inv, payments, currency);
+      const rem = Math.max(0, invTotal - invPaid);
+      if (rem <= 0.01) continue;
+      
+      const current = duesByStudent.get(targetId) || { totalDue: 0, unpaidCount: 0 };
+      duesByStudent.set(targetId, {
+        totalDue: current.totalDue + rem,
+        unpaidCount: current.unpaidCount + 1,
+      });
+    }
+
+    return students
+      .map(st => {
+        const dueInfo = duesByStudent.get(st.id) || (st.registrationNumber ? duesByStudent.get(st.registrationNumber) : undefined);
+        return {
+          student: st,
+          totalDue: dueInfo ? roundMoney(dueInfo.totalDue, currency) : 0,
+          unpaidCount: dueInfo?.unpaidCount || 0,
+        };
+      })
+      .filter(item => {
+        if (selectedClass && item.student.classId !== selectedClass.id && item.student.nomClasse !== selectedClass.nom) {
+          return false;
+        }
+        if (cycle && !selectedClass) {
+          const stCls = classes.find(c => c.id === item.student.classId || c.nom === item.student.nomClasse);
+          if (stCls && stCls.cycleId !== cycle && (stCls as any).cycleCode !== cycle) return false;
+        }
+        if (room) {
+          const stCls = classes.find(c => c.id === item.student.classId || c.nom === item.student.nomClasse);
+          if (stCls?.salle !== room && (item.student as any).salleId !== room) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.totalDue - a.totalDue);
+  }, [students, invoices, payments, currency, cycle, room, classes]);
+
   // Options pour sélection progressive
   const cycleOptions = useMemo(() => [
     { value: '', label: 'Tous les cycles' },
@@ -193,41 +246,89 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
   ], []);
 
   const classOptions = useMemo(() => {
-    const list = Array.from(new Set(classes.filter(c => !cycle || c.cycleId === cycle).map(c => c.nom)));
-    return [{ value: '', label: 'Toutes les classes' }, ...list.map(n => ({ value: n, label: n }))];
-  }, [classes, cycle]);
+    const list = Array.from(new Set(classes.filter(c => !cycle || c.cycleId === cycle || (c as any).cycleCode === cycle).map(c => c.nom))).sort(naturalCompare);
+    return [
+      { value: '', label: 'Toutes les classes' },
+      ...list.map(n => {
+        const count = students.filter(s => s.nomClasse === n || s.classId === classes.find(c => c.nom === n)?.id).length;
+        return {
+          value: n,
+          label: n,
+          description: `${count} élève(s)`,
+        };
+      })
+    ];
+  }, [classes, cycle, students]);
 
   const roomOptions = useMemo(() => {
-    const list = Array.from(new Set(classes.filter(c => c.nom === className).map(c => c.salle || '—')));
-    return [{ value: '', label: 'Toutes les salles' }, ...list.map(r => ({ value: r, label: r }))];
+    const candidateRooms = new Set<string>();
+    if (className) {
+      classes.filter(c => c.nom === className).forEach(c => {
+        if (c.salle && c.salle.trim() && c.salle !== '—') candidateRooms.add(c.salle.trim());
+      });
+    } else {
+      classes.forEach(c => {
+        if (c.salle && c.salle.trim() && c.salle !== '—') candidateRooms.add(c.salle.trim());
+      });
+    }
+    const list = Array.from(candidateRooms).sort(naturalCompare);
+    return [
+      { value: '', label: 'Toutes les salles' },
+      ...list.map(r => ({ value: r, label: r, description: 'Salle physique' }))
+    ];
   }, [classes, className]);
 
   const selectedClass = useMemo(() => classes.find(c => c.nom === className && (room ? c.salle === room : true)) || classes.find(c => c.nom === className), [classes, className, room]);
 
   const studentOptions = useMemo(() => {
     const list = students.filter(s => {
-      if (!selectedClass) return true;
-      return s.classId === selectedClass.id;
+      if (selectedClass) {
+        return s.classId === selectedClass.id || s.nomClasse === selectedClass.nom;
+      }
+      if (cycle) {
+        const stCls = classes.find(c => c.id === s.classId || c.nom === s.nomClasse);
+        if (stCls && stCls.cycleId !== cycle && (stCls as any).cycleCode !== cycle) return false;
+      }
+      if (room) {
+        const stCls = classes.find(c => c.id === s.classId || c.nom === s.nomClasse);
+        if (stCls?.salle !== room && (s as any).salleId !== room) return false;
+      }
+      return true;
     });
-    return [{ value: '', label: 'Sélectionner un élève...' }, ...list.map(s => ({ value: s.id, label: `${s.prenom} ${s.nom} · ${s.registrationNumber}` }))];
-  }, [students, selectedClass]);
+
+    return [
+      { value: '', label: 'Sélectionner un élève...' },
+      ...list.map(s => {
+        const dueItem = studentsWithDues.find(d => d.student.id === s.id);
+        const due = dueItem?.totalDue || 0;
+        return {
+          value: s.id,
+          label: `${s.prenom} ${s.nom} ${s.postnom || ''}`.trim(),
+          description: `Matricule : ${s.registrationNumber || '—'} · ${s.nomClasse || 'Classe'}`,
+          badge: due > 0 ? `${fmt(due)}` : 'À jour',
+          badgeColor: due > 0 ? '#ef4444' : '#10b981',
+        };
+      })
+    ];
+  }, [students, selectedClass, cycle, room, classes, studentsWithDues, fmt]);
 
   const selectedStudent = useMemo(() => students.find(s => s.id === studentId), [students, studentId]);
 
   // Résultats de la recherche directe d'élève
   const matchingStudents = useMemo(() => {
-    if (!studentSearch.trim() || studentSearch.length < 2) return [];
+    if (!studentSearch.trim()) return [];
     const q = studentSearch.toLowerCase().trim();
     return students.filter(s => {
-      const full = `${s.prenom} ${s.nom} ${s.postnom || ''} ${s.registrationNumber} ${s.nomClasse || ''}`.toLowerCase();
+      const full = `${s.prenom} ${s.nom} ${s.postnom || ''} ${s.registrationNumber || ''} ${s.nomClasse || ''}`.toLowerCase();
       return full.includes(q);
-    }).slice(0, 8);
+    }).slice(0, 10);
   }, [students, studentSearch]);
 
   // Auto-sélection lors du choix d'un élève dans la recherche rapide
   const handleSelectStudentDirect = (st: Eleve) => {
+    autoCartFilledRef.current = false;
     setStudentId(st.id);
-    setStudentSearch(`${st.prenom} ${st.nom} (${st.registrationNumber})`);
+    setStudentSearch(`${st.prenom} ${st.nom} (${st.registrationNumber || 'Sans matricule'})`);
     setShowSearchResults(false);
     setChosenFeeItems([]);
     setActiveItemKey(null);
@@ -237,8 +338,9 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
     const foundClass = classes.find(c => c.id === st.classId || c.nom === st.nomClasse);
     if (foundClass) {
       setClassName(foundClass.nom);
-      if (foundClass.salle) setRoom(foundClass.salle);
+      if (foundClass.salle && foundClass.salle !== '—') setRoom(foundClass.salle);
       if (foundClass.cycleId) setCycle(foundClass.cycleId);
+      else if ((foundClass as any).cycleCode) setCycle((foundClass as any).cycleCode);
     }
   };
 
@@ -599,7 +701,7 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
     reload();
   }, [studentId]);
   useEffect(() => {
-    if (studentId && unpaidTranches.length > 0 && !autoCartFilledRef.current && (initialStudentId || initialInvoiceId)) {
+    if (studentId && unpaidTranches.length > 0 && !autoCartFilledRef.current) {
       const items = unpaidTranches.map(t => ({
         key: t.key,
         amount: round2(t.balance.remaining),
@@ -608,7 +710,7 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
       if (items.length > 0) setActiveItemKey(items[0].key);
       autoCartFilledRef.current = true;
     }
-  }, [studentId, unpaidTranches, initialStudentId, initialInvoiceId]);
+  }, [studentId, unpaidTranches]);
 
   // Si la devise d'affichage change, reconvertir les montants du panier pour
   // éviter qu'un montant saisi en CDF soit interprété comme USD.
@@ -633,14 +735,14 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
   const availableFeeOptions = useMemo(() => {
     const alreadyChosenKeys = new Set(chosenFeeItems.map(i => i.key));
     const unchosen = unpaidTranches.filter(t => !alreadyChosenKeys.has(t.key));
-    return [
-      { value: '', label: unchosen.length > 0 ? 'Choisir un frais à encaisser...' : 'Tous les frais sont dans le panier' },
-      ...unchosen.map(t => ({
-        value: t.key,
-        label: `${t.label} (Solde dû : ${fmt(t.balance.remaining)})`,
-      })),
-    ];
-  }, [unpaidTranches, chosenFeeItems, currency, exchangeRate]);
+    return unchosen.map(t => ({
+      value: t.key,
+      label: t.label,
+      description: `Reste dû : ${fmt(t.balance.remaining)}`,
+      badge: `${fmt(t.balance.remaining)}`,
+      badgeColor: '#ef4444',
+    }));
+  }, [unpaidTranches, chosenFeeItems, fmt]);
 
   // AJOUT AUTOMATIQUE DÈS SÉLECTION DANS LE MENU
   const handleAutoAddFee = (key: string) => {
@@ -683,6 +785,11 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
     setChosenFeeItems(all);
     if (all.length > 0) setActiveItemKey(all[0].key);
   };
+
+  const quickIncrements = useMemo(() => {
+    const isCdf = currency === 'CDF' || currency === 'FC';
+    return isCdf ? [5000, 10000, 50000] : [10, 50, 100];
+  }, [currency]);
 
   // FRAIS ACTIF POUR LE PAVÉ NUMÉRIQUE TACTILE (POS PINPAD)
   const currentActiveKey = activeItemKey || (chosenFeeItems.length > 0 ? chosenFeeItems[chosenFeeItems.length - 1].key : null);
@@ -738,6 +845,33 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
     if (!currentActiveKey || !currentActiveTranche) return;
     handleSetAmount(currentActiveKey, round2(currentActiveTranche.balance.remaining));
   };
+
+  // Support direct du pavé numérique physique (clavier USB ou ordinateur)
+  useEffect(() => {
+    const handlePhysicalKeyDown = (e: KeyboardEvent) => {
+      const activeEl = document.activeElement;
+      const isInput = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || (activeEl as HTMLElement).isContentEditable);
+      if (isInput) return;
+
+      if (!currentActiveKey || !currentActiveTranche) return;
+
+      if (e.key >= '0' && e.key <= '9') {
+        e.preventDefault();
+        handlePinpadDigit(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handlePinpadDigit('BACKSPACE');
+      } else if (e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        handlePinpadDigit('C');
+      } else if (e.key === '.' || e.key === ',') {
+        e.preventDefault();
+        handlePinpadDigit('.');
+      }
+    };
+    window.addEventListener('keydown', handlePhysicalKeyDown);
+    return () => window.removeEventListener('keydown', handlePhysicalKeyDown);
+  }, [currentActiveKey, currentActiveTranche, currentActiveItem]);
 
   // Total à encaisser (Strictement arrondi)
   const totalToPay = useMemo(() => {
@@ -992,7 +1126,7 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
   return createPortal(
     <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4 sm:p-6 bg-black/70 backdrop-blur-[2px] animate-fade-in select-none overflow-y-auto">
       <div
-        className="w-full max-w-6xl rounded-none border shadow-2xl flex flex-col max-h-[94vh] overflow-hidden animate-scale-in relative my-auto"
+        className="w-full max-w-7xl rounded-none border shadow-2xl flex flex-col max-h-[94vh] overflow-hidden animate-scale-in relative my-auto"
         style={{
           background: 'var(--bg-surface)',
           borderColor: 'var(--border)',
@@ -1019,6 +1153,11 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
                   Direct Checkout
                 </span>
+                {activeYear && (
+                  <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold text-slate-500 border border-slate-300 dark:border-slate-700">
+                    Année : {activeYear.nom}
+                  </span>
+                )}
               </div>
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
                 Sélectionnez l'élève, ajustez les frais au pavé tactile et validez le reçu
@@ -1046,28 +1185,44 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
               {/* ═══════════════════════════════════════════════════════
                   COLONNE GAUCHE (60%) : RECHERCHE, ÉLÈVE & PANIER DE FRAIS
                  ═══════════════════════════════════════════════════════ */}
-              <div className="flex-1 p-6 sm:p-7 space-y-6 overflow-y-auto sidebar-scroll border-b lg:border-b-0 lg:border-r" style={{ borderColor: 'var(--border)' }}>
+              <div className="flex-1 p-6 sm:p-7 flex flex-col space-y-6 overflow-y-auto sidebar-scroll border-b lg:border-b-0 lg:border-r" style={{ borderColor: 'var(--border)' }}>
                 {/* ── SECTION 1 : RECHERCHE & SÉLECTION ÉLÈVE ── */}
                 <div
-                  className="p-6 rounded-3xl border space-y-5 shadow-xs"
+                  className="p-6 rounded-3xl border space-y-5 shadow-xs shrink-0"
                   style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
+                    <span className="text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
                       <User className="w-4 h-4" />
                       1. Identification de l'Élève
                     </span>
                     {selectedStudent && (
-                      <span className="text-[11px] font-black px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 flex items-center gap-1.5 shadow-xs">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Élève Vérifié
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-black px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 flex items-center gap-1.5 shadow-xs">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Élève Vérifié
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStudentId('');
+                            setStudentSearch('');
+                            setChosenFeeItems([]);
+                            setActiveItemKey(null);
+                          }}
+                          className="text-xs font-bold text-slate-400 hover:text-rose-500 hover:underline cursor-pointer transition-colors"
+                        >
+                          Changer
+                        </button>
+                      </div>
                     )}
                   </div>
 
                   {/* BARRE DE RECHERCHE RAPIDE AUTO-COMPLÉTIVE */}
                   <div className="relative" ref={searchBoxRef}>
-                    <div className="relative">
-                      <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-indigo-500" />
+                    <div className="relative flex items-center">
+                      <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-emerald-600 dark:text-emerald-400">
+                        <Search className="w-5 h-5 shrink-0" />
+                      </div>
                       <input
                         type="text"
                         value={studentSearch}
@@ -1075,10 +1230,23 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                           setStudentSearch(e.target.value);
                           setShowSearchResults(true);
                         }}
-                        onFocus={() => setShowSearchResults(true)}
+                        onFocus={e => {
+                          setShowSearchResults(true);
+                          if (selectedStudent) e.target.select();
+                        }}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' && matchingStudents.length > 0) {
+                            e.preventDefault();
+                            handleSelectStudentDirect(matchingStudents[0]);
+                          } else if (e.key === 'Escape') {
+                            setShowSearchResults(false);
+                          }
+                        }}
                         placeholder="Recherche rapide d'élève par nom, prénom ou matricule national..."
-                        className="w-full h-11 pl-11 pr-4 rounded-xl border text-xs font-bold transition-all outline-none focus:ring-2 focus:ring-indigo-500/30"
+                        className="w-full h-12 rounded-2xl border text-xs sm:text-sm font-semibold transition-all outline-none focus:ring-2 focus:ring-emerald-500/30 shadow-xs"
                         style={{
+                          paddingLeft: '48px',
+                          paddingRight: '40px',
                           background: 'var(--bg-surface)',
                           borderColor: 'var(--border)',
                           color: 'var(--text-primary)',
@@ -1092,10 +1260,12 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                             setStudentId('');
                             setChosenFeeItems([]);
                             setActiveItemKey(null);
+                            setShowSearchResults(false);
                           }}
-                          className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-md cursor-pointer"
+                          className="absolute right-3.5 p-1 text-slate-400 hover:text-rose-500 rounded-lg cursor-pointer transition-colors"
+                          title="Effacer la recherche"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          <X className="w-4 h-4" />
                         </button>
                       )}
                     </div>
@@ -1103,41 +1273,74 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                     {/* Dropdown des résultats de recherche */}
                     {showSearchResults && matchingStudents.length > 0 && (
                       <div
-                        className="absolute left-0 right-0 top-full mt-2 rounded-2xl border shadow-2xl z-30 p-2 space-y-1 max-h-56 overflow-y-auto sidebar-scroll"
+                        className="absolute left-0 right-0 top-full mt-2 rounded-2xl border shadow-2xl z-[200000] p-2 space-y-1 max-h-72 overflow-y-auto sidebar-scroll"
                         style={{
                           background: 'var(--bg-surface)',
                           borderColor: 'var(--border)',
                           boxShadow: 'var(--elevation-3)',
                         }}
                       >
-                        {matchingStudents.map(st => (
-                          <button
-                            key={st.id}
-                            type="button"
-                            onClick={() => handleSelectStudentDirect(st)}
-                            className="w-full px-3.5 py-2.5 rounded-xl text-left text-xs flex items-center justify-between hover:bg-indigo-500/10 transition-colors cursor-pointer group"
-                          >
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-600 flex items-center justify-center font-black text-xs shrink-0">
-                                {st.prenom[0]}{st.nom[0]}
+                        <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b mb-1 flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
+                          <span>Résultats de recherche</span>
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">{matchingStudents.length} trouvé(s)</span>
+                        </div>
+                        {matchingStudents.map(st => {
+                          const dueInfo = studentsWithDues.find(d => d.student.id === st.id);
+                          const due = dueInfo?.totalDue || 0;
+                          return (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => handleSelectStudentDirect(st)}
+                              className="w-full px-3.5 py-2.5 rounded-xl text-left text-xs flex items-center justify-between hover:bg-emerald-500/10 transition-colors cursor-pointer group"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-black text-xs shrink-0 border border-emerald-500/25">
+                                  {(st.prenom?.[0] || '') + (st.nom?.[0] || 'E')}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="font-black group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate" style={{ color: 'var(--text-primary)' }}>
+                                    {st.prenom} {st.nom} {st.postnom || ''}
+                                  </p>
+                                  <p className="text-[10px] text-slate-400 font-mono truncate">
+                                    Matricule : {st.registrationNumber || '—'} · {st.nomClasse || 'Classe'}
+                                  </p>
+                                </div>
                               </div>
-                              <div>
-                                <p className="font-black group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" style={{ color: 'var(--text-primary)' }}>
-                                  {st.prenom} {st.nom} {st.postnom || ''}
-                                </p>
-                                <p className="text-[10px] text-slate-400 font-mono">
-                                  Matricule : {st.registrationNumber} · {st.nomClasse || 'Classe'}
-                                </p>
+                              <div className="text-right shrink-0 pl-3 flex items-center gap-2">
+                                <div>
+                                  <span className={`text-[10.5px] font-black font-mono block ${due > 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
+                                    {due > 0 ? fmt(due) : 'À jour'}
+                                  </span>
+                                  <span className="text-[9px] text-slate-400 block">
+                                    {due > 0 ? 'Impayé' : 'Solde nul'}
+                                  </span>
+                                </div>
+                                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 transition-colors" />
                               </div>
-                            </div>
-                            <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-colors" />
-                          </button>
-                        ))}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {showSearchResults && studentSearch.trim() && matchingStudents.length === 0 && (
+                      <div
+                        className="absolute left-0 right-0 top-full mt-2 rounded-2xl border shadow-2xl z-[200000] p-4 text-center"
+                        style={{
+                          background: 'var(--bg-surface)',
+                          borderColor: 'var(--border)',
+                          boxShadow: 'var(--elevation-3)',
+                        }}
+                      >
+                        <p className="text-xs font-semibold text-slate-400">
+                          Aucun élève trouvé pour « {studentSearch} »
+                        </p>
                       </div>
                     )}
                   </div>
 
-                  {/* SÉLECTEURS EN GRILLE 2x2 */}
+                  {/* SÉLECTEURS EN GRILLE 2x2 BOXÉS & MODERNES */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1.5">
@@ -1147,6 +1350,8 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                         options={cycleOptions}
                         value={cycle}
                         onChange={v => { setCycle(v); setClassName(''); setRoom(''); setStudentId(''); setChosenFeeItems([]); setActiveItemKey(null); }}
+                        placeholder="Tous les cycles"
+                        variant="boxed"
                       />
                     </div>
                     <div>
@@ -1157,6 +1362,9 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                         options={classOptions}
                         value={className}
                         onChange={v => { setClassName(v); setRoom(''); setStudentId(''); setChosenFeeItems([]); setActiveItemKey(null); }}
+                        placeholder="Toutes les classes"
+                        searchable
+                        variant="boxed"
                       />
                     </div>
                     <div>
@@ -1167,6 +1375,9 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                         options={roomOptions}
                         value={room}
                         onChange={v => { setRoom(v); setStudentId(''); setChosenFeeItems([]); setActiveItemKey(null); }}
+                        placeholder="Toutes les salles"
+                        searchable
+                        variant="boxed"
                       />
                     </div>
                     <div>
@@ -1177,13 +1388,19 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                         options={studentOptions}
                         value={studentId}
                         onChange={v => {
-                          setStudentId(v);
-                          setChosenFeeItems([]);
-                          setActiveItemKey(null);
+                          if (!v) {
+                            setStudentId('');
+                            setStudentSearch('');
+                            setChosenFeeItems([]);
+                            setActiveItemKey(null);
+                            return;
+                          }
                           const st = students.find(s => s.id === v);
-                          if (st) setStudentSearch(`${st.prenom} ${st.nom} (${st.registrationNumber})`);
+                          if (st) handleSelectStudentDirect(st);
                         }}
                         searchable
+                        placeholder="Sélectionner un élève..."
+                        variant="boxed"
                       />
                     </div>
                   </div>
@@ -1196,14 +1413,14 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                     >
                       <div className="flex items-center gap-3.5">
                         <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white flex items-center justify-center font-black text-sm shadow-xs shrink-0">
-                          {selectedStudent.prenom[0]}{selectedStudent.nom[0]}
+                          {(selectedStudent.prenom?.[0] || '') + (selectedStudent.nom?.[0] || 'E')}
                         </div>
                         <div>
                           <h4 className="font-black text-sm" style={{ color: 'var(--text-primary)' }}>
                             {selectedStudent.prenom} {selectedStudent.nom} {selectedStudent.postnom || ''}
                           </h4>
                           <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-400 flex-wrap mt-0.5">
-                            <span>Matricule : <strong className="font-mono text-indigo-500">{selectedStudent.registrationNumber}</strong></span>
+                            <span>Matricule : <strong className="font-mono text-indigo-500">{selectedStudent.registrationNumber || '—'}</strong></span>
                             <span>·</span>
                             <span>Classe : <strong>{selectedClass?.nom || selectedStudent.nomClasse || '—'}</strong></span>
                           </div>
@@ -1219,13 +1436,90 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                   )}
                 </div>
 
+                {/* ── SECTION ALTERNATIVE LORSQU'AUCUN ÉLÈVE N'EST ENCORE SÉLECTIONNÉ : FILE D'ATTENTE CAISSE ── */}
+                {!selectedStudent && (
+                  <div
+                    className="p-6 rounded-3xl border space-y-4 shadow-xs flex-1 flex flex-col min-h-[320px] animate-fade-in"
+                    style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                          <Users className="w-4 h-4 text-indigo-500" />
+                          File d'Attente Caisse & Élèves à Encaisser
+                        </span>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          Sélectionnez directement un élève ayant un solde impayé pour lancer l'encaissement immédiat
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/25">
+                        {studentsWithDues.filter(d => d.totalDue > 0).length} élève(s) avec dette
+                      </span>
+                    </div>
+
+                    {/* LISTE D'ÉLÈVES À ENCAISSER RAPIDEMENT */}
+                    <div className="flex-1 overflow-y-auto sidebar-scroll space-y-2 pr-1 min-h-0">
+                      {studentsWithDues.filter(d => d.totalDue > 0).slice(0, 30).map(({ student: st, totalDue, unpaidCount }) => (
+                        <div
+                          key={st.id}
+                          onClick={() => handleSelectStudentDirect(st)}
+                          className="p-3.5 rounded-2xl border flex items-center justify-between gap-3 hover:border-emerald-500/50 hover:bg-emerald-500/5 transition-all cursor-pointer group shadow-2xs"
+                          style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-black text-xs shrink-0 border border-emerald-500/20 group-hover:bg-emerald-500 group-hover:text-white group-hover:border-emerald-500 transition-all">
+                              {(st.prenom?.[0] || '') + (st.nom?.[0] || 'E')}
+                            </div>
+                            <div className="min-w-0">
+                              <h5 className="font-black text-xs group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate" style={{ color: 'var(--text-primary)' }}>
+                                {st.prenom} {st.nom} {st.postnom || ''}
+                              </h5>
+                              <div className="flex items-center gap-2 text-[10.5px] font-semibold text-slate-400 flex-wrap mt-0.5">
+                                <span className="font-mono text-emerald-600 dark:text-emerald-400 font-bold">{st.registrationNumber || 'Sans matricule'}</span>
+                                <span>·</span>
+                                <span>Classe : <strong>{st.nomClasse || '—'}</strong></span>
+                                <span>·</span>
+                                <span>{unpaidCount} facture(s)</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3 shrink-0">
+                            <div className="text-right">
+                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Reste à payer</span>
+                              <span className="text-sm font-black text-rose-500 font-mono">
+                                {fmt(totalDue)}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="px-3.5 py-2 rounded-xl text-xs font-black bg-emerald-600 text-white group-hover:bg-emerald-700 shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" />
+                              <span>Encaisser</span>
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+
+                      {studentsWithDues.filter(d => d.totalDue > 0).length === 0 && (
+                        <div className="py-12 text-center rounded-2xl border border-dashed flex flex-col items-center justify-center gap-2" style={{ borderColor: 'var(--border)' }}>
+                          <CheckCircle2 className="w-8 h-8 text-emerald-500" />
+                          <p className="text-xs font-bold text-slate-700 dark:text-slate-300">Tous les élèves sont à jour de paiement !</p>
+                          <p className="text-[11px] text-slate-400">Aucune facture en retard pour les critères sélectionnés.</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* ── SECTION 2 : COMPOSITION DU PANIER D'ENCAISSEMENT ── */}
                 {selectedStudent && (
                   <div
-                    className="p-6 rounded-3xl border space-y-4 shadow-xs animate-fade-in"
+                    className="flex-1 p-6 rounded-3xl border space-y-4 shadow-xs flex flex-col min-h-0 animate-fade-in"
                     style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
                       <div>
                         <span className="text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
                           <CreditCard className="w-4 h-4" />
@@ -1239,7 +1533,7 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                         <button
                           type="button"
                           onClick={handleAddAllFees}
-                          className="text-[11px] font-black text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
+                          className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" /> Tout ajouter ({unpaidTranches.length})
                         </button>
@@ -1247,16 +1541,19 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                     </div>
 
                     {/* AJOUT AUTOMATIQUE DÈS SÉLECTION */}
-                    <div className="pt-1">
+                    <div className="pt-1 shrink-0">
                       <CustomSelect
                         options={availableFeeOptions}
                         value=""
                         onChange={handleAutoAddFee}
+                        placeholder={availableFeeOptions.length > 0 ? "Ajouter un autre frais au panier (+)..." : "Tous les frais de cet élève sont déjà dans le panier"}
+                        disabled={availableFeeOptions.length === 0}
+                        variant="boxed"
                       />
                     </div>
 
                     {/* LIGNES DE FRAIS DU PANIER */}
-                    <div className="space-y-3 pt-2">
+                    <div className="flex-1 overflow-y-auto sidebar-scroll space-y-3 pt-2 min-h-0">
                       {chosenFeeItems.map(item => {
                         const t = unpaidTranches.find(u => u.key === item.key);
                         if (!t) return null;
@@ -1362,20 +1659,21 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                 {/* ── SECTION 3 : MODE DE PAIEMENT EN DROPDOWN ÉLÉGANT ── */}
                 {selectedStudent && chosenFeeItems.length > 0 && (
                   <div
-                    className="p-6 rounded-3xl border space-y-4 shadow-xs animate-fade-in"
+                    className="p-6 rounded-3xl border space-y-4 shadow-xs shrink-0 animate-fade-in"
                     style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
                   >
                     <span className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
-                      <Wallet className="w-4 h-4 text-indigo-500" />
+                      <Wallet className="w-4 h-4 text-emerald-500" />
                       3. Mode de Règlement
                     </span>
 
-                    {/* LISTE DÉROULANTE DES MODES DE PAIEMENT */}
+                    {/* LISTE DÉROULANTE DES MODES DE PAIEMENT BOXÉE */}
                     <div>
                       <CustomSelect
                         options={PAYMENT_METHOD_OPTIONS}
                         value={method}
                         onChange={v => setMethod(v)}
+                        variant="boxed"
                       />
                     </div>
 
@@ -1466,33 +1764,18 @@ export const PayFeesModal: React.FC<PayFeesModalProps> = ({ activeSchoolYear, in
                     >
                       Max
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickAdd(10)}
-                      disabled={!currentActiveTranche}
-                      className="h-11 rounded-xl text-xs font-black border hover:bg-slate-500/10 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-xs flex items-center justify-center"
-                      style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-                    >
-                      +10
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickAdd(50)}
-                      disabled={!currentActiveTranche}
-                      className="h-11 rounded-xl text-xs font-black border hover:bg-slate-500/10 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-xs flex items-center justify-center"
-                      style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-                    >
-                      +50
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickAdd(100)}
-                      disabled={!currentActiveTranche}
-                      className="h-11 rounded-xl text-xs font-black border hover:bg-slate-500/10 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-xs flex items-center justify-center"
-                      style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-                    >
-                      +100
-                    </button>
+                    {quickIncrements.map(inc => (
+                      <button
+                        key={inc}
+                        type="button"
+                        onClick={() => handleQuickAdd(inc)}
+                        disabled={!currentActiveTranche}
+                        className="h-11 rounded-xl text-xs font-black border hover:bg-slate-500/10 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-xs flex items-center justify-center"
+                        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                      >
+                        +{inc >= 1000 ? `${inc / 1000}k` : inc}
+                      </button>
+                    ))}
                   </div>
 
                   {/* PAVÉ NUMÉRIQUE TACTILE (POS PINPAD 4x3) HARMONIEUX ET DESIGN */}

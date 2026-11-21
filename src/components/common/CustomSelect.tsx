@@ -37,6 +37,7 @@ export interface CustomSelectProps {
   size?: 'sm' | 'md' | 'lg';
   minMenuWidth?: number;
   maxMenuHeight?: number;
+  variant?: 'underline' | 'boxed';
 }
 
 /**
@@ -79,6 +80,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   size = 'md',
   minMenuWidth,
   maxMenuHeight = 280,
+  variant = 'underline',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -347,11 +349,12 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     setSearchTerm('');
   };
 
-  // Dimensions selon prop `size` (Design Surface Remplie & Hauteur Confortable)
+  // Dimensions selon prop `size` et `variant` (Design Surface Remplie & Hauteur Confortable)
+  const isBoxed = variant === 'boxed';
   const sizeStyles = {
-    sm: 'h-9 min-h-[36px] text-xs px-3 py-1.5',
-    md: 'h-10 min-h-[40px] text-[13px] px-3 py-2',
-    lg: 'h-11 min-h-[44px] text-[13.5px] px-3.5 py-2.5',
+    sm: isBoxed ? 'h-9 min-h-[36px] text-xs px-3 py-1.5 rounded-xl shadow-xs' : 'h-9 min-h-[36px] text-xs px-3 py-1.5',
+    md: isBoxed ? 'h-11 min-h-[44px] text-xs sm:text-sm px-3.5 py-2 rounded-xl shadow-xs' : 'h-10 min-h-[40px] text-[13px] px-3 py-2',
+    lg: isBoxed ? 'h-12 min-h-[48px] text-sm px-4 py-2.5 rounded-2xl shadow-xs' : 'h-11 min-h-[44px] text-[13.5px] px-3.5 py-2.5',
   }[size];
 
   // Rendu du menu popover
@@ -360,7 +363,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
       <div
         ref={menuRef}
         onKeyDown={handleKeyDown}
-        className={`fixed rounded-none border z-[99999] p-0 animate-scale-in popover-menu shadow-2xl flex flex-col overflow-hidden ${menuClassName}`}
+        className={`fixed rounded-2xl border z-[200000] p-0 animate-scale-in popover-menu shadow-2xl flex flex-col overflow-hidden ${menuClassName}`}
         style={{
           top: menuPos.openUp ? undefined : menuPos.top,
           bottom: menuPos.openUp ? window.innerHeight - menuPos.top : undefined,
@@ -374,18 +377,18 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         {/* CHAMP DE RECHERCHE FLUIDE AVEC COMPTEUR & EFFACEMENT */}
         {isSearchable && (
           <div
-            className="p-1.5 border-b shrink-0 flex items-center gap-1.5"
+            className="p-2 border-b shrink-0 flex items-center gap-2"
             style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
           >
             <div className="relative flex-1 flex items-center">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 text-slate-400 shrink-0 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 absolute left-3 text-slate-400 shrink-0 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder={searchPlaceholder}
-                className="w-full pl-8 pr-7 h-7.5 text-xs rounded-none border focus:outline-none focus:ring-1 focus:ring-indigo-500 font-medium transition-colors"
+                className="w-full pl-9 pr-7 h-8 text-xs rounded-xl border focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium transition-colors"
                 style={{
                   background: 'var(--bg-surface)',
                   borderColor: 'var(--border)',
@@ -414,7 +417,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         {/* LISTE DÉROULANTE REGROUPÉE ET DENSE */}
         <div
           ref={listRef}
-          className="overflow-y-auto sidebar-scroll divide-y divide-slate-100 dark:divide-slate-800/60 p-0.5"
+          className="overflow-y-auto sidebar-scroll divide-y divide-slate-100 dark:divide-slate-800/60 p-1"
           style={{ maxHeight: `${maxMenuHeight}px` }}
         >
           {filteredOptions.length === 0 ? (
@@ -432,7 +435,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                 {/* EN-TÊTE DE GROUPE ÉLÉGANT & STICKY */}
                 {sec.groupName && (
                   <div
-                    className="sticky top-0 z-10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider flex items-center justify-between border-y shadow-2xs select-none"
+                    className="sticky top-0 z-10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider flex items-center justify-between border-y shadow-2xs select-none rounded-md"
                     style={{
                       background: 'var(--bg-sunken)',
                       borderColor: 'var(--border)',
@@ -440,14 +443,14 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                     }}
                   >
                     <span className="truncate">{sec.groupName}</span>
-                    <span className="text-[9.5px] px-1.5 py-0.2 rounded-none bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-bold shrink-0">
+                    <span className="text-[9.5px] px-1.5 py-0.2 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-bold shrink-0">
                       {sec.options.length}
                     </span>
                   </div>
                 )}
 
                 {/* ITEMS DU GROUPE */}
-                <div className="space-y-0.5 px-0.5">
+                <div className="space-y-1 px-0.5">
                   {sec.options.map((opt) => {
                     const isSelected = opt.value === value;
                     const flatIdx = flatSelectableOptions.findIndex(o => o.value === opt.value);
@@ -460,32 +463,32 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                         type="button"
                         disabled={opt.disabled}
                         onClick={() => handleSelect(opt.value)}
-                        className={`w-full min-h-[30px] flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-none text-xs font-medium transition-colors text-left cursor-pointer ${
+                        className={`w-full min-h-[34px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left cursor-pointer ${
                           opt.disabled
                             ? 'opacity-40 cursor-not-allowed'
                             : isSelected
-                            ? 'bg-indigo-600 text-white font-bold'
+                            ? 'bg-emerald-600 text-white font-bold shadow-xs'
                             : isHighlighted
-                            ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-100'
                             : 'hover:bg-[var(--bg-sunken)]'
                         }`}
                         style={{
                           color: isSelected ? '#ffffff' : 'var(--text-primary)',
                         }}
                       >
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           {OptIcon && (
                             <OptIcon
-                              className={`w-3.5 h-3.5 shrink-0 ${
-                                isSelected ? 'text-white' : 'text-indigo-500'
+                              className={`w-4 h-4 shrink-0 ${
+                                isSelected ? 'text-white' : 'text-emerald-500'
                               }`}
                             />
                           )}
                           <div className="min-w-0">
-                            <p className="truncate leading-snug">{opt.label}</p>
+                            <p className="truncate leading-snug font-semibold">{opt.label}</p>
                             {opt.description && (
                               <p className={`text-[10.5px] truncate ${
-                                isSelected ? 'text-indigo-100' : 'text-slate-400'
+                                isSelected ? 'text-emerald-100' : 'text-slate-400'
                               }`}>
                                 {opt.description}
                               </p>
@@ -495,15 +498,15 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 
                         <div className="flex items-center gap-1.5 shrink-0 ml-1">
                           {opt.badge && (
-                            <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-none border shrink-0 ${
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border shrink-0 ${
                               isSelected
-                                ? 'bg-indigo-700/60 text-white border-white/30'
+                                ? 'bg-emerald-700/60 text-white border-white/30'
                                 : opt.badgeColor || 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
                             }`}>
                               {opt.badge}
                             </span>
                           )}
-                          {isSelected && <Check className="w-3.5 h-3.5 text-white shrink-0" />}
+                          {isSelected && <Check className="w-4 h-4 text-white shrink-0" />}
                         </div>
                       </button>
                     );
@@ -531,19 +534,31 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           setIsOpen(!isOpen);
           setSearchTerm('');
         }}
-        className={`w-full flex items-center justify-between gap-2 rounded-none font-normal transition-colors cursor-pointer select-none focus:outline-none ${sizeStyles} ${
+        className={`w-full flex items-center justify-between gap-2 font-normal transition-colors cursor-pointer select-none focus:outline-none ${sizeStyles} ${
+          isBoxed ? 'rounded-xl' : 'rounded-none'
+        } ${
           disabled ? 'opacity-50 cursor-not-allowed' : ''
         } ${buttonClassName}`}
-        style={{
-          background: isOpen ? 'var(--input-bg-focus)' : 'var(--input-bg)',
-          borderTop: 'none',
-          borderLeft: 'none',
-          borderRight: 'none',
-          borderBottom: isOpen
-            ? '2px solid var(--input-border-focus, var(--brand-500, #4f46e5))'
-            : '1.5px solid var(--input-border-bottom)',
-          color: selectedOption ? 'var(--text-primary)' : 'var(--input-placeholder, #94a3b8)',
-        }}
+        style={
+          isBoxed
+            ? {
+                background: 'var(--bg-surface)',
+                border: isOpen
+                  ? '2px solid var(--brand-500, #10b981)'
+                  : '1px solid var(--border)',
+                color: selectedOption ? 'var(--text-primary)' : 'var(--input-placeholder, #94a3b8)',
+              }
+            : {
+                background: isOpen ? 'var(--input-bg-focus)' : 'var(--input-bg)',
+                borderTop: 'none',
+                borderLeft: 'none',
+                borderRight: 'none',
+                borderBottom: isOpen
+                  ? '2px solid var(--input-border-focus, var(--brand-500, #4f46e5))'
+                  : '1.5px solid var(--input-border-bottom)',
+                color: selectedOption ? 'var(--text-primary)' : 'var(--input-placeholder, #94a3b8)',
+              }
+        }
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {selectedOption?.icon ? (

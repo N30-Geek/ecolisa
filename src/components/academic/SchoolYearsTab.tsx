@@ -58,21 +58,74 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
   const [optionCycleCode, setOptionCycleCode] = useState<OptionConfig['cycleCode']>('SECONDAIRE_CTEB');
 
   const loadYearsFromDb = async () => {
-    const data = await LocalDatabaseService.getSchoolYears();
-    setYears(data as unknown as AnneeScolaireConfig[]);
-    setSelectedYearId(prev => (data.some(y => y.id === prev) ? prev : (data[0]?.id || '')));
+    try {
+      let data = await LocalDatabaseService.getSchoolYears();
+      if (!Array.isArray(data) || data.length === 0) {
+        // Auto-initialisation de l'année scolaire officielle si absente de SQLite
+        const defaultNom = activeSchoolYear || (config as any)?.activeSchoolYear || '2025–2026';
+        const defaultYear: AnneeScolaireConfig = {
+          id: `sy_${Date.now()}`,
+          nom: defaultNom,
+          statut: 'EN_COURS',
+          debut: '2025-09-01',
+          fin: '2026-07-02',
+          nombreElevesTotal: 0,
+          fraisInscription: 15,
+          fraisConnexion: 5,
+          fraisReinscription: 10,
+          fraisCarte: 5,
+          fraisAnnexes: [],
+          cycles: [
+            { id: 'cyc_1', code: 'MATERNELLE', nom: 'Maternelle', actif: true, classesCount: 0, sallesCount: 0 },
+            { id: 'cyc_2', code: 'PRIMAIRE', nom: 'Primaire', actif: true, classesCount: 0, sallesCount: 0 },
+            { id: 'cyc_3', code: 'SECONDAIRE_CTEB', nom: 'Secondaire CTEB', actif: true, classesCount: 0, sallesCount: 0 },
+            { id: 'cyc_4', code: 'HUMANITES', nom: 'Humanités', actif: true, classesCount: 0, sallesCount: 0 },
+          ],
+          options: [
+            { id: 'opt_1', code: 'MATH-PHYSIQUE', nom: 'Mathématiques - Physique', cycleCode: 'HUMANITES' },
+            { id: 'opt_2', code: 'CHIMIE-BIOLOGIE', nom: 'Chimie - Biologie', cycleCode: 'HUMANITES' },
+            { id: 'opt_3', code: 'COMMERCIALE-GESTION', nom: 'Commerciale et Gestion', cycleCode: 'HUMANITES' },
+            { id: 'opt_4', code: 'PEDAGOGIE-GENERALE', nom: 'Pédagogie Générale', cycleCode: 'HUMANITES' },
+          ],
+          salles: [],
+          semestres: [
+            { id: 'sem_1', nom: 'Premier Semestre', statut: 'EN_COURS', fin: '2026-01-31' },
+            { id: 'sem_2', nom: 'Deuxième Semestre', statut: 'A_VENIR', fin: '2026-07-02' },
+          ],
+          periodes: [
+            { id: 'per_1', nom: 'Première Période', debut: '2025-09-01', fin: '2025-11-15', type: 'PERIOD' },
+            { id: 'per_2', nom: 'Deuxième Période', debut: '2025-11-16', fin: '2026-01-31', type: 'PERIOD' },
+            { id: 'per_3', nom: 'Troisième Période', debut: '2026-02-01', fin: '2026-04-15', type: 'PERIOD' },
+            { id: 'per_4', nom: 'Quatrième Période', debut: '2026-04-16', fin: '2026-07-02', type: 'PERIOD' },
+          ],
+        };
+        await LocalDatabaseService.addSchoolYear(defaultYear);
+        data = [defaultYear];
+      }
+      const safeData = Array.isArray(data) ? data : [];
+      setYears(safeData as unknown as AnneeScolaireConfig[]);
+      setSelectedYearId(prev => (safeData.some(y => y?.id === prev) ? prev : (safeData.find(y => y?.statut === 'EN_COURS')?.id || safeData[0]?.id || '')));
+    } catch (err) {
+      console.error('Erreur chargement années scolaires :', err);
+      setYears([]);
+    }
   };
 
   useEffect(() => { loadYearsFromDb(); }, []);
 
   useEffect(() => {
     const fetchStudentsCount = async () => {
-      const allEleves = await LocalDatabaseService.getEleves();
-      if (selectedYearId) {
-        const count = allEleves.filter(e => e.schoolYearId === selectedYearId || (e as any).anneeScolaireId === selectedYearId || !e.schoolYearId).length;
-        setRealStudentsCount(count);
-      } else {
-        setRealStudentsCount(allEleves.length);
+      try {
+        const allEleves = await LocalDatabaseService.getEleves();
+        const safeEleves = Array.isArray(allEleves) ? allEleves : [];
+        if (selectedYearId) {
+          const count = safeEleves.filter(e => e?.schoolYearId === selectedYearId || (e as any)?.anneeScolaireId === selectedYearId || !e?.schoolYearId).length;
+          setRealStudentsCount(count);
+        } else {
+          setRealStudentsCount(safeEleves.length);
+        }
+      } catch {
+        setRealStudentsCount(0);
       }
     };
     fetchStudentsCount();
@@ -80,19 +133,24 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
 
   useEffect(() => {
     const loadYearData = async () => {
-      const [salles, classes] = await Promise.all([
-        LocalDatabaseService.getSalles(),
-        selectedYearId ? LocalDatabaseService.getClasses(selectedYearId).catch(() => [] as ClasseScolaire[]) : Promise.resolve([] as ClasseScolaire[]),
-      ]);
-      setAllSalles(salles || []);
-      setYearClasses(classes || []);
+      try {
+        const [salles, classes] = await Promise.all([
+          LocalDatabaseService.getSalles().catch(() => [] as SalleConfig[]),
+          selectedYearId ? LocalDatabaseService.getClasses(selectedYearId).catch(() => [] as ClasseScolaire[]) : Promise.resolve([] as ClasseScolaire[]),
+        ]);
+        setAllSalles(Array.isArray(salles) ? salles : []);
+        setYearClasses(Array.isArray(classes) ? classes : []);
+      } catch {
+        setAllSalles([]);
+        setYearClasses([]);
+      }
     };
     loadYearData();
   }, [selectedYearId]);
 
   useEffect(() => {
-    if (activeSchoolYear && years.length > 0) {
-      const match = years.find(y => y.nom === activeSchoolYear || y.id === activeSchoolYear);
+    if (activeSchoolYear && Array.isArray(years) && years.length > 0) {
+      const match = years.find(y => y?.nom === activeSchoolYear || y?.id === activeSchoolYear);
       if (match) {
         setSelectedYearId(match.id);
       }

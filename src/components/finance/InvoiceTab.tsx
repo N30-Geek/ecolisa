@@ -148,6 +148,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
   const [payInvoice, setPayInvoice] = useState<FactureEleve | null>(null);
   const [viewReceipt, setViewReceipt] = useState<TransactionPaiement | null>(null);
   const [viewInvoice, setViewInvoice] = useState<FactureEleve | null>(null);
+  const [viewInvoiceFormat, setViewInvoiceFormat] = useState<'a4' | 'ticket' | 'details'>('a4');
   const [sendInvoice, setSendInvoice] = useState<FactureEleve | null>(null);
   const [invPage, setInvPage] = useState(1);
   const [invPageSize, setInvPageSize] = useState(10);
@@ -422,11 +423,19 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                   <div className="flex items-center justify-end gap-1">
                     <button
                       type="button"
-                      onClick={() => setViewInvoice(inv)}
+                      onClick={() => { setViewInvoice(inv); setViewInvoiceFormat('a4'); }}
                       className="p-1.5 rounded-none border hover:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20 transition-all cursor-pointer"
-                      title="Aperçu & Impression de la Facture (A4 / Ticket)"
+                      title="Aperçu Facture A4 (Format Officiel)"
                     >
                       <Eye className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setViewInvoice(inv); setViewInvoiceFormat('ticket'); }}
+                      className="p-1.5 rounded-none border hover:bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 transition-all cursor-pointer"
+                      title="Aperçu Ticket POS Thermique (80mm)"
+                    >
+                      <Receipt className="w-3.5 h-3.5" />
                     </button>
                     {invStatus !== 'PAYE' && (
                       <button
@@ -440,7 +449,8 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                     )}
                     <ActionMenu
                       items={[
-                        { label: 'Aperçu Facture (A4 & Ticket)', icon: Eye, onClick: () => setViewInvoice(inv) },
+                        { label: 'Aperçu Facture A4', icon: FileText, onClick: () => { setViewInvoice(inv); setViewInvoiceFormat('a4'); } },
+                        { label: 'Aperçu Facture Ticket POS (80mm)', icon: Receipt, onClick: () => { setViewInvoice(inv); setViewInvoiceFormat('ticket'); } },
                         ...(invStatus !== 'PAYE' ? [{ label: 'Encaisser les frais', icon: CreditCard, onClick: () => setPayInvoice(inv) }] : []),
                         {
                           label: 'Voir reçu de paiement',
@@ -454,7 +464,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
                             }
                           },
                         },
-                        { label: 'Imprimer / Exporter', icon: Printer, onClick: () => setViewInvoice(inv) },
+                        { label: 'Imprimer / Exporter Facture', icon: Printer, onClick: () => { setViewInvoice(inv); setViewInvoiceFormat('a4'); } },
                         { label: 'Envoyer / Partager', icon: Send, onClick: () => setSendInvoice(inv) },
                         { label: 'Supprimer', icon: Trash2, onClick: () => handleDelete(inv.id), danger: true, separatorBefore: true },
                       ]}
@@ -1161,6 +1171,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
           invoice={viewInvoice}
           payments={payments.filter(p => p.invoiceId === viewInvoice.id)}
           feeTypes={feeTypes}
+          initialTab={viewInvoiceFormat}
           onClose={() => setViewInvoice(null)}
           onPay={() => { setPayInvoice(viewInvoice); setViewInvoice(null); }}
           onViewReceipt={setViewReceipt}
@@ -1737,25 +1748,50 @@ export const InvoiceDetailModal: React.FC<{
   invoice: FactureEleve;
   payments: TransactionPaiement[];
   feeTypes: TypeFraisScolaire[];
+  initialTab?: 'a4' | 'ticket' | 'details';
   onClose: () => void;
   onPay: () => void;
   onViewReceipt?: (payment: TransactionPaiement) => void;
-}> = ({ invoice, payments, feeTypes, onClose, onPay, onViewReceipt }) => {
+}> = ({ invoice, payments, feeTypes, initialTab = 'a4', onClose, onPay, onViewReceipt }) => {
   const { config, currency, exchangeRate, format } = useSchoolConfig();
+  
   const invoiceLines: LigneFacture[] = useMemo(() => {
     let raw = invoice?.lignes;
     if (typeof raw === 'string') {
       try { raw = JSON.parse(raw); } catch { raw = []; }
     }
-    return Array.isArray(raw) ? raw : [];
-  }, [invoice?.lignes]);
+    const lines = Array.isArray(raw) ? raw : [];
+    if (lines.length > 0) return lines;
+    // Ligne de secours si aucune ligne détaillée n'est enregistrée
+    if (invoice?.montantTotal && invoice.montantTotal > 0) {
+      return [{
+        id: `line_fallback_${invoice.id}`,
+        invoiceId: invoice.id,
+        feeTypeId: '',
+        nom: 'Frais Scolaires d\'Écolage',
+        montant: invoice.montantTotal,
+        devise: invoice.devise || currency,
+        categorie: 'FRAIS_MINERVAL',
+      }];
+    }
+    return [];
+  }, [invoice?.lignes, invoice?.montantTotal, invoice?.devise, invoice?.id, currency]);
 
-  const invTotal = getInvoiceTotal({ ...invoice, lignes: invoiceLines }, currency);
-  const invPaid = (Array.isArray(payments) ? payments : []).reduce((a, p) => a + getPaymentAmount(p, currency), 0);
+  const invTotal = useMemo(() => {
+    if (!invoice) return 0;
+    const t = getInvoiceTotal({ ...invoice, lignes: invoiceLines }, currency);
+    return Number.isFinite(t) ? t : 0;
+  }, [invoice, invoiceLines, currency]);
+
+  const invPaid = useMemo(() => {
+    const sum = (Array.isArray(payments) ? payments : []).reduce((a, p) => a + getPaymentAmount(p, currency), 0);
+    return Number.isFinite(sum) ? sum : 0;
+  }, [payments, currency]);
+
   const remaining = Math.max(0, invTotal - invPaid);
 
-  const [activeTab, setActiveTab] = useState<'a4' | 'ticket' | 'details'>('a4');
-  const [zoom, setZoom] = useState<number>(1.0);
+  const [activeTab, setActiveTab] = useState<'a4' | 'ticket' | 'details'>(initialTab);
+  const [zoom, setZoom] = useState<number>(initialTab === 'ticket' ? 1.2 : 1.0);
   const [isPrinting, setIsPrinting] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -1768,6 +1804,16 @@ export const InvoiceDetailModal: React.FC<{
     return () => { document.body.style.overflow = prev; };
   }, []);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  if (!invoice) return null;
+
   const schoolName = config?.schoolName || (config as any)?.nom || 'COMPLEXE SCOLAIRE';
   const schoolAddress = [config?.address, config?.subDivision, config?.province].filter(Boolean).join(', ') || '';
   const schoolPhone = config?.phone || '';
@@ -1777,7 +1823,7 @@ export const InvoiceDetailModal: React.FC<{
   const isSolde = remaining <= 0.001;
 
   const handleCopyNumber = () => {
-    navigator.clipboard.writeText(invoice.numeroFacture).then(() => {
+    navigator.clipboard.writeText(invoice.numeroFacture || '').then(() => {
       setCopied(true);
       showToast('N° de Facture copié !', invoice.numeroFacture, 'info', 2000);
       setTimeout(() => setCopied(false), 2000);
