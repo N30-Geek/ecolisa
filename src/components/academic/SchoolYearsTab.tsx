@@ -203,9 +203,14 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
       } as OptionConfig;
     });
     const seen = new Map<string, OptionConfig>();
-    [...fromYear, ...fromClasses, ...fromSchool].filter(Boolean).forEach(o => {
+    [...fromYear, ...fromClasses, ...fromSchool].filter(Boolean).forEach((o, idx) => {
       if (o?.code && !seen.has(o.code)) {
-        seen.set(o.code, { ...o, nom: o.nom || getOptionLabel(o.code) || o.code });
+        seen.set(o.code, {
+          ...o,
+          id: o.id || `opt_${o.code}_${idx}`,
+          nom: o.nom || getOptionLabel(o.code) || o.code,
+          cycleCode: o.cycleCode || 'HUMANITES',
+        });
       }
     });
     return Array.from(seen.values()).sort((a, b) => (a?.nom || '').localeCompare(b?.nom || ''));
@@ -910,13 +915,13 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                       {displayOptions.length === 0 ? (
                         <tr><td colSpan={4} className="p-6 text-center text-slate-400 text-xs">Aucune option enregistrée pour cette année scolaire.</td></tr>
                       ) : (
-                        displayOptions.map(opt => (
-                          <tr key={opt.id} className="hover:bg-slate-500/5 transition-colors">
-                            <td className="p-3 font-bold" style={{ color: 'var(--text-primary)' }}>{opt.nom}</td>
-                            <td className="p-3 font-mono text-indigo-600 dark:text-indigo-400 font-bold">{opt.code}</td>
-                            <td className="p-3"><span className="text-[10px] font-bold px-2 py-0.5 rounded-none bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20">{opt.cycleCode}</span></td>
+                        displayOptions.map((opt, idx) => (
+                          <tr key={opt?.id || opt?.code || idx} className="hover:bg-slate-500/5 transition-colors">
+                            <td className="p-3 font-bold" style={{ color: 'var(--text-primary)' }}>{opt?.nom || opt?.code || '—'}</td>
+                            <td className="p-3 font-mono text-indigo-600 dark:text-indigo-400 font-bold">{opt?.code || '—'}</td>
+                            <td className="p-3"><span className="text-[10px] font-bold px-2 py-0.5 rounded-none bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/20">{opt?.cycleCode || 'HUMANITES'}</span></td>
                             <td className="p-3 text-right">
-                              {opt.id.startsWith('opt_') ? (
+                              {String(opt?.id || '').startsWith('opt_') ? (
                                 <div className="flex items-center justify-end gap-1">
                                   <button onClick={() => openOptionForm(opt)} className="p-1 rounded-none text-slate-500 hover:bg-slate-500/15" title="Modifier"><Edit3 className="w-3.5 h-3.5" /></button>
                                   <button onClick={() => handleDeleteOption(opt.id)} className="p-1 rounded-none text-rose-500 hover:bg-rose-500/15" title="Supprimer"><Trash2 className="w-3.5 h-3.5" /></button>
