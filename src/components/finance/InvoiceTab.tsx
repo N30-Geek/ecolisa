@@ -2097,7 +2097,7 @@ export const InvoiceDetailModal: React.FC<{
         {activeTab === 'a4' && (
           <div
             ref={a4PrintRef}
-            className="relative bg-white text-slate-900 p-8 sm:p-10 w-[210mm] min-h-[297mm] shadow-2xl mx-auto font-sans text-xs overflow-hidden border border-slate-200 select-text"
+            className="relative bg-white text-slate-900 p-6 w-[210mm] min-h-[297mm] shadow-2xl mx-auto font-sans text-[11px] overflow-hidden border border-slate-200 select-text"
             style={{
               transform: `scale(${zoom})`,
               transformOrigin: 'top center',
@@ -2107,85 +2107,86 @@ export const InvoiceDetailModal: React.FC<{
             {/* LOGO EN FILIGRANE DISCRET ET ÉLÉGANT */}
             {config?.logoUrl && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.05] z-0">
-                <img src={config.logoUrl} alt="Filigrane Logo" className="w-[170mm] max-h-[170mm] object-contain filter grayscale" />
+                <img src={config.logoUrl} alt="Filigrane Logo" className="w-[150mm] max-h-[150mm] object-contain filter grayscale" />
               </div>
             )}
 
-            <div className="relative z-10 space-y-6">
-              {/* EN-TÊTE RÉPUBLIQUE & ÉTABLISSEMENT AVEC LOGO */}
-              <div className="flex justify-between items-start border-b-2 border-slate-900 pb-5">
-                <div className="flex items-center gap-4">
+            <div className="relative z-10 space-y-3.5">
+              {/* EN-TÊTE RÉPUBLIQUE & ÉTABLISSEMENT COMPACT */}
+              <div className="flex justify-between items-start border-b-2 border-slate-900 pb-3">
+                <div className="flex items-center gap-3">
                   {config?.logoUrl ? (
-                    <img src={config.logoUrl} alt="Logo" className="h-16 max-w-[140px] object-contain" />
+                    <img src={config.logoUrl} alt="Logo" className="h-12 max-w-[110px] object-contain" />
                   ) : null}
                   <div>
-                    <p className="text-[9px] font-black tracking-widest text-slate-500 uppercase">RÉPUBLIQUE DÉMOCRATIQUE DU CONGO</p>
-                    <p className="text-[8px] font-bold text-slate-500 uppercase mb-1">MINISTÈRE DE L'ÉDUCATION NATIONALE ET NOUVELLE CITOYENNETÉ</p>
-                    <h1 className="text-lg font-black uppercase tracking-wider text-slate-900">{schoolName}</h1>
-                    {schoolAddress && <p className="text-[10px] text-slate-600 font-semibold">{schoolAddress}</p>}
+                    <p className="text-[8.5px] font-black tracking-widest text-slate-500 uppercase">RÉPUBLIQUE DÉMOCRATIQUE DU CONGO — MINISTÈRE DE L'EPST</p>
+                    <h1 className="text-base font-black uppercase tracking-wider text-slate-900 leading-tight mt-0.5">{schoolName}</h1>
+                    {schoolAddress && <p className="text-[9.5px] text-slate-600 font-semibold">{schoolAddress}</p>}
                     {(schoolPhone || schoolEmail) && (
-                      <p className="text-[10px] text-slate-600 font-semibold">
+                      <p className="text-[9.5px] text-slate-600 font-semibold">
                         {schoolPhone && <span>Tél: {schoolPhone}</span>} {schoolEmail && <span>| Email: {schoolEmail}</span>}
                       </p>
                     )}
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className={`inline-block px-3 py-1 text-white text-[10px] font-black uppercase tracking-widest rounded-none mb-1.5 shadow-xs ${
-                    isSolde ? 'bg-emerald-700' : remaining < invTotal ? 'bg-amber-600' : 'bg-slate-900'
+                  <span className={`inline-block px-2.5 py-0.5 text-white text-[9.5px] font-black uppercase tracking-wider mb-1 shadow-xs ${
+                    isSolde ? 'bg-emerald-700' : remaining < invTotal ? 'bg-amber-600' : 'bg-rose-600'
                   }`}>
-                    {isSolde ? 'FACTURE ACQUITTÉE' : 'FACTURE ÉLÈVE / ÉCOLAGE'}
+                    {isSolde ? 'FACTURE ACQUITTÉE' : remaining < invTotal ? 'FACTURE PARTIELLE' : 'FACTURE IMPAYÉE'}
                   </span>
-                  <p className="text-xs font-mono font-black text-slate-900">N° {invoice.numeroFacture}</p>
-                  <p className="text-[10px] text-slate-600 font-bold">Échéance : {dateEcheanceFmt}</p>
-                  <p className="text-[9px] text-slate-500 font-semibold">Statut : {isSolde ? 'SOLDÉE (100%)' : remaining < invTotal ? 'PARTIELLEMENT RÉGLÉE' : 'NON PAYÉE'}</p>
+                  <p className="text-[11px] font-mono font-black text-slate-900">N° {invoice.numeroFacture}</p>
+                  <p className="text-[9.5px] text-slate-600 font-bold">Échéance : {dateEcheanceFmt}</p>
+                  <p className={`text-[9px] font-black ${isSolde ? 'text-emerald-700' : remaining < invTotal ? 'text-amber-600' : 'text-rose-600'}`}>
+                    Statut : {isSolde ? 'SOLDÉE (100%)' : remaining < invTotal ? 'PARTIELLEMENT RÉGLÉE' : 'IMPAYÉE (À RÉGLER)'}
+                  </p>
                 </div>
               </div>
 
-              {/* FICHE IDENTITÉ ÉLÈVE & CLASSE */}
-              <div className="rounded-none border border-slate-300 overflow-hidden shadow-xs">
-                <table className="w-full text-[11px]">
+              {/* FICHE IDENTITÉ ÉLÈVE & CLASSE COMPACTE */}
+              <div className="border border-slate-300 overflow-hidden">
+                <table className="w-full text-[10px]">
                   <tbody>
                     <tr className="border-b border-slate-200 bg-slate-50">
-                      <td className="p-2.5 font-black uppercase text-slate-500 w-1/4">Élève :</td>
-                      <td className="p-2.5 font-black text-slate-900 text-sm w-1/4">{invoice.nomEleve}</td>
-                      <td className="p-2.5 font-black uppercase text-slate-500 w-1/4 border-l border-slate-200">Matricule EPST :</td>
-                      <td className="p-2.5 font-mono font-bold text-indigo-700 w-1/4">{invoice.studentId || '—'}</td>
+                      <td className="px-2 py-1.5 font-black uppercase text-slate-500 w-1/5">Élève :</td>
+                      <td className="px-2 py-1.5 font-black text-slate-900 text-xs w-3/10">{invoice.nomEleve}</td>
+                      <td className="px-2 py-1.5 font-black uppercase text-slate-500 w-1/5 border-l border-slate-200">Matricule :</td>
+                      <td className="px-2 py-1.5 font-mono font-bold text-indigo-700 w-3/10">{invoice.studentId || '—'}</td>
                     </tr>
                     <tr>
-                      <td className="p-2.5 font-black uppercase text-slate-500">Classe :</td>
-                      <td className="p-2.5 font-bold text-slate-800">{invoice.nomClasse || '—'}</td>
-                      <td className="p-2.5 font-black uppercase text-slate-500 border-l border-slate-200">Année Scolaire :</td>
-                      <td className="p-2.5 font-bold text-slate-800">{invoice.anneeScolaire || '—'}</td>
+                      <td className="px-2 py-1.5 font-black uppercase text-slate-500">Classe :</td>
+                      <td className="px-2 py-1.5 font-bold text-slate-800">{invoice.nomClasse || '—'}</td>
+                      <td className="px-2 py-1.5 font-black uppercase text-slate-500 border-l border-slate-200">Année :</td>
+                      <td className="px-2 py-1.5 font-bold text-slate-800">{invoice.anneeScolaire || '—'}</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
 
-              {/* TABLEAU DES LIGNES DE FRAIS */}
+              {/* TABLEAU DES LIGNES DE FRAIS COMPACT */}
               <div>
-                <h4 className="text-[10.5px] font-black uppercase text-slate-700 tracking-wider mb-2">Détail des frais scolaires facturés</h4>
-                <table className="w-full border-collapse text-[11px]">
+                <h4 className="text-[9.5px] font-black uppercase text-slate-700 tracking-wider mb-1.5">Détail des frais scolaires facturés</h4>
+                <table className="w-full border-collapse text-[10px]">
                   <thead>
-                    <tr className="bg-slate-900 text-white font-black uppercase tracking-wider text-[10px]">
-                      <th className="p-2.5 text-left">Désignation du Frais</th>
-                      <th className="p-2.5 text-left">Catégorie</th>
-                      <th className="p-2.5 text-right">Montant</th>
+                    <tr className="bg-slate-900 text-white font-black uppercase tracking-wider text-[9px]">
+                      <th className="px-2 py-1.5 text-left">Désignation du Frais</th>
+                      <th className="px-2 py-1.5 text-left">Catégorie</th>
+                      <th className="px-2 py-1.5 text-right">Montant</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 border-b border-slate-300">
                     {invoiceLines.map((l, idx) => (
                       <tr key={idx} className={idx % 2 === 1 ? 'bg-slate-50' : ''}>
-                        <td className="p-2.5 font-bold text-slate-900">{l.nom}</td>
-                        <td className="p-2.5 text-slate-600 font-medium">{l.categorie?.replace(/_/g, ' ') || 'Frais'}</td>
-                        <td className="p-2.5 text-right font-mono font-bold text-slate-900">
+                        <td className="px-2 py-1.5 font-bold text-slate-900">{l.nom}</td>
+                        <td className="px-2 py-1.5 text-slate-600 font-medium">{l.categorie?.replace(/_/g, ' ') || 'Frais'}</td>
+                        <td className={`px-2 py-1.5 text-right font-mono font-bold ${isSolde ? 'text-emerald-700' : 'text-rose-600'}`}>
                           {format(l.montant, l.devise || invoice.devise || currency)}
                         </td>
                       </tr>
                     ))}
                     {invoiceLines.length === 0 && (
                       <tr>
-                        <td colSpan={3} className="p-4 text-center text-slate-400 italic">
+                        <td colSpan={3} className="p-3 text-center text-slate-400 italic">
                           Frais d'écolage annuel / Minerval standard
                         </td>
                       </tr>
@@ -2194,37 +2195,37 @@ export const InvoiceDetailModal: React.FC<{
                 </table>
               </div>
 
-              {/* SYNTHÈSE FINANCIÈRE */}
-              <div className="flex justify-end pt-2">
-                <div className="w-80 space-y-2 text-[11px] p-4 rounded-none bg-slate-50 border border-slate-300 shadow-xs">
-                  <div className="flex justify-between border-b border-slate-200 pb-1.5 font-bold text-slate-700">
+              {/* SYNTHÈSE FINANCIÈRE COMPACTE & COLORATION INTELLIGENTE */}
+              <div className="flex justify-end pt-1">
+                <div className={`w-72 space-y-1.5 text-[10.5px] p-3 border shadow-xs ${remaining > 0 ? 'bg-rose-50/60 border-rose-300' : 'bg-emerald-50/60 border-emerald-300'}`}>
+                  <div className="flex justify-between border-b border-slate-200 pb-1 font-bold text-slate-700">
                     <span>TOTAL FACTURÉ :</span>
                     <span className="font-mono font-black text-slate-900">{format(invTotal, currency)}</span>
                   </div>
-                  <div className="flex justify-between border-b border-slate-200 pb-1.5 font-bold text-emerald-700">
+                  <div className="flex justify-between border-b border-slate-200 pb-1 font-bold text-emerald-700">
                     <span>TOTAL DÉJÀ VERSÉ :</span>
                     <span className="font-mono font-black text-emerald-700">{format(invPaid, currency)}</span>
                   </div>
-                  <div className="flex justify-between py-1.5 font-black text-sm border-t-2 border-slate-900" style={{ color: remaining > 0 ? '#b91c1c' : '#047857' }}>
-                    <span>SOLDE RESTANT DÛ :</span>
-                    <span className="font-mono text-base">{format(remaining, currency)}</span>
+                  <div className={`flex justify-between pt-1 font-black text-xs border-t-2 border-slate-900 ${remaining > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                    <span>{remaining > 0 ? 'SOLDE IMPAYÉ À RÉGLER :' : 'SOLDE RESTANT DÛ :'}</span>
+                    <span className="font-mono text-sm">{format(remaining, currency)}</span>
                   </div>
                 </div>
               </div>
 
               {/* MONTANT EN TOUTES LETTRES CONFORME OHADA / RDC */}
-              <div className="p-3 bg-slate-50 border border-slate-300 text-[10.5px] italic text-slate-800">
+              <div className="px-3 py-2 bg-slate-50 border border-slate-300 text-[10px] italic text-slate-800">
                 <span className="font-bold not-italic">Arrêté la présente facture à la somme de : </span>
-                <span className="font-semibold underline">
+                <span className={`font-semibold underline ${remaining > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
                   {formatAmountInFrenchWords(remaining > 0 ? remaining : invTotal, invoice.devise || currency)}
                 </span>
               </div>
 
               {/* CODE BARRE ET SIGNATURES */}
-              <div className="pt-8 border-t border-slate-300 flex items-end justify-between text-[10px] font-bold text-slate-700">
+              <div className="pt-5 border-t border-slate-300 flex items-end justify-between text-[9.5px] font-bold text-slate-700">
                 <div className="text-center w-1/3">
                   <p className="font-black text-slate-900 uppercase">La Caisse / Recouvrement</p>
-                  <div className="h-14 flex items-center justify-center text-[9px] text-slate-400 italic">Cachet & Signature</div>
+                  <div className="h-11 flex items-center justify-center text-[8.5px] text-slate-400 italic">Cachet & Signature</div>
                   <p className="text-slate-500 font-normal">Mention « Pour Acquit »</p>
                 </div>
 

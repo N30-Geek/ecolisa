@@ -82,6 +82,7 @@ interface FilterState {
   dateTo: string;
   classId: string;
   cycleId: string;
+  salleId: string;
   optionId: string;
   feeCategory: string;
   paymentMethod: string;
@@ -195,7 +196,7 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState<FilterState>({
     yearId: activeSchoolYear || '', dateFrom: '', dateTo: '', classId: '', cycleId: '',
-    optionId: '', feeCategory: '', paymentMethod: '', invoiceStatus: '', search: '',
+    salleId: '', optionId: '', feeCategory: '', paymentMethod: '', invoiceStatus: '', search: '',
   });
 
   useEffect(() => {
@@ -293,14 +294,16 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
     const cls = stu ? getClassOfStudent(stu) : undefined;
     const cycle = normalizeAccessCycle(cls?.cycleId || cls?.cycleCode) || '';
     const option = normalizeOptionCode(stu?.optionCode || stu?.optionEPST || cls?.optionCode) || '';
-    return { classId: stu?.classId || '', cycle, option };
+    const salle = (cls?.salle || (stu as any)?.salle || stu?.salleId || '').trim();
+    return { classId: stu?.classId || '', cycle, option, salle };
   };
 
   const getClassFilterData = (classId?: string) => {
     const cls = classes.find(c => c.id === classId);
     const cycle = normalizeAccessCycle(cls?.cycleId || cls?.cycleCode) || '';
     const option = normalizeOptionCode(cls?.optionCode) || '';
-    return { classId: cls?.id || '', cycle, option };
+    const salle = (cls?.salle || '').trim();
+    return { classId: cls?.id || '', cycle, option, salle };
   };
 
   const paymentMatchesFeeCategory = (p: TransactionPaiement) => {
@@ -317,9 +320,10 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
     if (!inDateRange(p.dateCreation)) return false;
     if (filters.paymentMethod && p.moyenPaiement !== filters.paymentMethod) return false;
     if (filters.feeCategory && !paymentMatchesFeeCategory(p)) return false;
-    const ctx = getStudentFilterData(p.studentId);
+    const ctx = getStudentFilterData(p.eleveId || p.studentId);
     if (filters.classId && ctx.classId !== filters.classId) return false;
     if (filters.cycleId && ctx.cycle !== filters.cycleId) return false;
+    if (filters.salleId && ctx.salle !== filters.salleId) return false;
     if (filters.optionId && ctx.option !== filters.optionId) return false;
     if (filters.search) {
       const q = filters.search.toLowerCase();
@@ -346,9 +350,10 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
       if (status !== filters.invoiceStatus) return false;
     }
     if (filters.feeCategory && !invoiceMatchesFeeCategory(i)) return false;
-    const ctx = i.classeId ? getClassFilterData(i.classeId) : getStudentFilterData(i.studentId);
+    const ctx = i.classeId ? getClassFilterData(i.classeId) : getStudentFilterData(i.eleveId || i.studentId);
     if (filters.classId && ctx.classId !== filters.classId) return false;
     if (filters.cycleId && ctx.cycle !== filters.cycleId) return false;
+    if (filters.salleId && ctx.salle !== filters.salleId) return false;
     if (filters.optionId && ctx.option !== filters.optionId) return false;
     if (filters.search) {
       const q = filters.search.toLowerCase();
@@ -368,6 +373,15 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
     if (filters.cycleId) {
       const opCycle = normalizeAccessCycle(o.cycleId) || '';
       if (opCycle !== filters.cycleId) return false;
+    }
+    if (filters.salleId) {
+      const cls = o.classId ? classes.find(c => c.id === o.classId) : undefined;
+      const opSalle = (cls?.salle || o.salleId || '').trim();
+      if (opSalle !== filters.salleId) return false;
+    }
+    if (filters.optionId) {
+      const opOpt = normalizeOptionCode(o.optionCode) || '';
+      if (opOpt !== filters.optionId) return false;
     }
     if (filters.search) {
       const q = filters.search.toLowerCase();
@@ -526,6 +540,8 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
       const paye = getInvoicePaid(i, payments, currency);
       const solde = Math.max(0, total - paye);
       const stu = students.find(s => s.id === i.eleveId || s.id === i.studentId);
+      const rawStatus = getInvoiceStatus(i, payments, currency);
+      const statutLabel = rawStatus === 'PAYE' ? 'Soldé' : rawStatus === 'PARTIEL' ? 'Partiel' : 'Impayé';
       return {
         facture: i.numeroFacture,
         date: fmtDate(i.dateEcheance),
@@ -535,7 +551,7 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
         total,
         paye,
         solde,
-        statut: getInvoiceStatus(i, payments, currency),
+        statut: statutLabel,
       };
     });
     const total = round2(rows.reduce((s, r) => s + r.total, 0));
@@ -1388,6 +1404,30 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
     [schoolAddress, [schoolPhone, schoolEmail].filter(Boolean).join(' — ')].filter(Boolean).join('  |  '),
   ].filter(Boolean);
 
+  const getCellTone = (row: ReportRow | undefined | null, col: ColumnDef): 'danger' | 'success' | 'warning' | 'neutral' => {
+    if (!row) return 'neutral';
+    const raw = row[col.key];
+    if (col.key === 'statut') {
+      const s = String(raw || '').toUpperCase();
+      if (s.includes('NON_PAYE') || s.includes('IMPAY') || s.includes('INSOLVABLE') || s.includes('RETARD')) return 'danger';
+      if (s.includes('PARTIEL') || s.includes('BROUILLON') || s.includes('ATTENTE')) return 'warning';
+      if (s.includes('PAYE') || s.includes('SOLD') || s.includes('REMBOURS') || s.includes('VALID') || s.includes('ORDRE')) return 'success';
+    }
+    if (col.key === 'solde' && template === 'FACTURIER') {
+      if (typeof raw === 'number' && raw > 0.005) return 'danger';
+      if (typeof raw === 'number' && raw <= 0.005) return 'success';
+    }
+    if ((col.key === 'solde' || col.key === 'ecart') && typeof raw === 'number' && raw < -0.005) return 'danger';
+    if ((col.key === 'sorties' || col.key === 'sortie' || col.key === 'retenues') && typeof raw === 'number' && raw > 0.005) return 'danger';
+    if ((col.key === 'paye' || col.key === 'entrees' || col.key === 'entree') && typeof raw === 'number' && raw > 0.005) return 'success';
+    if (col.key === 'montant' && template === 'RAPPORT_FINANCIER_PERIODIQUE') {
+      const rub = String(row.rubrique || '').toLowerCase();
+      if (rub.includes('reste') || rub.includes('sortie') || (typeof raw === 'number' && raw < 0)) return 'danger';
+      if (rub.includes('encaiss') || rub.includes('entr') || (rub.includes('solde') && typeof raw === 'number' && raw >= 0)) return 'success';
+    }
+    return 'neutral';
+  };
+
   const formatCell = (row: ReportRow | undefined | null, col: ColumnDef) => {
     if (!row) return '—';
     const raw = row[col.key];
@@ -1409,24 +1449,24 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
       const autoTable = (autoTableModule as any).default || autoTableModule;
       const doc = new jsPDF({ orientation, unit: 'mm', format: 'a4' });
       const pageW = doc.internal.pageSize.getWidth();
-      const marge = 10;
+      const marge = 8;
 
-      let y = 8;
-      doc.setFontSize(7);
+      let y = 7;
+      doc.setFontSize(6.8);
       doc.setFont('helvetica', 'normal');
       doc.text(headerText[0] || '', pageW / 2, y, { align: 'center' });
-      y += 4;
-      if (headerText[1]) { doc.text(headerText[1], pageW / 2, y, { align: 'center' }); y += 4; }
-      if (headerText[2]) { doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(headerText[2], pageW / 2, y, { align: 'center' }); y += 5; }
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(7);
-      if (headerText[3]) { doc.text(headerText[3], pageW / 2, y, { align: 'center' }); y += 5; }
+      y += 3.2;
+      if (headerText[1]) { doc.text(headerText[1], pageW / 2, y, { align: 'center' }); y += 3.2; }
+      if (headerText[2]) { doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(headerText[2], pageW / 2, y, { align: 'center' }); y += 4; }
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6.8);
+      if (headerText[3]) { doc.text(headerText[3], pageW / 2, y, { align: 'center' }); y += 3.8; }
 
-      doc.setFontSize(13); doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11); doc.setFont('helvetica', 'bold');
       doc.text(reportData.title, pageW / 2, y, { align: 'center' });
-      y += 6;
-      doc.setFontSize(8); doc.setFont('helvetica', 'normal');
+      y += 4.2;
+      doc.setFontSize(7.5); doc.setFont('helvetica', 'normal');
       doc.text(reportData.subtitle, pageW / 2, y, { align: 'center' });
-      y += 8;
+      y += 5;
 
       const head = [reportData.columns.map(c => c.label)];
       const body = reportData.rows.map(row => reportData.columns.map(c => formatCell(row, c)));
@@ -1438,10 +1478,10 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
         head,
         body,
         startY: y,
-        margin: { top: 18, left: marge, right: marge, bottom: 22 },
-        styles: { font: 'helvetica', fontSize: 7, cellPadding: 1.2, lineColor: [180, 180, 180], lineWidth: 0.1, halign: 'left' },
-        headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold', halign: 'center' },
-        bodyStyles: { textColor: 0, halign: 'left' },
+        margin: { top: 10, left: marge, right: marge, bottom: 20 },
+        styles: { font: 'helvetica', fontSize: 6.6, cellPadding: 0.9, lineColor: [185, 185, 185], lineWidth: 0.1, halign: 'left' },
+        headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold', halign: 'center', cellPadding: 1.1 },
+        bodyStyles: { textColor: [15, 23, 42], halign: 'left' },
         alternateRowStyles: { fillColor: [248, 250, 252] },
         columnStyles: reportData.columns.reduce((acc, c, i) => {
           acc[i] = { halign: c.align || 'left', cellWidth: c.width ? c.width / 5.4 : 'auto' };
@@ -1451,9 +1491,27 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
         showHead: 'everyPage',
         rowPageBreak: 'avoid',
         didParseCell: (data: any) => {
-          if (data.row.index === body.length - 1 && reportData.totals) {
-            data.cell.styles.fontStyle = 'bold';
-            data.cell.styles.fillColor = [241, 245, 249];
+          if (data.section === 'body') {
+            const isTotal = data.row.index === body.length - 1 && !!reportData.totals;
+            const rowObj = isTotal ? reportData.totals : reportData.rows[data.row.index];
+            const colObj = reportData.columns[data.column.index];
+            if (isTotal) {
+              data.cell.styles.fontStyle = 'bold';
+              data.cell.styles.fillColor = [241, 245, 249];
+            }
+            if (colObj) {
+              const tone = getCellTone(rowObj, colObj);
+              if (tone === 'danger') {
+                data.cell.styles.textColor = [220, 38, 38];
+                data.cell.styles.fontStyle = 'bold';
+              } else if (tone === 'success') {
+                data.cell.styles.textColor = [5, 150, 105];
+                data.cell.styles.fontStyle = 'bold';
+              } else if (tone === 'warning') {
+                data.cell.styles.textColor = [217, 119, 6];
+                data.cell.styles.fontStyle = 'bold';
+              }
+            }
           }
         },
       });
@@ -1585,21 +1643,16 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
         <head>
           <title>${reportData.title}</title>
           <style>
-            @page { size: ${orientation}; margin: 15mm; }
-            body { font-family: Arial, sans-serif; font-size: 10pt; color: #000; }
-            .header { text-align: center; margin-bottom: 10px; }
-            .header h1 { font-size: 14pt; margin: 0; }
-            .header p { font-size: 8pt; margin: 2px 0; }
-            .title { font-size: 16pt; font-weight: bold; text-align: center; margin: 10px 0; }
-            .subtitle { font-size: 10pt; text-align: center; margin-bottom: 12px; }
+            @page { size: ${orientation}; margin: 10mm; }
+            body { font-family: Arial, sans-serif; font-size: 8.5pt; color: #0f172a; margin: 0; }
             table { width: 100%; border-collapse: collapse; }
             thead { display: table-header-group; }
-            th, td { border: 0.5pt solid #999; padding: 4pt 6pt; font-size: 8.5pt; vertical-align: middle; }
-            th { background: #1e293b; color: #fff; font-weight: bold; text-align: center; }
+            th, td { border: 0.5pt solid #94a3b8; padding: 2.5pt 4pt; font-size: 7.8pt; vertical-align: middle; line-height: 1.25; }
+            th { background: #1e293b; color: #fff; font-weight: bold; }
             tr { page-break-inside: avoid; }
-            td.right { text-align: right; } td.center { text-align: center; }
-            .total-row td { font-weight: bold; background: #f1f5f9; }
-            .footer { margin-top: 20px; text-align: right; font-size: 9pt; }
+            .text-rose-600 { color: #dc2626 !important; font-weight: 700 !important; }
+            .text-emerald-700 { color: #059669 !important; font-weight: 700 !important; }
+            .text-amber-600 { color: #d97706 !important; font-weight: 700 !important; }
           </style>
         </head>
         <body>
@@ -1632,7 +1685,12 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
   const currentUser = LocalDatabaseService.getCurrentUser();
 
   const yearOptions = useMemo(() => [{ value: '', label: 'Toutes les années' }, ...years.map(y => ({ value: y.id, label: y.nom }))], [years]);
-  const classOptions = useMemo(() => [{ value: '', label: 'Toutes les classes' }, ...formatClassSelectOptions(classes)], [classes]);
+  const classOptions = useMemo(() => {
+    const scoped = filters.cycleId
+      ? classes.filter(c => normalizeAccessCycle(c.cycleId || c.cycleCode) === filters.cycleId)
+      : classes;
+    return [{ value: '', label: 'Toutes les classes' }, ...formatClassSelectOptions(scoped)];
+  }, [classes, filters.cycleId]);
 
   const cycleOptions = useMemo(() => {
     const raw = classes.map(c => normalizeAccessCycle(c.cycleId || c.cycleCode)).filter(Boolean) as ('MATERNELLE' | 'PRIMAIRE' | 'SECONDAIRE')[];
@@ -1643,6 +1701,22 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
     const labels: Record<string, string> = { MATERNELLE: 'Maternelle', PRIMAIRE: 'Primaire', SECONDAIRE: 'Secondaire' };
     return [{ value: '', label: 'Tous cycles' }, ...unique.map(c => ({ value: c, label: labels[c] || c }))];
   }, [classes, currentUser?.role]);
+
+  const salleOptions = useMemo(() => {
+    const set = new Set<string>();
+    classes.forEach(c => {
+      if (filters.cycleId && normalizeAccessCycle(c.cycleId || c.cycleCode) !== filters.cycleId) return;
+      if (filters.classId && c.id !== filters.classId) return;
+      if (c.salle && c.salle.trim() && c.salle.trim() !== '—') set.add(c.salle.trim());
+    });
+    students.forEach(s => {
+      if (filters.classId && s.classId !== filters.classId) return;
+      const sal = ((s as any).salle || s.salleId || '').trim();
+      if (sal && sal !== '—') set.add(sal);
+    });
+    const list = Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    return [{ value: '', label: 'Toutes salles' }, ...list.map(s => ({ value: s, label: `Salle ${s}` }))];
+  }, [classes, students, filters.cycleId, filters.classId]);
 
   const optionOptions = useMemo(() => {
     const codes = new Set<string>();
@@ -1663,35 +1737,35 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
 
   const feeCategoryOptions = useMemo(() => [{ value: '', label: 'Toutes catégories' }, ...Object.entries(FEE_CATEGORY_LABELS).map(([k, v]) => ({ value: k, label: v }))], []);
   const methodOptions = useMemo(() => [{ value: '', label: 'Tous modes' }, ...Object.entries(PAYMENT_METHOD_LABELS).filter(([k]) => !['BANQUE', 'ESPECES', 'MPESA'].includes(k)).map(([k, v]) => ({ value: k, label: v }))], []);
-  const statusOptions = useMemo(() => [{ value: '', label: 'Tous statuts' }, { value: 'NON_PAYE', label: 'Non payé' }, { value: 'PARTIEL', label: 'Partiel' }, { value: 'PAYE', label: 'Payé' }], []);
+  const statusOptions = useMemo(() => [{ value: '', label: 'Tous statuts' }, { value: 'NON_PAYE', label: 'Impayé' }, { value: 'PARTIEL', label: 'Partiel' }, { value: 'PAYE', label: 'Soldé' }], []);
 
   const FILTER_FIELDS_BY_TEMPLATE: Record<FinancialReportTemplate, string[]> = {
-    CARNET_RECUS: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'option', 'feeCategory', 'paymentMethod', 'search'],
-    BON_ENTREE_CAISSE: ['year', 'period', 'dateFrom', 'dateTo', 'paymentMethod', 'search'],
-    BON_SORTIE_CAISSE: ['year', 'period', 'dateFrom', 'dateTo', 'paymentMethod', 'search'],
+    CARNET_RECUS: ['year', 'period', 'dateFrom', 'dateTo', 'cycle', 'class', 'salle', 'option', 'feeCategory', 'paymentMethod', 'search'],
+    BON_ENTREE_CAISSE: ['year', 'period', 'dateFrom', 'dateTo', 'cycle', 'class', 'salle', 'paymentMethod', 'search'],
+    BON_SORTIE_CAISSE: ['year', 'period', 'dateFrom', 'dateTo', 'cycle', 'class', 'salle', 'paymentMethod', 'search'],
     FACTURES_FOURNISSEURS: ['year', 'period', 'dateFrom', 'dateTo', 'paymentMethod', 'search'],
-    BORDEREAUX_BANCAIRES: ['year', 'period', 'dateFrom', 'dateTo', 'search'],
-    FACTURIER: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'option', 'feeCategory', 'status', 'search'],
-    LIVRE_CAISSE: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'paymentMethod', 'search'],
-    LIVRE_BANQUE: ['year', 'period', 'dateFrom', 'dateTo', 'search'],
-    CAHIER_PERCEPTION: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'option', 'feeCategory', 'paymentMethod', 'search'],
+    BORDEREAUX_BANCAIRES: ['year', 'period', 'dateFrom', 'dateTo', 'cycle', 'class', 'salle', 'search'],
+    FACTURIER: ['year', 'period', 'dateFrom', 'dateTo', 'cycle', 'class', 'salle', 'option', 'feeCategory', 'status', 'search'],
+    LIVRE_CAISSE: ['year', 'period', 'dateFrom', 'dateTo', 'cycle', 'class', 'salle', 'option', 'paymentMethod', 'search'],
+    LIVRE_BANQUE: ['year', 'period', 'dateFrom', 'dateTo', 'cycle', 'class', 'salle', 'search'],
+    CAHIER_PERCEPTION: ['year', 'period', 'dateFrom', 'dateTo', 'cycle', 'class', 'salle', 'option', 'feeCategory', 'paymentMethod', 'search'],
     LIVRE_JOURNAL_SYSCOHADA: ['year', 'period', 'dateFrom', 'dateTo', 'search'],
     GRAND_LIVRE_SYSCOHADA: ['year', 'period', 'dateFrom', 'dateTo', 'search'],
     REGISTRE_PAIE: ['year', 'period', 'dateFrom', 'dateTo', 'search'],
     REGISTRE_INVENTAIRE: ['year', 'search'],
     FICHE_PREVISION_BUDGETAIRE: ['year', 'feeCategory', 'search'],
-    RAPPORT_FINANCIER_PERIODIQUE: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'option', 'feeCategory', 'status', 'search'],
+    RAPPORT_FINANCIER_PERIODIQUE: ['year', 'period', 'dateFrom', 'dateTo', 'cycle', 'class', 'salle', 'option', 'feeCategory', 'status', 'search'],
     BALANCE_COMPTES_SYSCOHADA: ['year', 'period', 'dateFrom', 'dateTo', 'search'],
     BILAN_COMPTABLE_SYSCOHADA: ['year', 'period', 'dateFrom', 'dateTo'],
-    BON_DECAISSEMENT: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'paymentMethod', 'search'],
-    CAHIER_RECETTES_AUTOFINANCEMENT: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'paymentMethod', 'search'],
+    BON_DECAISSEMENT: ['year', 'period', 'dateFrom', 'dateTo', 'cycle', 'class', 'salle', 'paymentMethod', 'search'],
+    CAHIER_RECETTES_AUTOFINANCEMENT: ['year', 'period', 'dateFrom', 'dateTo', 'cycle', 'class', 'salle', 'paymentMethod', 'search'],
   };
 
   const showFilter = (field: string) => (FILTER_FIELDS_BY_TEMPLATE[template] || ['year', 'search']).includes(field);
 
   const resetFilters = () => setFilters({
     yearId: activeYear?.id || '', dateFrom: '', dateTo: '', classId: '', cycleId: '',
-    optionId: '', feeCategory: '', paymentMethod: '', invoiceStatus: '', search: '',
+    salleId: '', optionId: '', feeCategory: '', paymentMethod: '', invoiceStatus: '', search: '',
   });
 
   const activeFilterCount = useMemo(() => Object.entries(filters).filter(([k, v]) => {
@@ -1791,8 +1865,8 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
 
           {/* Main area */}
           <div className="flex-1 flex flex-col min-w-0">
-            {/* Filters */}
-            <div className="p-3 border-b shrink-0" style={{ borderColor: 'var(--border)' }}>
+            {/* Filters avancés : Année, Période, Cycle, Classe, Salle, Option, Statut, Mode */}
+            <div className="p-2.5 border-b shrink-0" style={{ borderColor: 'var(--border)' }}>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-2 items-end">
                 {showFilter('year') && <CustomSelect variant="boxed" size="sm" options={yearOptions} value={filters.yearId} onChange={v => setFilters(f => ({ ...f, yearId: v }))} />}
                 {showFilter('period') && <CustomSelect variant="boxed" size="sm" options={[
@@ -1807,8 +1881,9 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
                 ]} value="" onChange={v => v && applyPeriodPreset(v)} />}
                 {showFilter('dateFrom') && <CustomDatePicker value={filters.dateFrom} onChange={d => setFilters(f => ({ ...f, dateFrom: d }))} placeholder="Du" />}
                 {showFilter('dateTo') && <CustomDatePicker value={filters.dateTo} onChange={d => setFilters(f => ({ ...f, dateTo: d }))} placeholder="Au" />}
-                {showFilter('class') && <CustomSelect variant="boxed" size="sm" options={classOptions} value={filters.classId} onChange={v => setFilters(f => ({ ...f, classId: v }))} searchable />}
-                {showFilter('cycle') && <CustomSelect variant="boxed" size="sm" options={cycleOptions} value={filters.cycleId} onChange={v => setFilters(f => ({ ...f, cycleId: v }))} />}
+                {showFilter('cycle') && <CustomSelect variant="boxed" size="sm" options={cycleOptions} value={filters.cycleId} onChange={v => setFilters(f => ({ ...f, cycleId: v, classId: '', salleId: '' }))} />}
+                {showFilter('class') && <CustomSelect variant="boxed" size="sm" options={classOptions} value={filters.classId} onChange={v => setFilters(f => ({ ...f, classId: v, salleId: '' }))} searchable />}
+                {showFilter('salle') && <CustomSelect variant="boxed" size="sm" options={salleOptions} value={filters.salleId} onChange={v => setFilters(f => ({ ...f, salleId: v }))} searchable />}
                 {showFilter('option') && <CustomSelect variant="boxed" size="sm" options={optionOptions} value={filters.optionId} onChange={v => setFilters(f => ({ ...f, optionId: v }))} searchable />}
                 {showFilter('feeCategory') && <CustomSelect variant="boxed" size="sm" options={feeCategoryOptions} value={filters.feeCategory} onChange={v => setFilters(f => ({ ...f, feeCategory: v }))} />}
                 {showFilter('paymentMethod') && <CustomSelect variant="boxed" size="sm" options={methodOptions} value={filters.paymentMethod} onChange={v => setFilters(f => ({ ...f, paymentMethod: v }))} />}
@@ -1820,12 +1895,12 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
                       value={filters.search}
                       onChange={e => setFilters(f => ({ ...f, search: e.target.value }))}
                       placeholder="Rechercher élève, tiers, compte, référence..."
-                      className="w-full h-9 pr-3 rounded-xl border text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500/30"
+                      className="w-full h-9 pr-3 border text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500/30"
                       style={{ paddingLeft: '34px', background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                     />
                   </div>
                 )}
-                <button type="button" onClick={resetFilters} className="h-9 px-3 rounded-xl text-xs font-black border hover:bg-slate-500/5 cursor-pointer" style={{ borderColor: 'var(--border)' }}>
+                <button type="button" onClick={resetFilters} className="btn-secondary h-9">
                   Réinitialiser {activeFilterCount > 0 && `(${activeFilterCount})`}
                 </button>
               </div>
@@ -1833,8 +1908,9 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
                 <div className="flex flex-wrap items-center gap-1.5 mt-2">
                   {filters.dateFrom && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">Du {fmtDate(filters.dateFrom)}</span>}
                   {filters.dateTo && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">Au {fmtDate(filters.dateTo)}</span>}
-                  {filters.classId && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{classOptions.find(o => o.value === filters.classId)?.label}</span>}
                   {filters.cycleId && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{cycleOptions.find(o => o.value === filters.cycleId)?.label}</span>}
+                  {filters.classId && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{classOptions.find(o => o.value === filters.classId)?.label}</span>}
+                  {filters.salleId && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{salleOptions.find(o => o.value === filters.salleId)?.label}</span>}
                   {filters.optionId && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{optionOptions.find(o => o.value === filters.optionId)?.label}</span>}
                   {filters.feeCategory && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{feeCategoryOptions.find(o => o.value === filters.feeCategory)?.label}</span>}
                   {filters.paymentMethod && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{methodOptions.find(o => o.value === filters.paymentMethod)?.label}</span>}
@@ -1844,60 +1920,77 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
               )}
             </div>
 
-            {/* Preview */}
-            <div className="flex-1 overflow-auto p-4 sm:p-6" style={{ background: 'var(--bg-sunken)' }}>
+            {/* Preview A4 Compact & Haute Densité */}
+            <div className="flex-1 overflow-auto p-3 sm:p-5" style={{ background: 'var(--bg-sunken)' }}>
               <div
-                className={`mx-auto bg-white text-slate-900 p-8 shadow-2xl origin-top transition-transform ${a4Class}`}
+                className={`mx-auto bg-white text-slate-900 p-5 shadow-2xl origin-top transition-transform ${a4Class}`}
                 style={{ transform: zoom !== 100 ? `scale(${zoom / 100})` : undefined }}
                 ref={printRef}
               >
-                <div className="text-center border-b-2 border-slate-900 pb-3 mb-4">
-                  <p className="text-[10px]">RÉPUBLIQUE DÉMOCRATIQUE DU CONGO</p>
-                  <p className="text-[10px]">MINISTÈRE DE L'ENSEIGNEMENT PRIMAIRE, SECONDAIRE ET TECHNIQUE</p>
-                  <h1 className="text-base font-black uppercase text-slate-900">{schoolName}</h1>
-                  <p className="text-[9px] text-slate-500">{[schoolAddress, [schoolPhone, schoolEmail].filter(Boolean).join(' — ')].filter(Boolean).join('  |  ')}</p>
+                <div className="text-center border-b border-slate-900 pb-2 mb-2.5">
+                  <p className="text-[9px] leading-tight">RÉPUBLIQUE DÉMOCRATIQUE DU CONGO — MINISTÈRE DE L'EPST</p>
+                  <h1 className="text-sm font-black uppercase text-slate-900 mt-0.5">{schoolName}</h1>
+                  <p className="text-[8.5px] text-slate-500">{[schoolAddress, [schoolPhone, schoolEmail].filter(Boolean).join(' — ')].filter(Boolean).join('  |  ')}</p>
                 </div>
-                <h2 className="text-center text-lg font-black uppercase tracking-wider mb-1">{reportData.title}</h2>
-                <p className="text-center text-[10px] text-slate-500 mb-4">{reportData.subtitle}</p>
-                <table className="w-full border-collapse text-[9px]">
+                <h2 className="text-center text-sm font-black uppercase tracking-wider mb-0.5">{reportData.title}</h2>
+                <p className="text-center text-[9px] text-slate-500 mb-2.5">{reportData.subtitle}</p>
+                <table className="w-full border-collapse text-[8.5px] leading-tight">
                   <thead>
                     <tr className="bg-slate-900 text-white">
                       {reportData.columns.map(c => (
-                        <th key={c.key} className={`border border-slate-300 p-1.5 font-bold ${c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : 'text-left'}`}>{c.label}</th>
+                        <th key={c.key} className={`border border-slate-300 px-1.5 py-1 font-bold ${c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : 'text-left'}`}>{c.label}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {reportData.rows.length === 0 ? (
                       <tr>
-                        <td colSpan={reportData.columns.length} className="border border-slate-300 p-6 text-center text-slate-400 italic">
+                        <td colSpan={reportData.columns.length} className="border border-slate-300 p-4 text-center text-slate-400 italic">
                           Aucune donnée enregistrée pour cette sélection et période.
                         </td>
                       </tr>
                     ) : (
                       reportData.rows.map((row, i) => (
                         <tr key={i} className="even:bg-slate-50">
-                          {reportData.columns.map(c => (
-                            <td key={c.key} className={`border border-slate-300 p-1.5 ${c.align === 'right' ? 'text-right font-mono font-bold' : c.align === 'center' ? 'text-center' : ''}`}>
-                              {formatCell(row, c)}
-                            </td>
-                          ))}
+                          {reportData.columns.map(c => {
+                            const tone = getCellTone(row, c);
+                            const toneClass = tone === 'danger'
+                              ? 'text-rose-600 font-black'
+                              : tone === 'success'
+                              ? 'text-emerald-700 font-bold'
+                              : tone === 'warning'
+                              ? 'text-amber-600 font-bold'
+                              : '';
+                            return (
+                              <td key={c.key} className={`border border-slate-300 px-1.5 py-1 ${c.align === 'right' ? 'text-right font-mono font-bold' : c.align === 'center' ? 'text-center' : ''} ${toneClass}`}>
+                                {formatCell(row, c)}
+                              </td>
+                            );
+                          })}
                         </tr>
                       ))
                     )}
                     {reportData.totals && (
                       <tr className="bg-slate-200 font-black">
-                        {reportData.columns.map(c => (
-                          <td key={c.key} className={`border border-slate-300 p-1.5 ${c.align === 'right' ? 'text-right font-mono' : c.align === 'center' ? 'text-center' : ''}`}>
-                            {formatCell(reportData.totals, c)}
-                          </td>
-                        ))}
+                        {reportData.columns.map(c => {
+                          const tone = getCellTone(reportData.totals, c);
+                          const toneClass = tone === 'danger'
+                            ? 'text-rose-600'
+                            : tone === 'success'
+                            ? 'text-emerald-700'
+                            : '';
+                          return (
+                            <td key={c.key} className={`border border-slate-300 px-1.5 py-1 ${c.align === 'right' ? 'text-right font-mono' : c.align === 'center' ? 'text-center' : ''} ${toneClass}`}>
+                              {formatCell(reportData.totals, c)}
+                            </td>
+                          );
+                        })}
                       </tr>
                     )}
                   </tbody>
                 </table>
-                <div className="mt-8 text-[10px]">
-                  <p className="text-right mb-6">Fait à {lieu}, le {new Date().toLocaleDateString('fr-FR')}</p>
+                <div className="mt-5 text-[9.5px]">
+                  <p className="text-right mb-4">Fait à {lieu}, le {new Date().toLocaleDateString('fr-FR')}</p>
                   {reportData.signatures?.length ? (
                     <div className="grid gap-6 text-center" style={{ gridTemplateColumns: `repeat(${reportData.signatures.length}, minmax(0, 1fr))` }}>
                       {reportData.signatures.map((sig, idx) => (
