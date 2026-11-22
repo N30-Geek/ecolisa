@@ -54,7 +54,7 @@ import { StudentFullFileModal } from './StudentFullFileModal';
 import { StudentDocumentsModal } from './StudentDocumentsModal';
 import { BulkIdCardModal } from './BulkIdCardModal';
 import { StudentDetailPage } from './StudentDetailPage';
-import { ReinscriptionPage } from './ReinscriptionPage';
+import { SmartReinscriptionModal } from './SmartReinscriptionModal';
 import { PhotoLightboxModal } from '../common/PhotoLightboxModal';
 import { Pagination } from '../common/Pagination';
 import { usePagination } from '../../hooks/usePagination';
@@ -357,6 +357,18 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
     loadData();
   }, [activeSchoolYear]);
 
+  // Synchronisation inter-modules automatique (ex : après réinscription ou migration d'année)
+  useEffect(() => {
+    const onChanged = (e: Event) => {
+      const entity = (e as CustomEvent)?.detail?.entity;
+      if (!entity || entity === 'eleves' || entity === 'schoolYears') {
+        loadData();
+      }
+    };
+    window.addEventListener('ecolisa:data-changed', onChanged);
+    return () => window.removeEventListener('ecolisa:data-changed', onChanged);
+  }, [activeSchoolYear]);
+
   useEffect(() => {
     const target = apply();
     if (target?.name) {
@@ -540,19 +552,6 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
       setDeleteStudentId(null);
     }
   };
-
-  // VUE DÉDIÉE : PAGE DE RÉINSCRIPTION
-  if (showReinscriptionPage) {
-    return (
-      <ReinscriptionPage
-        onBack={() => setShowReinscriptionPage(false)}
-        onSuccess={async () => {
-          setShowReinscriptionPage(false);
-          await loadData();
-        }}
-      />
-    );
-  }
 
   // VUE DÉDIÉE : ASSISTANT D'INSCRIPTION / MODIFICATION ÉLÈVE
   if (showRegisterModal || editingStudent) {
@@ -1213,11 +1212,12 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
         badge={zoomStudent?.statut}
       />
 
-      {/* PAGE DE RÉINSCRIPTION */}
+      {/* FENÊTRE DE RÉINSCRIPTION INTELLIGENTE */}
       {showReinscriptionPage && canEditStudent && (
-        <ReinscriptionPage
-          onBack={() => setShowReinscriptionPage(false)}
-          onSuccess={async () => {
+        <SmartReinscriptionModal
+          isOpen={showReinscriptionPage}
+          onClose={() => setShowReinscriptionPage(false)}
+          onCompleted={async () => {
             setShowReinscriptionPage(false);
             await loadData();
           }}

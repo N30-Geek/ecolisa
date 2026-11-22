@@ -264,9 +264,25 @@ export const computeDashboardStats = (
   const girlsCount = activeStudentList.filter((s) => s.sexe === 'F').length;
   const boysCount = activeStudentList.filter((s) => s.sexe === 'M' || !s.sexe).length;
 
+  // Pré-indexation O(1) des paiements par facture et des classes par ID
+  const paymentsByInvoice = new Map<string, TransactionPaiement[]>();
+  for (const p of payments) {
+    if (!p?.invoiceId) continue;
+    const bucket = paymentsByInvoice.get(p.invoiceId);
+    if (bucket) bucket.push(p);
+    else paymentsByInvoice.set(p.invoiceId, [p]);
+  }
+  const classById = new Map<string, ClasseScolaire>();
+  for (const c of classes) {
+    if (c?.id) classById.set(c.id, c);
+  }
+
   const totalRevenue = payments.reduce((sum, p) => sum + getPaymentAmount(p, referenceCurrency), 0);
   const totalInvoiced = invoices.reduce((sum, inv) => sum + getInvoiceTotal(inv, referenceCurrency), 0);
-  const totalPaid = invoices.reduce((sum, inv) => sum + getInvoicePaid(inv, payments, referenceCurrency), 0);
+  const totalPaid = invoices.reduce(
+    (sum, inv) => sum + getInvoicePaid(inv, paymentsByInvoice.get(inv.id) || [], referenceCurrency),
+    0
+  );
   const totalUnpaid = Math.max(0, totalInvoiced - totalPaid);
   const totalExpenses = expenses.reduce((sum, e) => sum + toRef(e.montant || 0, (e.devise || referenceCurrency)), 0);
   const cashBalance = totalRevenue - totalExpenses;
@@ -277,10 +293,10 @@ export const computeDashboardStats = (
       ? Math.round((cotes.reduce((sum, c) => sum + (c.score / (c.maxScore || 100)) * 100, 0) / cotes.length) * 10) / 10
       : 0;
 
-  // Répartition des élèves par cycle
+  // Répartition des élèves par cycle (O(S) via Map)
   const studentsByCycleMap = new Map<string, number>();
   for (const s of activeStudentList) {
-    const cls = classes.find((c) => c.id === s.classId);
+    const cls = s.classId ? classById.get(s.classId) : undefined;
     const cycle = normalizeCycle(cls?.cycleId, cls?.nom || s.nomClasse);
     studentsByCycleMap.set(cycle, (studentsByCycleMap.get(cycle) || 0) + 1);
   }
@@ -293,12 +309,22 @@ export const computeDashboardStats = (
     color: cycleColor(cycle),
   }));
 
-  // Performance mensuelle
+  // Performance mensuelle — 1 seul passage O(C + P) au lieu de 12 filtrages
   const hasGlobalCotes = cotes.length > 0;
+  const cotesByMonth: Cote[][] = Array.from({ length: 12 }, () => []);
+  for (const c of cotes) {
+    const m = parseMonth(c.dateCote);
+    if (m >= 0 && m < 12) cotesByMonth[m].push(c);
+  }
+  const presencesByMonth: Presence[][] = Array.from({ length: 12 }, () => []);
+  for (const p of presences) {
+    const m = parseMonth(p.dateJour);
+    if (m >= 0 && m < 12) presencesByMonth[m].push(p);
+  }
 
   const monthlyPerformance = MONTH_LABELS.map((mois, idx) => {
-    const monthCotes = cotes.filter((c) => parseMonth(c.dateCote) === idx);
-    const monthPresences = presences.filter((p) => parseMonth(p.dateJour) === idx);
+    const monthCotes = cotesByMonth[idx];
+    const monthPresences = presencesByMonth[idx];
     const moyenneCotes =
       monthCotes.length > 0
         ? Math.round((monthCotes.reduce((sum, c) => sum + (c.score / (c.maxScore || 100)) * 100, 0) / monthCotes.length) * 10) / 10

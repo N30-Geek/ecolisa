@@ -3,6 +3,7 @@ import {
   Calendar, Users, School, Edit3, Trash2, Plus, Download, ArrowRightLeft,
   FileText, Lock, Unlock, LayoutGrid, List, CheckCircle2, RefreshCw, Layers,
   Building2, Clock, AlertTriangle, Printer, Search, Check, Sparkles, BookOpen,
+  GraduationCap,
 } from 'lucide-react';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
@@ -18,6 +19,7 @@ import {
   type MigrationSummaryReport,
 } from './SchoolYearCreateMigrateModal';
 import { SchoolYearPvModal, type SchoolYearPvType } from './SchoolYearPvModal';
+import { SmartReinscriptionModal } from './SmartReinscriptionModal';
 import { getOptionLabel } from '../../utils/options';
 import { NATIONAL_EPST_OPTIONS, OPTIONS_EPST } from '../../data/referentielEPST';
 import type {
@@ -72,6 +74,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
   const [modalDefaultSourceId, setModalDefaultSourceId] = useState<string | undefined>(undefined);
   const [deleteConfirmYear, setDeleteConfirmYear] = useState<AnneeScolaireConfig | null>(null);
   const [pvModalType, setPvModalType] = useState<SchoolYearPvType | null>(null);
+  const [showReinscriptionModal, setShowReinscriptionModal] = useState(false);
 
   // Salles
   const [showRoomModal, setShowRoomModal] = useState(false);
@@ -832,14 +835,25 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
           </button>
 
           {selectedYear && (
-            <button
-              type="button"
-              onClick={() => setPvModalType('PV_CLOTURE')}
-              className="btn-secondary"
-            >
-              <FileText className="w-3.5 h-3.5" style={{ color: 'var(--brand-600, #4f46e5)' }} />
-              <span>PV de Clôture</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setShowReinscriptionModal(true)}
+                className="btn-secondary"
+                title="Réinscrire les élèves avec vérification pédagogique et dettes"
+              >
+                <GraduationCap className="w-3.5 h-3.5" style={{ color: 'var(--brand-600, #4f46e5)' }} />
+                <span>Réinscription Élèves</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPvModalType('PV_CLOTURE')}
+                className="btn-secondary"
+              >
+                <FileText className="w-3.5 h-3.5" style={{ color: 'var(--brand-600, #4f46e5)' }} />
+                <span>PV de Clôture</span>
+              </button>
+            </>
           )}
 
           <button
@@ -2141,6 +2155,14 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                     </button>
                     <button
                       type="button"
+                      onClick={() => setShowReinscriptionModal(true)}
+                      className="btn-primary"
+                    >
+                      <GraduationCap className="w-3.5 h-3.5" />
+                      <span>Réinscription Intelligente</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => {
                         setEditingYear(null);
                         setModalDefaultSourceId(selectedYear.id);
@@ -2319,6 +2341,24 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
           financialSummary={financialSummary}
         />
       )}
+
+      {/* ── FENÊTRE DE RÉINSCRIPTION INTELLIGENTE DES ÉLÈVES ── */}
+      <SmartReinscriptionModal
+        isOpen={showReinscriptionModal}
+        onClose={() => setShowReinscriptionModal(false)}
+        defaultSourceYearId={selectedYear?.id}
+        defaultTargetYearId={migrationTargetYearId || undefined}
+        onCompleted={async summary => {
+          await loadYearsFromDb();
+          await loadSelectedYearDetails(selectedYear);
+          notify(
+            'success',
+            `Réinscription terminée vers ${summary.targetYearName} : ${summary.reinscribedCount} élève(s) réinscrit(s)${
+              summary.carriedDebtsCount > 0 ? ` et ${summary.carriedDebtsCount} facture(s) d'arriérés reportée(s)` : ''
+            }.`
+          );
+        }}
+      />
     </div>
   );
 };

@@ -94,6 +94,24 @@ const api = () => (window as any).electronAPI as Record<string, (...args: any[])
 const isElectron = () => !!(window as any).electronAPI?.isElectron;
 
 let syncingInvoices = false;
+let lastInvoiceSyncAt = 0;
+let schoolYearsCache: { data: AnneeScolaireConfig[]; ts: number } | null = null;
+const SCHOOL_YEARS_CACHE_TTL_MS = 2500;
+const INVOICE_SYNC_COOLDOWN_MS = 20000;
+
+export function invalidateSchoolYearsCache() {
+  schoolYearsCache = null;
+}
+
+export function invalidateInvoiceSyncCooldown() {
+  lastInvoiceSyncAt = 0;
+}
+
+export function emitDataChanged(entity: string) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('ecolisa:data-changed', { detail: { entity, at: Date.now() } }));
+  }
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  MOTEUR SQLITE VIRTUELE EN MÉMOIRE (pour mode Web Preview hors Electron)
@@ -963,7 +981,10 @@ export class LocalDatabaseService {
   }
 
   // ── ANNEES SCOLAIRES (SQLITE EXCLUSIF) ────────────────────────────────────
-  public static async getSchoolYears(): Promise<AnneeScolaireConfig[]> {
+  public static async getSchoolYears(forceRefresh = false): Promise<AnneeScolaireConfig[]> {
+    if (!forceRefresh && schoolYearsCache && Date.now() - schoolYearsCache.ts < SCHOOL_YEARS_CACHE_TTL_MS) {
+      return schoolYearsCache.data;
+    }
     const raw = await safeElectronCall<AnneeScolaireConfig[]>(() => api()?.getSchoolYears(), 'schoolYears');
     const safeParseArrayProp = (val: any) => {
       if (Array.isArray(val)) return val;
@@ -977,7 +998,7 @@ export class LocalDatabaseService {
       }
       return [];
     };
-    return (Array.isArray(raw) ? raw : []).map(y => ({
+    const parsed = (Array.isArray(raw) ? raw : []).map(y => ({
       ...y,
       cycles: safeParseArrayProp(y.cycles),
       options: safeParseArrayProp(y.options),
@@ -986,16 +1007,22 @@ export class LocalDatabaseService {
       periodes: safeParseArrayProp(y.periodes),
       fraisAnnexes: safeParseArrayProp(y.fraisAnnexes),
     }));
+    schoolYearsCache = { data: parsed, ts: Date.now() };
+    return parsed;
   }
 
   public static async addSchoolYear(year: AnneeScolaireConfig): Promise<AnneeScolaireConfig | null> {
     const fromDb = await safeElectronCall<AnneeScolaireConfig | null>(() => api()?.addSchoolYear(year));
     const stored = fromDb || year;
+    invalidateSchoolYearsCache();
+    emitDataChanged('schoolYears');
     return memAdd('schoolYears', stored);
   }
 
   public static async updateSchoolYear(id: string, updates: Partial<AnneeScolaireConfig>): Promise<AnneeScolaireConfig | null> {
     const fromDb = await safeElectronCall<AnneeScolaireConfig | null>(() => api()?.updateSchoolYear(id, updates));
+    invalidateSchoolYearsCache();
+    emitDataChanged('schoolYears');
     if (fromDb) return memUpdate<AnneeScolaireConfig>('schoolYears', id, fromDb);
     return memUpdate<AnneeScolaireConfig>('schoolYears', id, updates);
   }
@@ -1003,6 +1030,9 @@ export class LocalDatabaseService {
   public static async deleteSchoolYear(id: string): Promise<void> {
     await safeElectronCall(() => api()?.deleteSchoolYear(id));
     memDelete('schoolYears', id);
+    invalidateSchoolYearsCache();
+    invalidateInvoiceSyncCooldown();
+    emitDataChanged('schoolYears');
 
     // ── PURGE RELATIONNELLE EN CASCADE DANS SQLITE ──
     const classes = memGet<ClasseScolaire>('classes');
@@ -1286,6 +1316,8 @@ export class LocalDatabaseService {
     if (code) eleve.optionEPST = code;
     try {
       const fromDb = await safeElectronCall<Eleve | null>(() => api()?.addEleve(eleve));
+      invalidateInvoiceSyncCooldown();
+      emitDataChanged('eleves');
       if (!fromDb && isElectron()) {
         console.error('[LocalDatabaseService.addEleve] Échec persistance SQLite :', eleve);
         throw new Error("L'enregistrement de l'élève a échoué en base de données.");
@@ -1355,34 +1387,66 @@ export class LocalDatabaseService {
       const activeYear = years.find(y => y.statut === 'EN_COURS') || years[0];
       const yearId = activeYear?.id || 'default_year';
 
+      // Pré-filtrage des frais automatiques une seule fois (O(F))
+      const activeAutoFees = feeTypes.filter(
+        ft => ft.actif !== false && (ft.obligatoire !== false || ft.payeALInscription === true)
+      );
+      if (activeAutoFees.length === 0) {
+        lastInvoiceSyncAt = Date.now();
+        return invoices;
+      }
+
+      // Index O(1) des classes par ID et par nom
+      const classById = new Map<string, ClasseScolaire>();
+      const classByName = new Map<string, ClasseScolaire>();
+      for (const c of classes) {
+        if (c?.id) classById.set(c.id, c);
+        if (c?.nom) classByName.set(c.nom, c);
+      }
+
+      // Index O(1) des factures de l'année active par élève (réduit O(E * I) -> O(E + I))
+      const invoicesByStudent = new Map<string, FactureEleve[]>();
+      for (const inv of invoices) {
+        if (
+          inv.anneeScolaireId === yearId ||
+          inv.schoolYearId === yearId ||
+          (activeYear?.nom && inv.anneeScolaire === activeYear.nom)
+        ) {
+          const sid = inv.eleveId || inv.studentId;
+          if (!sid) continue;
+          const bucket = invoicesByStudent.get(sid);
+          if (bucket) bucket.push(inv);
+          else invoicesByStudent.set(sid, [inv]);
+        }
+      }
+
+      let createdAny = false;
       for (const eleve of eleves) {
         // Ignorer les élèves non rattachés à l'année active
         if (eleve.schoolYearId && eleve.schoolYearId !== yearId) continue;
 
-        const cls = classes.find(c => c.id === eleve.classId || c.nom === eleve.nomClasse);
-        const option = getStudentOption(eleve, [cls].filter(Boolean) as any);
+        const cls = (eleve.classId ? classById.get(eleve.classId) : undefined)
+          || (eleve.nomClasse ? classByName.get(eleve.nomClasse) : undefined);
+        const option = getStudentOption(eleve, cls ? [cls] as any : []);
 
         // Frais automatiques applicables à cet élève
-        const autoFees = feeTypes
-          .filter(ft => ft.actif !== false)
-          .filter(ft => isFeeTypeApplicable(ft, {
-            schoolYearId: yearId,
-            classId: cls?.id || eleve.classId,
-            className: cls?.nom || eleve.nomClasse,
-            cycleId: cls?.cycleId,
-            option,
-            salleId: eleve.salleId,
-            regime: eleve.regime,
-          }, CYCLE_LABELS))
-          // Obligatoires OU payables à l'inscription
-          .filter(ft => ft.obligatoire !== false || ft.payeALInscription === true);
+        const autoFees = activeAutoFees.filter(ft => isFeeTypeApplicable(ft, {
+          schoolYearId: yearId,
+          classId: cls?.id || eleve.classId,
+          className: cls?.nom || eleve.nomClasse,
+          cycleId: cls?.cycleId,
+          option,
+          salleId: eleve.salleId,
+          regime: eleve.regime,
+        }, CYCLE_LABELS));
 
         if (autoFees.length === 0) continue;
 
-        const studentInvoices = invoices.filter(inv =>
-          (inv.eleveId === eleve.id || inv.studentId === eleve.id) &&
-          (inv.anneeScolaireId === yearId || inv.schoolYearId === yearId || inv.anneeScolaire === activeYear?.nom)
-        );
+        let studentInvoices = invoicesByStudent.get(eleve.id);
+        if (!studentInvoices) {
+          studentInvoices = [];
+          invoicesByStudent.set(eleve.id, studentInvoices);
+        }
 
         for (const ft of autoFees) {
           // Génère une facture uniquement pour la prochaine tranche dûe
@@ -1429,11 +1493,15 @@ export class LocalDatabaseService {
           if (saved) {
             invoices.push(saved);
             studentInvoices.push(saved);
+            createdAny = true;
           }
         }
       }
 
-    return safeElectronCall<FactureEleve[]>(() => api()?.getInvoices(), 'invoices');
+      lastInvoiceSyncAt = Date.now();
+      return createdAny
+        ? safeElectronCall<FactureEleve[]>(() => api()?.getInvoices(), 'invoices')
+        : invoices;
   } finally {
     syncingInvoices = false;
   }
@@ -1579,19 +1647,26 @@ export class LocalDatabaseService {
 
     const eleves = await this.getEleves();
     const activeYear = years.find(y => y.statut === 'EN_COURS') || years[0];
-    const activeYearInvoices = invoices.filter(inv =>
-      !targetYearId ||
-      inv.anneeScolaireId === targetYearId ||
-      inv.schoolYearId === targetYearId ||
-      inv.anneeScolaire === activeYear?.nom
-    );
-    const existingStudentIds = new Set(activeYearInvoices.map(i => i.eleveId || i.studentId).filter(Boolean));
-    const activeYearStudents = eleves.filter(e => !e.schoolYearId || e.schoolYearId === activeYear?.id);
-    const hasMissingInvoices = activeYearStudents.some(e => !existingStudentIds.has(e.id));
-    if (hasMissingInvoices && !syncingInvoices) {
-      await this.syncStudentInvoices();
-      const refreshed = await safeElectronCall<FactureEleve[]>(() => api()?.getInvoices(), 'invoices');
-      invoices = normalizeInvoices(refreshed || []);
+    const resolvedTargetYear = targetYearId
+      ? years.find(y => y.id === targetYearId || y.nom === targetYearId)
+      : undefined;
+    const isQueryingActiveYear = !targetYearId || resolvedTargetYear?.id === activeYear?.id;
+
+    if (isQueryingActiveYear && !syncingInvoices && Date.now() - lastInvoiceSyncAt > INVOICE_SYNC_COOLDOWN_MS) {
+      const activeYearInvoices = invoices.filter(inv =>
+        inv.anneeScolaireId === activeYear?.id ||
+        inv.schoolYearId === activeYear?.id ||
+        (activeYear?.nom && inv.anneeScolaire === activeYear.nom)
+      );
+      const existingStudentIds = new Set(activeYearInvoices.map(i => i.eleveId || i.studentId).filter(Boolean));
+      const activeYearStudents = eleves.filter(e => !e.schoolYearId || e.schoolYearId === activeYear?.id);
+      const hasMissingInvoices = activeYearStudents.some(e => !existingStudentIds.has(e.id));
+      if (hasMissingInvoices) {
+        const synced = await this.syncStudentInvoices();
+        invoices = normalizeInvoices(synced || []);
+      } else {
+        lastInvoiceSyncAt = Date.now();
+      }
     }
 
     const user = this.getCurrentUser();
@@ -1604,10 +1679,13 @@ export class LocalDatabaseService {
     }
 
     if (!targetYearId) return invoices;
+    const matchId = resolvedTargetYear?.id || targetYearId;
+    const matchNom = resolvedTargetYear?.nom || targetYearId;
     return invoices.filter(inv =>
-      inv.anneeScolaireId === targetYearId ||
-      inv.schoolYearId === targetYearId ||
-      inv.anneeScolaire === targetYearId
+      inv.anneeScolaireId === matchId ||
+      inv.schoolYearId === matchId ||
+      inv.anneeScolaire === matchNom ||
+      inv.anneeScolaire === matchId
     );
   }
 
@@ -1915,6 +1993,8 @@ export class LocalDatabaseService {
   public static async addFeeType(ft: TypeFraisScolaire): Promise<TypeFraisScolaire | null> {
     ft.id = ft.id || uuid();
     const fromDb = await safeElectronCall<TypeFraisScolaire | null>(() => api()?.addFeeType(ft));
+    invalidateInvoiceSyncCooldown();
+    emitDataChanged('feeTypes');
     return memAdd('feeTypes', fromDb || ft);
   }
 
