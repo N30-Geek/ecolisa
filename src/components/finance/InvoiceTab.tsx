@@ -590,47 +590,25 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
           <h2 className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>Factures & Recouvrement</h2>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Gestion, filtres et exports des factures</p>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={handleSyncInvoices} className="btn-secondary flex items-center gap-2" style={{ fontSize: '12px' }} title="Générer les factures impayées pour tous les élèves inscrits">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button onClick={handleSyncInvoices} className="btn-secondary flex items-center gap-2" title="Générer les factures impayées pour tous les élèves inscrits">
             <RotateCw className="w-3.5 h-3.5 text-indigo-500" /> Synchro
           </button>
-          <button onClick={exportCSV} className="btn-secondary flex items-center gap-2" style={{ fontSize: '12px' }} title="Exporter CSV">
+          <button onClick={exportCSV} className="btn-secondary flex items-center gap-2" title="Exporter CSV">
             <FileDown className="w-3.5 h-3.5" /> CSV
           </button>
-          <button onClick={exportExcel} className="btn-secondary flex items-center gap-2" style={{ fontSize: '12px' }} title="Exporter Excel">
+          <button onClick={exportExcel} className="btn-secondary flex items-center gap-2" title="Exporter Excel">
             <FileSpreadsheet className="w-3.5 h-3.5" /> Excel
           </button>
-          <button onClick={printList} className="btn-secondary flex items-center gap-2" style={{ fontSize: '12px' }} title="Imprimer la liste">
-            <Printer className="w-3.5 h-3.5" /> Imprimer
-          </button>
-          <button onClick={() => setShowExportModal(true)} className="btn-primary flex items-center gap-2" style={{ fontSize: '12px' }}>
-            <Download className="w-3.5 h-3.5 text-white" /> Exporter Rapport PDF
+          <button
+            type="button"
+            onClick={() => setDocModalTemplate('CARNET_RECUS')}
+            className="btn-primary flex items-center gap-2"
+            title="Ouvrir le générateur large : Carnet de reçus, Registre de perception, Facturier scolaire et documents comptables"
+          >
+            <Download className="w-3.5 h-3.5 text-white" /> Exporter Rapport & Documents
           </button>
         </div>
-      </div>
-
-      {/* BARRE DE GÉNÉRATION DES DOCUMENTS DE PERCEPTION & QUITTANCES */}
-      <div className="p-2.5 mb-3 rounded-none border flex flex-wrap items-center gap-2" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-        <span className="text-[10px] font-black uppercase tracking-wider px-2 text-slate-500 dark:text-slate-400">
-          Documents & Registres :
-        </span>
-        {[
-          { tpl: 'CARNET_RECUS' as FinancialReportTemplate, label: 'Carnet de reçus (Quittances)' },
-          { tpl: 'CAHIER_PERCEPTION' as FinancialReportTemplate, label: 'Registre de perception frais' },
-          { tpl: 'FACTURIER' as FinancialReportTemplate, label: 'Facturier scolaire' },
-          { tpl: 'BORDEREAUX_BANCAIRES' as FinancialReportTemplate, label: 'Bordereaux bancaires' },
-        ].map(btn => (
-          <button
-            key={btn.tpl}
-            type="button"
-            onClick={() => setDocModalTemplate(btn.tpl)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border text-[11px] font-bold hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
-            style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-          >
-            <Receipt className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            {btn.label}
-          </button>
-        ))}
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-3">

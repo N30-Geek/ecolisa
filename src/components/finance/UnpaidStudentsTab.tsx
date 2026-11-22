@@ -187,12 +187,11 @@ export const UnpaidStudentsTab: React.FC<UnpaidStudentsTabProps> = ({ activeScho
         <div>
           <h2 className="text-xl font-black" style={{ color: 'var(--text-primary)' }}>Créances & Impayés</h2>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Liste des élèves ayant des dettes non soldées.</p>
-          <div className="flex flex-wrap items-center gap-2 mt-2">
+          <div className="flex flex-wrap items-center gap-2.5 mt-2.5">
             <button
               type="button"
               onClick={() => setDocTemplate('CAHIER_PERCEPTION')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold hover:border-emerald-500 hover:text-emerald-600 transition-colors cursor-pointer"
-              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              className="btn-secondary"
             >
               <Printer className="w-3.5 h-3.5 text-emerald-600" />
               Registre de perception
@@ -200,8 +199,7 @@ export const UnpaidStudentsTab: React.FC<UnpaidStudentsTabProps> = ({ activeScho
             <button
               type="button"
               onClick={() => setDocTemplate('FACTURIER')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold hover:border-emerald-500 hover:text-emerald-600 transition-colors cursor-pointer"
-              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              className="btn-secondary"
             >
               <Receipt className="w-3.5 h-3.5 text-emerald-600" />
               Facturier insolvables

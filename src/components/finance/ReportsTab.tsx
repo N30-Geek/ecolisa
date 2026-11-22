@@ -970,23 +970,21 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ activeSchoolYear }) => {
           ].map(group => (
             <div
               key={group.title}
-              className="p-3.5 rounded-2xl border space-y-2"
-              style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+              className="p-4 md3-card space-y-2.5"
             >
-              <p className="text-[10.5px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              <p className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                 {group.title}
               </p>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 {group.items.map(item => (
                   <button
                     key={item.tpl}
                     type="button"
                     onClick={() => openReportDoc(item.tpl)}
-                    className="w-full text-left px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center justify-between gap-2 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
-                    style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                    className="btn-secondary w-full !justify-between text-left"
                   >
                     <span className="truncate">{item.label}</span>
-                    <Printer className="w-3 h-3 shrink-0 text-slate-400" />
+                    <Printer className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   </button>
                 ))}
               </div>

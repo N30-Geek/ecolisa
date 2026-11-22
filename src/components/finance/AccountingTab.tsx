@@ -321,8 +321,8 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({ activeSchoolYear }
       </div>
 
       {/* BARRE D'EXPORTATION & IMPRESSION DES LIVRES SYSCOHADA & PATRIMOINE */}
-      <div className="p-3 rounded-2xl border flex flex-wrap items-center gap-2" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-        <span className="text-[10px] font-black uppercase tracking-wider px-2 text-slate-500 dark:text-slate-400">
+      <div className="p-3.5 md3-card flex flex-wrap items-center gap-2.5">
+        <span className="text-[10.5px] font-black uppercase tracking-wider px-1.5 text-slate-500 dark:text-slate-400">
           Documents SYSCOHADA & Patrimoine :
         </span>
         {[
@@ -336,8 +336,7 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({ activeSchoolYear }
             key={btn.tpl}
             type="button"
             onClick={() => setDocTemplate(btn.tpl)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
-            style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+            className="btn-secondary"
           >
             <Printer className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             {btn.label}
