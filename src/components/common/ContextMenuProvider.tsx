@@ -6,6 +6,11 @@ import {
   ClipboardPaste,
   CheckSquare,
   Trash2,
+  Download,
+  Image as ImageIcon,
+  Printer,
+  Table2,
+  FileCode2,
 } from 'lucide-react';
 
 export interface ContextMenuItem {
@@ -38,6 +43,95 @@ const ContextMenuContext = createContext<ContextMenuContextValue>({
 });
 
 export const useContextMenu = () => useContext(ContextMenuContext);
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function serializeSvgElement(svg: SVGSVGElement): { markup: string; width: number; height: number } {
+  const rect = svg.getBoundingClientRect();
+  const width = Math.max(320, Math.round(rect.width || 600));
+  const height = Math.max(200, Math.round(rect.height || 320));
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  clone.setAttribute('width', String(width));
+  clone.setAttribute('height', String(height));
+  if (!clone.getAttribute('viewBox')) {
+    clone.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  }
+  const markup = new XMLSerializer().serializeToString(clone);
+  return { markup, width, height };
+}
+
+async function svgToPngBlob(svg: SVGSVGElement): Promise<Blob | null> {
+  const { markup, width, height } = serializeSvgElement(svg);
+  const svgBlob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(svgBlob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = url;
+    });
+    const scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.scale(scale, scale);
+    ctx.drawImage(img, 0, 0, width, height);
+    return await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function printChartElement(svg: SVGSVGElement | null, canvas: HTMLCanvasElement | null, title: string) {
+  let bodyHtml = '';
+  if (svg) {
+    bodyHtml = serializeSvgElement(svg).markup;
+  } else if (canvas) {
+    bodyHtml = `<img src="${canvas.toDataURL('image/png')}" style="max-width:100%;height:auto;" />`;
+  }
+  if (!bodyHtml) return;
+  const win = window.open('', '_blank', 'width=920,height=680');
+  if (!win) {
+    window.print();
+    return;
+  }
+  win.document.write(`<!doctype html>
+    <html lang="fr">
+      <head>
+        <meta charset="utf-8" />
+        <title>${title}</title>
+        <style>
+          @page { size: landscape; margin: 14mm; }
+          body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; text-align: center; padding: 16px; }
+          h2 { font-size: 16px; margin-bottom: 16px; }
+          svg, img { max-width: 100%; height: auto; }
+        </style>
+      </head>
+      <body>
+        <h2>${title}</h2>
+        ${bodyHtml}
+      </body>
+    </html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => {
+    win.print();
+    win.close();
+  }, 250);
+}
 
 function insertTextIntoEditable(el: HTMLInputElement | HTMLTextAreaElement, text: string) {
   const start = el.selectionStart ?? el.value.length;
@@ -268,6 +362,165 @@ export const ContextMenuProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setMenu({ x: e.clientX, y: e.clientY, items, header: 'Sélection' });
         setPos({ left: e.clientX, top: e.clientY });
         return;
+      }
+
+      // 4. Graphiques (Recharts .recharts-wrapper ou <canvas>)
+      const rechartsWrapper = target.closest('.recharts-wrapper') as HTMLElement | null;
+      const chartCanvas = target.closest('canvas') as HTMLCanvasElement | null;
+      const chartSvg = rechartsWrapper?.querySelector('svg.recharts-surface') as SVGSVGElement | null
+        || (rechartsWrapper?.querySelector('svg') as SVGSVGElement | null);
+      if (chartSvg || chartCanvas) {
+        e.preventDefault();
+        const cardContainer = (rechartsWrapper || chartCanvas)?.closest('.md3-card, .glass-card, section, div');
+        const headingText = cardContainer?.querySelector('h1, h2, h3, h4')?.textContent?.trim() || 'Graphique Ecolisa';
+        const safeSlug = headingText.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'graphique';
+        const dateStamp = new Date().toISOString().slice(0, 10);
+
+        const items: ContextMenuItem[] = [
+          {
+            id: 'chart-png',
+            label: 'Télécharger en image (PNG)',
+            icon: Download,
+            accent: true,
+            onClick: async () => {
+              try {
+                if (chartSvg) {
+                  const blob = await svgToPngBlob(chartSvg);
+                  if (blob) downloadBlob(blob, `${safeSlug}_${dateStamp}.png`);
+                } else if (chartCanvas) {
+                  chartCanvas.toBlob(blob => {
+                    if (blob) downloadBlob(blob, `${safeSlug}_${dateStamp}.png`);
+                  }, 'image/png');
+                }
+              } catch {}
+            },
+          },
+          ...(chartSvg
+            ? [
+                {
+                  id: 'chart-svg',
+                  label: 'Télécharger en vectoriel (SVG)',
+                  icon: FileCode2,
+                  onClick: () => {
+                    const { markup } = serializeSvgElement(chartSvg);
+                    downloadBlob(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }), `${safeSlug}_${dateStamp}.svg`);
+                  },
+                },
+              ]
+            : []),
+          {
+            id: 'chart-copy-img',
+            label: "Copier l'image",
+            icon: ImageIcon,
+            onClick: async () => {
+              try {
+                let blob: Blob | null = null;
+                if (chartSvg) {
+                  blob = await svgToPngBlob(chartSvg);
+                } else if (chartCanvas) {
+                  blob = await new Promise<Blob | null>(res => chartCanvas.toBlob(res, 'image/png'));
+                }
+                if (blob && typeof ClipboardItem !== 'undefined') {
+                  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                }
+              } catch {}
+            },
+          },
+          { id: 'div-chart', divider: true },
+          {
+            id: 'chart-print',
+            label: 'Imprimer le graphique',
+            icon: Printer,
+            shortcut: 'Ctrl+P',
+            onClick: () => printChartElement(chartSvg, chartCanvas, headingText),
+          },
+        ];
+
+        setMenu({ x: e.clientX, y: e.clientY, items, header: headingText.slice(0, 32) });
+        setPos({ left: e.clientX, top: e.clientY });
+        return;
+      }
+
+      // 5. Images / Photos (photos élèves, logos, justificatifs)
+      const imgEl = target.closest('img') as HTMLImageElement | null;
+      if (imgEl && imgEl.src) {
+        e.preventDefault();
+        const imgTitle = imgEl.alt?.trim() || 'Image';
+        const safeName = imgTitle.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'image';
+        const items: ContextMenuItem[] = [
+          {
+            id: 'img-download',
+            label: "Télécharger l'image",
+            icon: Download,
+            accent: true,
+            onClick: () => {
+              const a = document.createElement('a');
+              a.href = imgEl.src;
+              a.download = `${safeName}.png`;
+              a.click();
+            },
+          },
+          ...(!imgEl.src.startsWith('data:')
+            ? [
+                {
+                  id: 'img-copy-url',
+                  label: "Copier le lien de l'image",
+                  icon: Copy,
+                  onClick: async () => {
+                    try { await navigator.clipboard.writeText(imgEl.src); } catch {}
+                  },
+                },
+              ]
+            : []),
+        ];
+        setMenu({ x: e.clientX, y: e.clientY, items, header: imgTitle.slice(0, 30) });
+        setPos({ left: e.clientX, top: e.clientY });
+        return;
+      }
+
+      // 6. Cellules de tableaux de données (Copier cellule / Copier ligne Excel)
+      const cellEl = target.closest('td, th') as HTMLTableCellElement | null;
+      if (cellEl) {
+        const cellText = (cellEl.innerText || cellEl.textContent || '').replace(/\s+/g, ' ').trim();
+        const rowEl = cellEl.closest('tr');
+        const rowCells = rowEl
+          ? Array.from(rowEl.querySelectorAll('td, th'))
+              .map(c => (c.textContent || '').replace(/\s+/g, ' ').trim())
+              .filter(Boolean)
+          : [];
+        if (cellText.length > 0 || rowCells.length > 0) {
+          e.preventDefault();
+          const items: ContextMenuItem[] = [
+            ...(cellText.length > 0
+              ? [
+                  {
+                    id: 'table-copy-cell',
+                    label: 'Copier la valeur de la cellule',
+                    icon: Copy,
+                    accent: true,
+                    onClick: async () => {
+                      try { await navigator.clipboard.writeText(cellText); } catch {}
+                    },
+                  },
+                ]
+              : []),
+            ...(rowCells.length > 1
+              ? [
+                  {
+                    id: 'table-copy-row',
+                    label: 'Copier toute la ligne (Excel)',
+                    icon: Table2,
+                    onClick: async () => {
+                      try { await navigator.clipboard.writeText(rowCells.join('\t')); } catch {}
+                    },
+                  },
+                ]
+              : []),
+          ];
+          setMenu({ x: e.clientX, y: e.clientY, items, header: 'Données du tableau' });
+          setPos({ left: e.clientX, top: e.clientY });
+          return;
+        }
       }
 
       // Partout ailleurs (zones vides, marges, en-têtes non contextuels) :

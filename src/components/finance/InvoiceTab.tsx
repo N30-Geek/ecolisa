@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useContextMenu } from '../common/ContextMenuProvider';
 import {
   Receipt,
   Search,
@@ -119,6 +120,7 @@ interface InvoiceTabProps {
 }
 
 export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOpenCreate, autoOpenPayment, onActionConsumed }) => {
+  const { openContextMenu } = useContextMenu();
   const { currency, currencies, exchangeRate } = useSchoolConfig();
   const fmt = (n: number, source?: string) => formatCurrency(n, currency, source || currency, exchangeRate);
 
@@ -408,7 +410,26 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
             const remaining = Math.max(0, invTotal - invPaid);
             const invStatus = getInvoiceStatus(inv, payments, currency);
             return (
-              <tr key={inv.id} className="group">
+              <tr
+                key={inv.id}
+                onContextMenu={e => {
+                  openContextMenu(
+                    e,
+                    [
+                      ...(invStatus !== 'PAYE'
+                        ? [{ id: 'pay', label: `Encaisser / Acquitter (${fmt(remaining)})`, icon: CreditCard, accent: true, onClick: () => setPayInvoice(inv) }]
+                        : []),
+                      { id: 'preview-a4', label: 'Aperçu Facture A4 (Officiel)', icon: Eye, onClick: () => { setViewInvoice(inv); setViewInvoiceFormat('a4'); } },
+                      { id: 'preview-ticket', label: 'Aperçu Ticket POS (80mm)', icon: Receipt, onClick: () => { setViewInvoice(inv); setViewInvoiceFormat('ticket'); } },
+                      { id: 'div', divider: true },
+                      { id: 'copy-num', label: `Copier n° facture (${inv.numeroFacture})`, icon: Copy, onClick: () => { navigator.clipboard?.writeText(inv.numeroFacture || '').catch(() => {}); } },
+                      { id: 'copy-student', label: "Copier le nom de l'élève", icon: Copy, onClick: () => { navigator.clipboard?.writeText(inv.nomEleve || '').catch(() => {}); } },
+                    ],
+                    `Facture ${inv.numeroFacture}`
+                  );
+                }}
+                className="group"
+              >
                 <td>
                   <span className="font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-none border border-indigo-500/20">{inv.numeroFacture}</span>
                 </td>
