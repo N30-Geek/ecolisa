@@ -4,11 +4,12 @@ import {
   Search, Plus, Users, UserCheck, Briefcase, TrendingUp,
   ChevronRight, SlidersHorizontal, UserPlus, GraduationCap,
   ChevronLeft, ArrowUpDown, Filter, Eye, Award, Maximize2, Minimize2,
-  ChevronUp, ChevronDown, X
+  ChevronUp, ChevronDown, X, Copy, Pencil
 } from 'lucide-react';
 import { MembrePersonnel } from '../../types';
 import { CustomSelect } from '../common/CustomSelect';
 import { SortableTh } from '../common/SortableTh';
+import { useContextMenu } from '../common/ContextMenuProvider';
 
 interface TeacherDirectoryProps {
   teachers: MembrePersonnel[];
@@ -106,11 +107,13 @@ const TeacherRow: React.FC<{
   canEdit?: boolean;
   density?: 'normal' | 'compact';
 }> = ({ teacher, isEnseignant, onView, onEdit, canEdit, density = 'normal' }) => {
+  const { openContextMenu } = useContextMenu();
   const [hovered, setHovered] = useState(false);
   const color = avatarColor(`${teacher.prenom}${teacher.nom}`);
   const ini = initials(teacher);
   const disciplines = (teacher.disciplines || []).slice(0, 2);
   const isCompact = density === 'compact';
+  const fullName = `${teacher.prenom || ''} ${teacher.nom || ''}`.trim();
 
   return (
     <tr
@@ -119,6 +122,20 @@ const TeacherRow: React.FC<{
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onClick={() => onView(teacher)}
+      onContextMenu={e => {
+        openContextMenu(
+          e,
+          [
+            { id: 'view', label: 'Ouvrir dossier & affectations', icon: Eye, accent: true, onClick: () => onView(teacher) },
+            ...(canEdit ? [{ id: 'edit', label: 'Modifier la fiche', icon: Pencil, onClick: () => onEdit(teacher) }] : []),
+            { id: 'div', divider: true },
+            { id: 'copy-name', label: 'Copier le nom complet', icon: Copy, onClick: () => { navigator.clipboard?.writeText(fullName).catch(() => {}); } },
+            ...(teacher.matricule ? [{ id: 'copy-mat', label: `Copier matricule (${teacher.matricule})`, icon: Copy, onClick: () => { navigator.clipboard?.writeText(teacher.matricule!).catch(() => {}); } }] : []),
+            ...(teacher.telephone ? [{ id: 'copy-tel', label: `Copier téléphone (${teacher.telephone})`, icon: Copy, onClick: () => { navigator.clipboard?.writeText(teacher.telephone!).catch(() => {}); } }] : []),
+          ],
+          fullName
+        );
+      }}
     >
       {/* Avatar + Nom */}
       <td className={isCompact ? 'px-2 py-1' : 'px-2.5 py-1.5'}>

@@ -36,31 +36,31 @@ export const ROLE_DETAILS: Record<RôleSystème, RolePermissions> = {
   PREFET_DIRECTEUR: {
     role: 'PREFET_DIRECTEUR',
     label: 'Préfet des Études',
-    description: 'Direction pédagogique et administrative du secondaire.',
+    description: 'Direction pédagogique et administrative du secondaire, gestion des accès et suivi d’audit.',
     allowedTabs: [
       'dashboard', 'students', 'apprenants', 'classes', 'subjects', 'years',
       'teachers', 'schedule', 'grades', 'examens', 'deliberation', 'discipline', 'hr',
       'leaves', 'pointage', 'infirmerie', 'cantine', 'transport', 'library', 'documents',
-      'messages'
+      'messages', 'users', 'audit'
     ],
     canEditConfig: false,
-    canManageUsers: false,
+    canManageUsers: true,
     canManageFinance: false,
     canManagePedagogy: true,
     canEnterGrades: true
   },
   DIRECTEUR_ECOLE: {
     role: 'DIRECTEUR_ECOLE',
-    label: 'Directeur d’école (Primaire / Maternelle)',
-    description: 'Direction pédagogique et administrative du cycle maternelle / primaire.',
+    label: 'Directeur d’École (Maternelle / Primaire / Secondaire)',
+    description: 'Direction pédagogique et administrative (Maternelle, Primaire et Secondaire), gestion des accès et revue d’audit.',
     allowedTabs: [
       'dashboard', 'students', 'apprenants', 'classes', 'subjects', 'years',
       'teachers', 'schedule', 'grades', 'examens', 'deliberation', 'discipline', 'hr',
       'leaves', 'pointage', 'infirmerie', 'cantine', 'transport', 'library', 'documents',
-      'messages'
+      'messages', 'users', 'audit'
     ],
     canEditConfig: false,
-    canManageUsers: false,
+    canManageUsers: true,
     canManageFinance: false,
     canManagePedagogy: true,
     canEnterGrades: true
@@ -68,10 +68,10 @@ export const ROLE_DETAILS: Record<RôleSystème, RolePermissions> = {
   DIRECTEUR_ETUDES: {
     role: 'DIRECTEUR_ETUDES',
     label: 'Directeur des Études',
-    description: 'Gestion de la pédagogie, affectations des cours, cotes, grilles d\'horaires et délibérations.',
+    description: 'Gestion de la pédagogie, affectations des cours, cotes, grilles d\'horaires, délibérations et revue d’audit.',
     allowedTabs: [
       'dashboard', 'students', 'apprenants', 'classes', 'subjects', 'teachers', 'years',
-      'schedule', 'grades', 'examens', 'deliberation', 'pointage', 'documents', 'messages'
+      'schedule', 'grades', 'examens', 'deliberation', 'pointage', 'documents', 'messages', 'audit'
     ],
     canEditConfig: false,
     canManageUsers: false,
@@ -82,9 +82,9 @@ export const ROLE_DETAILS: Record<RôleSystème, RolePermissions> = {
   DIRECTEUR_DISCIPLINE: {
     role: 'DIRECTEUR_DISCIPLINE',
     label: 'Dir. de Discipline',
-    description: 'Suivi de la conduite, absences, retenues et registre de discipline.',
+    description: 'Suivi de la conduite, absences, retenues, registre de discipline et revue d’audit.',
     allowedTabs: [
-      'dashboard', 'students', 'discipline', 'pointage', 'schedule', 'documents', 'messages'
+      'dashboard', 'students', 'discipline', 'pointage', 'schedule', 'documents', 'messages', 'audit'
     ],
     canEditConfig: false,
     canManageUsers: false,
@@ -218,10 +218,10 @@ export function isLeadershipRole(role: RôleSystème | undefined | null): boolea
   return LEADERSHIP_ROLES.includes(role);
 }
 
-/** Détermine si un rôle peut voir les deux cycles Maternelle + Primaire comme un seul bloc. */
+/** Détermine si un rôle peut voir les cycles Maternelle + Primaire + Secondaire sans cloisonnement artificiel. */
 export function canAccessMaternelleAndPrimaire(role: RôleSystème | undefined | null): boolean {
   if (!role) return false;
-  return role === 'PROMOTEUR_ADMIN';
+  return role === 'PROMOTEUR_ADMIN' || role === 'DIRECTEUR_ECOLE' || role === 'PREFET_DIRECTEUR';
 }
 
 /**
@@ -244,10 +244,10 @@ export function normalizeAccessCycle(value: string | undefined | null): 'MATERNE
 }
 
 /**
- * Retourne le cycle institutionnel strict pour un rôle donné.
- * - PREFET_DIRECTEUR, DIRECTEUR_ETUDES, CENSEUR, DIRECTEUR_DISCIPLINE -> 'SECONDAIRE'
- * - DIRECTEUR_ECOLE -> 'MATERNELLE' ou 'PRIMAIRE' (jamais SECONDAIRE)
+ * Retourne le cycle institutionnel pour un rôle donné.
  * - PROMOTEUR_ADMIN -> null (tous les cycles)
+ * - DIRECTEUR_ECOLE -> respecte le cycle assigné (MATERNELLE, PRIMAIRE, SECONDAIRE) ou null (multi-cycles Maternelle + Primaire + Secondaire)
+ * - PREFET_DIRECTEUR, DIRECTEUR_ETUDES, CENSEUR, DIRECTEUR_DISCIPLINE -> respecte le cycle assigné ou SECONDAIRE par défaut
  */
 export function getCanonicalCycleForRole(
   role: RôleSystème | string | undefined | null,
@@ -256,22 +256,23 @@ export function getCanonicalCycleForRole(
 ): 'MATERNELLE' | 'PRIMAIRE' | 'SECONDAIRE' | null {
   if (!role || role === 'PROMOTEUR_ADMIN') return null;
 
+  if (role === 'DIRECTEUR_ECOLE') {
+    const norm = normalizeAccessCycle(userCycle);
+    if (norm) return norm;
+    const text = `${userCycle || ''} ${userEmailOrName || ''}`.toLowerCase();
+    if (text.includes('maternelle') && !text.includes('secondaire') && !text.includes('primaire')) {
+      return 'MATERNELLE';
+    }
+    return null; // Permet au Directeur d'école de gérer Maternelle, Primaire et Secondaire
+  }
+
   if (
     role === 'PREFET_DIRECTEUR' ||
     role === 'DIRECTEUR_ETUDES' ||
     role === 'CENSEUR' ||
     role === 'DIRECTEUR_DISCIPLINE'
   ) {
-    return 'SECONDAIRE';
-  }
-
-  if (role === 'DIRECTEUR_ECOLE') {
-    const norm = normalizeAccessCycle(userCycle);
-    const text = `${userCycle || ''} ${userEmailOrName || ''}`.toLowerCase();
-    if (norm === 'MATERNELLE' || text.includes('maternelle')) {
-      return 'MATERNELLE';
-    }
-    return 'PRIMAIRE';
+    return normalizeAccessCycle(userCycle) || 'SECONDAIRE';
   }
 
   return normalizeAccessCycle(userCycle) || null;

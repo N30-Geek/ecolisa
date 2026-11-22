@@ -244,9 +244,11 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
   // Mode ENSEIGNANT (Maternelle/Primaire)
   const [salleUnique, setSalleUnique] = useState<string>('');
 
-  // Mode ENSEIGNANT (Secondaire)
+  // Mode ENSEIGNANT (Secondaire & Tronc Commun)
   const [titularClasses, setTitularClasses] = useState<string[]>([]);
   const [addTitularValue, setAddTitularValue] = useState<string>('');
+  const [sallesTroncCommun, setSallesTroncCommun] = useState<string[]>([]);
+  const [availableSalles, setAvailableSalles] = useState<string[]>([]);
 
   // Affectations de cours
   const [courseEntries, setCourseEntries] = useState<CourseEntry[]>([]);
@@ -282,6 +284,7 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
     else setCycle('SECONDAIRE');
 
     setSalleUnique(teacher.salleUniqueId || teacher.classeTitulaireId || '');
+    setSallesTroncCommun(Array.isArray((teacher as any).sallesTroncCommun) ? (teacher as any).sallesTroncCommun : []);
 
     const initTituls: string[] = teacher.classesTitularisees || (teacher.classeTitulaireId ? [teacher.classeTitulaireId] : []);
     setTitularClasses(Array.from(new Set(initTituls.filter(Boolean))));
@@ -307,16 +310,31 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
     setCustomCourse('');
     setAddTitularValue('');
 
-    // Charger les classes et les matières depuis la base SQLite
+    // Charger les classes, salles et matières depuis la base SQLite
     Promise.all([
       LocalDatabaseService.getClasses(),
       LocalDatabaseService.getSubjects(),
       LocalDatabaseService.getStaff(),
-    ]).then(([cls, subs, stf]) => {
+      LocalDatabaseService.getSalles().catch(() => []),
+      LocalDatabaseService.getUserByStaff(teacher).catch(() => null),
+    ]).then(([cls, subs, stf, sallesDb, linkedUsr]) => {
       const deduped = dedupeClassesByName(cls || []);
       setClassesList(deduped);
       setDbDisciplines(subs || []);
       setAllStaffList(stf || []);
+
+      const roomSet = new Set<string>();
+      (sallesDb || []).forEach((r: any) => {
+        if (r?.nom && r.nom !== '—') roomSet.add(r.nom.trim());
+      });
+      (cls || []).forEach((c: any) => {
+        if (c?.salle && c.salle.trim() && c.salle.trim() !== '—') roomSet.add(c.salle.trim());
+      });
+      setAvailableSalles(Array.from(roomSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })));
+
+      if (!Array.isArray((teacher as any).sallesTroncCommun) && Array.isArray(linkedUsr?.sallesAssignees)) {
+        setSallesTroncCommun(linkedUsr.sallesAssignees);
+      }
 
       // Si aucune classe n'est sélectionnée, initialiser avec la 1ère classe du cycle de l'enseignant
       if (deduped.length > 0) {
@@ -334,6 +352,7 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
       setClassesList([]);
       setDbDisciplines([]);
       setAllStaffList([]);
+      setAvailableSalles([]);
     });
   }, [isOpen, teacher]);
 
@@ -644,7 +663,8 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
           coursAttribues: coursFormatted,
           disciplines: coursFormatted,
           volumeHoraireHebdo: volumeHoraire,
-        };
+          ...(!isPrimMat ? { sallesTroncCommun } : {}),
+        } as any;
 
         // 1. Synchroniser professeurTitulaire sur les classes dans SQLite
         const finalTitulLower = new Set(finalTituls.map(t => t.toLowerCase().trim()));
@@ -695,13 +715,38 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
           await LocalDatabaseService.updateUser(linkedUser.id, {
             role: finalTituls.length > 0 ? 'TITULAIRE' : 'ENSEIGNANT',
             classesAssignees: finalClasses,
-            sallesAssignees: isPrimMat && salleUnique ? [salleUnique] : linkedUser.sallesAssignees,
+            sallesAssignees: isPrimMat && salleUnique ? [salleUnique] : (sallesTroncCommun.length > 0 ? sallesTroncCommun : linkedUser.sallesAssignees),
           });
         }
       }
 
       const updated = await LocalDatabaseService.updateStaff(teacher.id, updates);
       const merged = { ...teacher, ...updates, ...(updated || {}) };
+
+      // 4. Traçabilité dans le journal d'audit système
+      try {
+        const curUser = LocalDatabaseService.getCurrentUser();
+        await LocalDatabaseService.addAuditEntry({
+          userId: curUser?.id,
+          userNom: curUser?.nom || 'Direction',
+          userRole: curUser?.role,
+          action: 'MODIFICATION',
+          module: 'PERSONNEL',
+          entite: 'Affectation Personnel / Enseignant',
+          entiteId: teacher.id,
+          details: {
+            agent: `${teacher.prenom || ''} ${teacher.nom || ''}`.trim(),
+            mode,
+            cycle: mode === 'ENSEIGNANT' ? cycle : 'DIRECTION_ADMIN',
+            role: updates.role,
+            volumeHoraireHebdo: updates.volumeHoraireHebdo,
+            sallesTroncCommun: mode === 'ENSEIGNANT' && cycle === 'SECONDAIRE' ? sallesTroncCommun : undefined,
+            coursCount: Array.isArray(updates.coursAttribues) ? updates.coursAttribues.length : 0,
+          },
+        });
+      } catch {
+        // ne bloque pas la sauvegarde si l'audit échoue
+      }
 
       setSuccessMsg('Affectations enregistrées avec succès.');
       if (onSaveSuccess) onSaveSuccess(merged as MembrePersonnel);
@@ -1342,14 +1387,16 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
                         </button>
                       </div>
 
-                      {/* Boutons Presets rapides */}
+                      {/* Boutons Presets rapides EPST (Maternelle, Primaire, Tronc Commun, Secondaire) */}
                       <div className="lg:col-span-7 flex items-center gap-1.5 flex-wrap">
                         {[
                           { val: 12, label: '12h (Partiel)' },
-                          { val: 18, label: '18h (Sec. Plein)' },
-                          { val: 20, label: '20h' },
-                          { val: 25, label: '25h (Prim./Mat.)' },
-                          { val: 30, label: '30h (Lourd)' },
+                          { val: 18, label: '18h (Humanités)' },
+                          { val: 20, label: '20h (Tronc Commun)' },
+                          { val: 22, label: '22h (Maternelle)' },
+                          { val: 24, label: '24h (Sec. Max)' },
+                          { val: 26, label: '26h (Primaire)' },
+                          { val: 30, label: '30h (Renforcé)' },
                         ].map(p => {
                           const isCurrent = volumeHoraire === p.val;
                           return (
@@ -1370,6 +1417,46 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
                         })}
                       </div>
                     </div>
+
+                    {/* Salles dédiées au Tronc Commun (7ème / 8ème CTEB) & Salles de Cours (Secondaire) */}
+                    {cycle === 'SECONDAIRE' && availableSalles.length > 0 && (
+                      <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--border)' }}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                            <School className="w-3.5 h-3.5" />
+                            Salles assignées (Tronc Commun 7e/8e CTEB & Cours)
+                          </span>
+                          <span className="text-[10px] font-bold" style={{ color: 'var(--text-muted)' }}>
+                            {sallesTroncCommun.length} salle(s) sélectionnée(s)
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {availableSalles.map(salle => {
+                            const selected = sallesTroncCommun.includes(salle);
+                            return (
+                              <button
+                                key={salle}
+                                type="button"
+                                onClick={() => {
+                                  setSallesTroncCommun(prev =>
+                                    prev.includes(salle) ? prev.filter(r => r !== salle) : [...prev, salle]
+                                  );
+                                }}
+                                className={`px-2.5 py-1 text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1 ${
+                                  selected
+                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                    : 'hover:border-indigo-500/50'
+                                }`}
+                                style={!selected ? { background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' } : undefined}
+                              >
+                                {selected && <Check className="w-3 h-3" />}
+                                <span>Salle {salle}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Jauge visuelle EPST */}
                     <div className="space-y-1.5 pt-1">

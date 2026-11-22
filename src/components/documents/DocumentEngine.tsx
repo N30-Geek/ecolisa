@@ -30,10 +30,76 @@ import {
   Sparkles,
   Printer,
   SlidersHorizontal,
+  LayoutGrid,
+  List,
+  Copy,
 } from 'lucide-react';
 import type { OfficialDocumentTemplateCode } from '../../types';
-import { DocumentGeneratorModal, StudentReportTemplate } from './DocumentGeneratorModal';
+import { DocumentGeneratorModal } from './DocumentGeneratorModal';
 import { LocalDatabaseService } from '../../services/localDatabase';
+import { useContextMenu } from '../common/ContextMenuProvider';
+
+// ─── Icône Réaliste de Dossier style Explorateur Windows (SVG 3D) ───
+const ExplorerFolderIcon: React.FC<{ color?: string; open?: boolean; size?: number }> = ({
+  color = '#f59e0b',
+  open = false,
+  size = 64,
+}) => (
+  <svg width={size} height={size} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className="drop-shadow-sm select-none shrink-0">
+    {/* Onglet arrière du dossier */}
+    <path d="M6 15C6 12.2386 8.23858 10 11 10H23.5C25.1 10 26.6 10.76 27.55 12.05L30.45 16H53C55.7614 16 58 18.2386 58 21V48C58 50.7614 55.7614 53 53 53H11C8.23858 53 6 50.7614 6 48V15Z" fill={color} fillOpacity="0.72" />
+    {/* Feuilles blanches qui dépassent à l'intérieur */}
+    <rect x="12" y="18" width="40" height="24" rx="2.5" fill="#ffffff" stroke="#e2e8f0" strokeWidth="1" />
+    <rect x="16" y="21" width="22" height="2" rx="1" fill="#cbd5e1" />
+    <rect x="16" y="25" width="30" height="1.5" rx="0.75" fill="#e2e8f0" />
+    {/* Rabat avant réaliste avec reflet */}
+    <path
+      d={
+        open
+          ? 'M4 28C4 25.5 6 23.5 8.5 23.5H55.5C58 23.5 60 25.5 59.4 28L55.5 49C55 51.5 53 53 50.5 53H11.5C9 53 7 51.5 6.5 49L4 28Z'
+          : 'M6 24C6 21.7909 7.79086 20 10 20H54C56.2091 20 58 21.7909 58 24V48C58 50.7614 55.7614 53 53 53H11C8.23858 53 6 50.7614 6 48V24Z'
+      }
+      fill={color}
+    />
+    <path d="M8 22H56C56.8 22 57.5 22.7 57.5 23.5V26H6.5V23.5C6.5 22.7 7.2 22 8 22Z" fill="#ffffff" fillOpacity="0.28" />
+    <path d="M6 47H58V48C58 50.7614 55.7614 53 53 53H11C8.23858 53 6 50.7614 6 48V47Z" fill="#000000" fillOpacity="0.14" />
+  </svg>
+);
+
+// ─── Icône Réaliste de Fichier style Explorateur Windows (SVG Feuille Pliée) ───
+const ExplorerFileIcon: React.FC<{ badge?: string; color?: 'emerald' | 'indigo' | 'amber' | 'rose' | 'sky'; size?: number }> = ({
+  badge = 'PDF',
+  color = 'indigo',
+  size = 58,
+}) => {
+  const palette: Record<string, string> = {
+    emerald: '#059669',
+    indigo: '#4f46e5',
+    amber: '#d97706',
+    rose: '#e11d48',
+    sky: '#0284c7',
+  };
+  const accent = palette[color] || '#4f46e5';
+  const shortTag = badge.slice(0, 4).toUpperCase();
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className="drop-shadow-sm select-none shrink-0">
+      {/* Corps de la feuille */}
+      <path d="M13 8C13 5.79086 14.7909 4 17 4H39L51 16V56C51 58.2091 49.2091 60 47 60H17C14.7909 60 13 58.2091 13 56V8Z" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
+      {/* Coin plié en haut à droite */}
+      <path d="M39 4L51 16H42C40.3431 16 39 14.6569 39 13V4Z" fill="#e2e8f0" stroke="#cbd5e1" strokeWidth="1" />
+      {/* Lignes de contenu du document */}
+      <rect x="20" y="22" width="18" height="2.4" rx="1.2" fill="#94a3b8" />
+      <rect x="20" y="28" width="24" height="2" rx="1" fill="#cbd5e1" />
+      <rect x="20" y="33" width="24" height="2" rx="1" fill="#cbd5e1" />
+      <rect x="20" y="38" width="16" height="2" rx="1" fill="#cbd5e1" />
+      {/* Bandeau format coloré en bas */}
+      <rect x="11" y="44" width="32" height="12" rx="2.5" fill={accent} />
+      <text x="27" y="52.5" textAnchor="middle" fill="#ffffff" fontSize="8" fontWeight="800" fontFamily="Arial, sans-serif">
+        {shortTag}
+      </text>
+    </svg>
+  );
+};
 
 export type AuthorityFilter =
   | 'ALL'
@@ -691,11 +757,14 @@ export const DOCUMENT_FOLDERS: DocumentFolder[] = [
 ];
 
 export const DocumentEngine: React.FC = () => {
+  const { openContextMenu } = useContextMenu();
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'folders' | 'all'>('folders');
+  const [displayLayout, setDisplayLayout] = useState<'grid' | 'list'>('grid');
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [authorityFilter, setAuthorityFilter] = useState<AuthorityFilter>('ALL');
-  const [modalTemplate, setModalTemplate] = useState<StudentReportTemplate | null>(null);
+  const [modalTemplate, setModalTemplate] = useState<OfficialDocumentTemplateCode | null>(null);
 
   const currentUser = LocalDatabaseService.getCurrentUser();
   const isTeacher = currentUser?.role === 'ENSEIGNANT' || currentUser?.role === 'TITULAIRE';
@@ -822,56 +891,82 @@ export const DocumentEngine: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center p-1 rounded-xl border text-xs" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
+          <div className="flex items-center p-1 border text-xs md3-segmented-btn" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
             <button
+              type="button"
               onClick={() => {
                 setViewMode('folders');
                 setActiveFolderId(null);
+                setSelectedItemId(null);
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all ${
-                viewMode === 'folders'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'hover:bg-slate-200/50 dark:hover:bg-slate-700/50'
+              className={`flex items-center gap-1.5 px-3 py-1.5 font-bold transition-all cursor-pointer ${
+                viewMode === 'folders' ? 'active' : ''
               }`}
-              style={{ color: viewMode === 'folders' ? '#ffffff' : 'var(--text-muted)' }}
             >
               <Folder className="w-3.5 h-3.5" />
               <span>Dossiers</span>
             </button>
             <button
+              type="button"
               onClick={() => {
                 setViewMode('all');
                 setActiveFolderId(null);
+                setSelectedItemId(null);
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all ${
-                viewMode === 'all'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'hover:bg-slate-200/50 dark:hover:bg-slate-700/50'
+              className={`flex items-center gap-1.5 px-3 py-1.5 font-bold transition-all cursor-pointer ${
+                viewMode === 'all' ? 'active' : ''
               }`}
-              style={{ color: viewMode === 'all' ? '#ffffff' : 'var(--text-muted)' }}
             >
               <Layers className="w-3.5 h-3.5" />
               <span>Tous ({totalDocumentsCount})</span>
+            </button>
+          </div>
+
+          {/* Choix Vue Grille / Vue Liste (style Explorateur Windows) */}
+          <div className="flex items-center p-1 border text-xs md3-segmented-btn" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
+            <button
+              type="button"
+              onClick={() => setDisplayLayout('grid')}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 font-bold transition-all cursor-pointer ${
+                displayLayout === 'grid' ? 'active' : ''
+              }`}
+              title="Affichage en grille d'icônes (Explorateur)"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Grille</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayLayout('list')}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 font-bold transition-all cursor-pointer ${
+                displayLayout === 'list' ? 'active' : ''
+              }`}
+              title="Affichage en liste détaillée"
+            >
+              <List className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Liste</span>
             </button>
           </div>
         </div>
       </div>
 
       {/* Barre de Recherche Universelle & Filtres d'Autorité */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 rounded-2xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 md3-card">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-muted)' }} />
           <input
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Rechercher un document officiel (ex: F1, Bulletin, Reçu, Délibération, Matricule, Titularisation)..."
-            className="input w-full pl-9 pr-4 py-2 text-xs"
+            className="input w-full pr-14 py-2 text-xs"
+            style={{ paddingLeft: '36px' }}
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold px-2 py-0.5 bg-slate-200 dark:bg-slate-700 cursor-pointer"
               style={{ color: 'var(--text-muted)' }}
             >
               Effacer
@@ -880,7 +975,7 @@ export const DocumentEngine: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <SlidersHorizontal className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
+          <SlidersHorizontal className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
           <select
             value={authorityFilter}
             onChange={e => setAuthorityFilter(e.target.value as AuthorityFilter)}
@@ -897,212 +992,314 @@ export const DocumentEngine: React.FC = () => {
         </div>
       </div>
 
-      {/* CAS 1 : Recherche active globale (quand une recherche est tapée) */}
-      {searchQuery.trim().length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-black uppercase tracking-wider text-indigo-600">
-              Résultats de la recherche ({filteredAllDocuments.length} document(s) trouvé(s))
-            </span>
-            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Recherche pour : « {searchQuery} »
-            </span>
-          </div>
-
-          {filteredAllDocuments.length === 0 ? (
-            <div className="p-8 text-center rounded-2xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
-              <Folder className="w-10 h-10 mx-auto text-slate-400 mb-2" />
-              <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Aucun document officiel ne correspond à votre recherche.</p>
-              <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>Essayez avec un mot-clé plus générique ou effacez le filtre.</p>
+      {/* Helper Vue Grille de Fichiers style Explorateur Windows */}
+      {(() => {
+        const renderFilesExplorerGrid = (docs: (DocumentEntry & { folderTitle?: string; folderNumber?: string; folderThemeColor?: string })[]) => (
+          <div className="p-4 md3-card">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+              {docs.map(doc => {
+                const isSelected = selectedItemId === doc.id;
+                return (
+                  <div
+                    key={doc.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedItemId(doc.id)}
+                    onDoubleClick={() => setModalTemplate(doc.template)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') setModalTemplate(doc.template);
+                    }}
+                    onContextMenu={e => {
+                      setSelectedItemId(doc.id);
+                      openContextMenu(
+                        e,
+                        [
+                          { id: 'open', label: 'Ouvrir & Générer', icon: FileText, accent: true, onClick: () => setModalTemplate(doc.template) },
+                          { id: 'copy', label: 'Copier le nom du fichier', icon: Copy, onClick: () => { navigator.clipboard?.writeText(doc.title).catch(() => {}); } },
+                          { id: 'div', divider: true },
+                          { id: 'toggle', label: displayLayout === 'grid' ? 'Afficher en liste' : 'Afficher en grille', icon: displayLayout === 'grid' ? List : LayoutGrid, onClick: () => setDisplayLayout(displayLayout === 'grid' ? 'list' : 'grid') },
+                        ],
+                        doc.title
+                      );
+                    }}
+                    title={`${doc.title}\n${doc.description}\nDouble-cliquez pour ouvrir`}
+                    className={`group flex flex-col items-center text-center p-3 cursor-pointer select-none transition-all border ${
+                      isSelected
+                        ? 'bg-indigo-500/12 border-indigo-500/50 shadow-sm'
+                        : 'border-transparent hover:bg-slate-500/8 hover:border-slate-300/60 dark:hover:border-slate-700/60'
+                    }`}
+                    style={{ borderRadius: 'var(--radius-md, 8px)' }}
+                  >
+                    <div className="transition-transform duration-150 group-hover:scale-105 mb-2">
+                      <ExplorerFileIcon badge={doc.formats[0] || 'PDF'} color={doc.badgeColor} size={56} />
+                    </div>
+                    <span
+                      className="text-[11.5px] font-bold leading-snug line-clamp-2 w-full break-words"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {doc.title}
+                    </span>
+                    <span className="text-[9.5px] font-semibold mt-1 truncate max-w-full" style={{ color: 'var(--text-muted)' }}>
+                      {doc.formats.join(' · ')}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
-          ) : (
-            <DocumentsTableView
-              documents={filteredAllDocuments}
-              onGenerate={template => setModalTemplate(template)}
-            />
-          )}
-        </div>
-      )}
-
-      {/* CAS 2 : Vue "Tous les documents" (Table complète) */}
-      {searchQuery.trim().length === 0 && viewMode === 'all' && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-black uppercase tracking-wider text-indigo-600">
-              Répertoire Exhaustif des Documents Officiels ({filteredAllDocuments.length})
-            </span>
-            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Conformes aux instructions de l’EPST & Pratiques Scolaires
-            </span>
           </div>
+        );
 
-          <DocumentsTableView
-            documents={filteredAllDocuments}
-            showFolderColumn
-            onGenerate={template => setModalTemplate(template)}
-          />
-        </div>
-      )}
+        return (
+          <>
+            {/* CAS 1 : Recherche active globale */}
+            {searchQuery.trim().length > 0 && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-xs font-black uppercase tracking-wider text-indigo-600">
+                    Résultats de la recherche ({filteredAllDocuments.length} fichier(s) trouvé(s))
+                  </span>
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Double-cliquez sur un fichier pour l'ouvrir · Clic droit pour les actions
+                  </span>
+                </div>
 
-      {/* CAS 3 : Vue "Dossiers" — Liste des Dossiers (Aucun dossier ouvert) */}
-      {searchQuery.trim().length === 0 && viewMode === 'folders' && !activeFolderId && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-black uppercase tracking-wider text-indigo-600">
-              Dossiers Institutionnels de l’Établissement ({visibleFolders.length} dossiers d'archives)
-            </span>
-            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Cliquez sur un dossier pour ouvrir son registre officiel
-            </span>
-          </div>
+                {filteredAllDocuments.length === 0 ? (
+                  <div className="p-8 text-center md3-card">
+                    <ExplorerFolderIcon color="#94a3b8" size={56} />
+                    <p className="text-xs font-bold mt-2" style={{ color: 'var(--text-primary)' }}>Aucun document officiel ne correspond à votre recherche.</p>
+                    <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>Essayez avec un mot-clé plus générique ou effacez le filtre.</p>
+                  </div>
+                ) : displayLayout === 'grid' ? (
+                  renderFilesExplorerGrid(filteredAllDocuments)
+                ) : (
+                  <DocumentsTableView
+                    documents={filteredAllDocuments}
+                    showFolderColumn
+                    onGenerate={template => setModalTemplate(template)}
+                  />
+                )}
+              </div>
+            )}
 
-          {/* Grille des Dossiers Institutionnels */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {visibleFolders.map(folder => {
-              const FolderIcon = folder.icon;
-              return (
-                <div
-                  key={folder.id}
-                  onClick={() => setActiveFolderId(folder.id)}
-                  className="group relative cursor-pointer p-5 rounded-2xl border transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 flex flex-col justify-between"
-                  style={{
-                    background: 'var(--bg-surface)',
-                    borderColor: 'var(--border)',
-                  }}
-                >
-                  <div>
-                    {/* En-tête de carte dossier avec grande icône dossier */}
-                    <div className="flex items-start justify-between mb-3.5">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className="w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-200 group-hover:scale-105"
-                          style={{
-                            background: `${folder.themeColor}15`,
-                            color: folder.themeColor,
-                            border: `1px solid ${folder.themeColor}30`,
-                          }}
-                        >
-                          <Folder className="w-6 h-6 block group-hover:hidden" />
-                          <FolderOpen className="w-6 h-6 hidden group-hover:block" />
-                        </div>
-                        <div>
-                          <span
-                            className="text-[10px] font-black uppercase tracking-wider block"
-                            style={{ color: folder.themeColor }}
+            {/* CAS 2 : Vue "Tous les documents" */}
+            {searchQuery.trim().length === 0 && viewMode === 'all' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-xs font-black uppercase tracking-wider text-indigo-600">
+                    Répertoire Exhaustif des Documents Officiels ({filteredAllDocuments.length})
+                  </span>
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Double-cliquez sur un fichier pour le générer · Mode {displayLayout === 'grid' ? 'Grille' : 'Liste'}
+                  </span>
+                </div>
+
+                {displayLayout === 'grid' ? (
+                  renderFilesExplorerGrid(filteredAllDocuments)
+                ) : (
+                  <DocumentsTableView
+                    documents={filteredAllDocuments}
+                    showFolderColumn
+                    onGenerate={template => setModalTemplate(template)}
+                  />
+                )}
+              </div>
+            )}
+
+            {/* CAS 3 : Vue "Dossiers" — Explorateur de Dossiers (Aucun dossier ouvert) */}
+            {searchQuery.trim().length === 0 && viewMode === 'folders' && !activeFolderId && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-xs font-black uppercase tracking-wider text-indigo-600">
+                    Explorateur des Dossiers Institutionnels ({visibleFolders.length} dossiers)
+                  </span>
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Double-cliquez sur un dossier pour l'ouvrir · Clic droit pour les options
+                  </span>
+                </div>
+
+                {displayLayout === 'grid' ? (
+                  <div className="p-5 md3-card">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                      {visibleFolders.map(folder => {
+                        const isSelected = selectedItemId === folder.id;
+                        return (
+                          <div
+                            key={folder.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setSelectedItemId(folder.id)}
+                            onDoubleClick={() => {
+                              setActiveFolderId(folder.id);
+                              setSelectedItemId(null);
+                            }}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') {
+                                setActiveFolderId(folder.id);
+                                setSelectedItemId(null);
+                              }
+                            }}
+                            onContextMenu={e => {
+                              setSelectedItemId(folder.id);
+                              openContextMenu(
+                                e,
+                                [
+                                  { id: 'open-folder', label: 'Ouvrir le dossier', icon: FolderOpen, accent: true, onClick: () => { setActiveFolderId(folder.id); setSelectedItemId(null); } },
+                                  { id: 'copy-folder', label: 'Copier le nom du dossier', icon: Copy, onClick: () => { navigator.clipboard?.writeText(folder.title).catch(() => {}); } },
+                                  { id: 'div', divider: true },
+                                  { id: 'layout', label: 'Passer en vue Liste', icon: List, onClick: () => setDisplayLayout('list') },
+                                ],
+                                `Dossier ${folder.number}`
+                              );
+                            }}
+                            title={`${folder.title}\n${folder.subtitle}\nDouble-cliquez pour ouvrir (${folder.documents.length} fichiers)`}
+                            className={`group flex flex-col items-center text-center p-4 cursor-pointer select-none transition-all border ${
+                              isSelected
+                                ? 'bg-indigo-500/12 border-indigo-500/50 shadow-sm'
+                                : 'border-transparent hover:bg-slate-500/8 hover:border-slate-300/60 dark:hover:border-slate-700/60'
+                            }`}
+                            style={{ borderRadius: 'var(--radius-md, 8px)' }}
                           >
-                            Dossier {folder.number}
-                          </span>
-                          <span className="text-xs font-black" style={{ color: 'var(--text-primary)' }}>
-                            {folder.authority}
-                          </span>
-                        </div>
-                      </div>
+                            <div className="transition-transform duration-150 group-hover:scale-105 mb-2">
+                              <ExplorerFolderIcon color={folder.themeColor} open={isSelected} size={72} />
+                            </div>
+                            <span
+                              className="text-xs font-black leading-snug line-clamp-2 w-full"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              {folder.title}
+                            </span>
+                            <span className="text-[10px] font-semibold mt-1" style={{ color: 'var(--text-muted)' }}>
+                              {folder.documents.length} fichier(s)
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="md3-card overflow-hidden">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b text-[11px] font-black uppercase tracking-wider" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)', color: 'var(--text-muted)' }}>
+                          <th className="py-2.5 px-4">Nom du Dossier</th>
+                          <th className="py-2.5 px-4">Autorité</th>
+                          <th className="py-2.5 px-4 text-center">Éléments</th>
+                          <th className="py-2.5 px-4 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                        {visibleFolders.map(folder => (
+                          <tr
+                            key={folder.id}
+                            onClick={() => setSelectedItemId(folder.id)}
+                            onDoubleClick={() => { setActiveFolderId(folder.id); setSelectedItemId(null); }}
+                            onContextMenu={e => {
+                              setSelectedItemId(folder.id);
+                              openContextMenu(
+                                e,
+                                [
+                                  { id: 'open-folder', label: 'Ouvrir le dossier', icon: FolderOpen, accent: true, onClick: () => { setActiveFolderId(folder.id); setSelectedItemId(null); } },
+                                  { id: 'layout', label: 'Passer en vue Grille', icon: LayoutGrid, onClick: () => setDisplayLayout('grid') },
+                                ],
+                                folder.title
+                              );
+                            }}
+                            className={`cursor-pointer transition-colors ${selectedItemId === folder.id ? 'bg-indigo-500/10' : 'hover:bg-slate-500/5'}`}
+                          >
+                            <td className="py-2.5 px-4">
+                              <div className="flex items-center gap-3">
+                                <ExplorerFolderIcon color={folder.themeColor} size={32} />
+                                <div>
+                                  <p className="font-black text-xs" style={{ color: 'var(--text-primary)' }}>{folder.title}</p>
+                                  <p className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>{folder.subtitle}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-4 font-semibold" style={{ color: 'var(--text-secondary)' }}>{folder.authority}</td>
+                            <td className="py-2.5 px-4 text-center font-mono font-bold" style={{ color: 'var(--text-muted)' }}>{folder.documents.length}</td>
+                            <td className="py-2.5 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={e => { e.stopPropagation(); setActiveFolderId(folder.id); }}
+                                className="btn-secondary"
+                              >
+                                <FolderOpen className="w-3.5 h-3.5 text-emerald-600" /> Ouvrir
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
 
+            {/* CAS 4 : Vue "Dossiers" — Un dossier est ouvert (Fichiers en Grille ou Liste au choix) */}
+            {searchQuery.trim().length === 0 && viewMode === 'folders' && currentFolder && (
+              <div className="space-y-4 animate-fade-in">
+                {/* Barre d'adresse Explorateur Windows & Fil d'ariane */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 md3-card">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => { setActiveFolderId(null); setSelectedItemId(null); }}
+                      className="btn-secondary"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Dossiers</span>
+                    </button>
+
+                    <ChevronRight className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
+
+                    <div className="flex items-center gap-2">
+                      <ExplorerFolderIcon color={currentFolder.themeColor} open size={26} />
+                      <span className="text-xs font-black" style={{ color: 'var(--text-primary)' }}>
+                        Dossier {currentFolder.number} : {currentFolder.title}
+                      </span>
                       <span
-                        className="text-[10px] font-bold px-2 py-0.5 rounded-full border"
-                        style={{
-                          background: 'var(--bg-sunken)',
-                          borderColor: 'var(--border)',
-                          color: 'var(--text-muted)',
-                        }}
+                        className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                        style={{ background: `${currentFolder.themeColor}15`, color: currentFolder.themeColor }}
                       >
-                        {folder.documents.length} pièces
+                        {activeFolderFilteredDocs.length} fichier(s)
                       </span>
                     </div>
-
-                    <h3 className="text-sm font-black mb-1.5 transition-colors group-hover:text-indigo-600" style={{ color: 'var(--text-primary)' }}>
-                      {folder.title}
-                    </h3>
-                    <p className="text-[11px] leading-relaxed line-clamp-2" style={{ color: 'var(--text-muted)' }}>
-                      {folder.subtitle}
-                    </p>
                   </div>
 
-                  {/* Bas de carte dossier avec prévisualisation des documents */}
-                  <div className="mt-4 pt-3 border-t flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
-                    <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      <FolderIcon className="w-3.5 h-3.5" />
-                      <span>Ouvrir la liste</span>
-                    </div>
-                    <div className="flex items-center gap-1 text-[11px] font-black text-indigo-600 group-hover:translate-x-0.5 transition-transform">
-                      <span>Consulter</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </div>
+                  <div className="text-[11px] font-bold" style={{ color: 'var(--text-muted)' }}>
+                    Autorité : <span className="font-black" style={{ color: 'var(--text-primary)' }}>{currentFolder.authority}</span>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
-      {/* CAS 4 : Vue "Dossiers" — Un dossier est ouvert (Liste professionnelle, PAS de cadres) */}
-      {searchQuery.trim().length === 0 && viewMode === 'folders' && currentFolder && (
-        <div className="space-y-4 animate-fade-in">
-          {/* Fil d'ariane & Bouton retour */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={() => setActiveFolderId(null)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all hover:bg-slate-200/50 dark:hover:bg-slate-700/50"
-                style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Tous les dossiers</span>
-              </button>
-
-              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>/</span>
-
-              <div className="flex items-center gap-2">
-                <div
-                  className="w-6 h-6 rounded-lg flex items-center justify-center text-xs"
-                  style={{ background: `${currentFolder.themeColor}20`, color: currentFolder.themeColor }}
-                >
-                  <FolderOpen className="w-3.5 h-3.5" />
+                {/* Sélecteur de dossiers rapides */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+                  {visibleFolders.map(f => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => { setActiveFolderId(f.id); setSelectedItemId(null); }}
+                      className={activeFolderId === f.id ? 'btn-primary' : 'btn-secondary'}
+                    >
+                      <Folder className="w-3.5 h-3.5" />
+                      <span>Dossier {f.number}</span>
+                    </button>
+                  ))}
                 </div>
-                <span className="text-xs font-black" style={{ color: 'var(--text-primary)' }}>
-                  Dossier {currentFolder.number} : {currentFolder.title}
-                </span>
-                <span
-                  className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                  style={{ background: `${currentFolder.themeColor}15`, color: currentFolder.themeColor }}
-                >
-                  {currentFolder.documents.length} documents officiels
-                </span>
+
+                {/* Contenu du dossier : Grille d'icônes fichiers OU Liste détaillée */}
+                {displayLayout === 'grid' ? (
+                  renderFilesExplorerGrid(activeFolderFilteredDocs)
+                ) : (
+                  <DocumentsTableView
+                    documents={activeFolderFilteredDocs}
+                    onGenerate={template => setModalTemplate(template)}
+                  />
+                )}
               </div>
-            </div>
-
-            <div className="text-[11px] font-bold" style={{ color: 'var(--text-muted)' }}>
-              Autorité : <span className="font-black" style={{ color: 'var(--text-primary)' }}>{currentFolder.authority}</span>
-            </div>
-          </div>
-
-          {/* Sélecteur de dossiers en pilules rapides */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-            {visibleFolders.map(f => (
-              <button
-                key={f.id}
-                onClick={() => setActiveFolderId(f.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all border ${
-                  activeFolderId === f.id
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                    : 'border-transparent hover:bg-slate-200/50 dark:hover:bg-slate-800'
-                }`}
-                style={{ color: activeFolderId === f.id ? '#ffffff' : 'var(--text-muted)' }}
-              >
-                <Folder className="w-3.5 h-3.5" />
-                <span>Dossier {f.number}</span>
-              </button>
-            ))}
-          </div>
-
-          {/* TABLEAU / LISTE PROFESSIONNELLE DU DOSSIER (PAS DE CADRES) */}
-          <DocumentsTableView
-            documents={activeFolderFilteredDocs}
-            onGenerate={template => setModalTemplate(template)}
-          />
-        </div>
-      )}
+            )}
+          </>
+        );
+      })()}
 
       {/* Modal de Génération / Export Universel */}
       {modalTemplate && (
