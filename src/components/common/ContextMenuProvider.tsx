@@ -6,8 +6,6 @@ import {
   ClipboardPaste,
   CheckSquare,
   Trash2,
-  Printer,
-  RefreshCw,
 } from 'lucide-react';
 
 export interface ContextMenuItem {
@@ -202,6 +200,56 @@ export const ContextMenuProvider: React.FC<{ children: React.ReactNode }> = ({ c
         return;
       }
 
+      // 2. Zones éditables riches (contenteditable, éditeurs de messages/chat)
+      const contentEditable = target.closest('[contenteditable="true"]') as HTMLElement | null;
+      if (contentEditable) {
+        e.preventDefault();
+        const selText = window.getSelection()?.toString() || '';
+        const hasSel = selText.length > 0;
+        const items: ContextMenuItem[] = [
+          {
+            id: 'ce-cut',
+            label: 'Couper',
+            icon: Scissors,
+            shortcut: 'Ctrl+X',
+            disabled: !hasSel,
+            onClick: async () => {
+              try { await navigator.clipboard.writeText(selText); } catch {}
+              document.execCommand('delete');
+            },
+          },
+          {
+            id: 'ce-copy',
+            label: 'Copier',
+            icon: Copy,
+            shortcut: 'Ctrl+C',
+            disabled: !hasSel,
+            onClick: async () => {
+              try { await navigator.clipboard.writeText(selText); } catch {}
+            },
+          },
+          {
+            id: 'ce-paste',
+            label: 'Coller',
+            icon: ClipboardPaste,
+            shortcut: 'Ctrl+V',
+            onClick: async () => {
+              contentEditable.focus();
+              try {
+                const clip = await navigator.clipboard.readText();
+                if (clip) document.execCommand('insertText', false, clip);
+              } catch {
+                document.execCommand('paste');
+              }
+            },
+          },
+        ];
+        setMenu({ x: e.clientX, y: e.clientY, items, header: 'Édition du texte' });
+        setPos({ left: e.clientX, top: e.clientY });
+        return;
+      }
+
+      // 3. Texte explicitement sélectionné par l'utilisateur
       const selectionText = window.getSelection()?.toString().trim() || '';
       if (selectionText.length > 0) {
         e.preventDefault();
@@ -216,40 +264,16 @@ export const ContextMenuProvider: React.FC<{ children: React.ReactNode }> = ({ c
               try { await navigator.clipboard.writeText(selectionText); } catch {}
             },
           },
-          { id: 'div-sel', divider: true },
-          {
-            id: 'print-page',
-            label: 'Imprimer la vue',
-            icon: Printer,
-            shortcut: 'Ctrl+P',
-            onClick: () => window.print(),
-          },
         ];
         setMenu({ x: e.clientX, y: e.clientY, items, header: 'Sélection' });
         setPos({ left: e.clientX, top: e.clientY });
         return;
       }
 
-      // Espace de travail général
+      // Partout ailleurs (zones vides, marges, en-têtes non contextuels) :
+      // ne pas afficher de menu générique inutile, et bloquer le menu natif navigateur.
       e.preventDefault();
-      const items: ContextMenuItem[] = [
-        {
-          id: 'refresh',
-          label: "Actualiser l'interface",
-          icon: RefreshCw,
-          shortcut: 'F5',
-          onClick: () => window.location.reload(),
-        },
-        {
-          id: 'print',
-          label: 'Imprimer la page active',
-          icon: Printer,
-          shortcut: 'Ctrl+P',
-          onClick: () => window.print(),
-        },
-      ];
-      setMenu({ x: e.clientX, y: e.clientY, items, header: 'Actions rapides' });
-      setPos({ left: e.clientX, top: e.clientY });
+      setMenu(null);
     };
 
     window.addEventListener('contextmenu', handleGlobalContextMenu);

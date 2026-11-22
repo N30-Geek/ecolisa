@@ -39,7 +39,8 @@ import {
   SlidersHorizontal,
   RefreshCw,
   UserPlus,
-  UserCheck
+  UserCheck,
+  Copy
 } from 'lucide-react';
 import { Eleve, ClasseScolaire } from '../../types';
 import { getStudentOption, getOptionLabel } from '../../utils/options';
@@ -57,6 +58,7 @@ import { StudentDetailPage } from './StudentDetailPage';
 import { SmartReinscriptionModal } from './SmartReinscriptionModal';
 import { PhotoLightboxModal } from '../common/PhotoLightboxModal';
 import { Pagination } from '../common/Pagination';
+import { useContextMenu } from '../common/ContextMenuProvider';
 import { usePagination } from '../../hooks/usePagination';
 import { useSearchTarget } from '../../hooks/useSearchTarget';
 
@@ -231,6 +233,7 @@ const StudentActionMenu: React.FC<StudentActionMenuProps> = ({
 
 // ── COMPOSANT PRINCIPAL STUDENTS MANAGER ──
 export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFilter = '', activeSchoolYear, registrationRequest }) => {
+  const { openContextMenu } = useContextMenu();
   const [students, setStudents] = useState<Eleve[]>([]);
   const [classes, setClasses] = useState<ClasseScolaire[]>([]);
   const [loading, setLoading] = useState(true);
@@ -551,6 +554,32 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
     } finally {
       setDeleteStudentId(null);
     }
+  };
+
+  const handleStudentContextMenu = (e: React.MouseEvent, s: Eleve) => {
+    if (isTeacher) return;
+    const fullName = `${s.prenom || ''} ${s.nom || ''} ${s.postnom || ''}`.replace(/\s+/g, ' ').trim();
+    openContextMenu(
+      e,
+      [
+        { id: 'view', label: 'Ouvrir le dossier complet', icon: Eye, accent: true, onClick: () => setSelectedStudent(s) },
+        ...(canEditStudent ? [{ id: 'edit', label: "Modifier la fiche élève", icon: Edit3, onClick: () => setEditingStudent(s) }] : []),
+        { id: 'card', label: "Carte d'identité & QR Code", icon: QrCode, onClick: () => setCardModalStudent(s) },
+        { id: 'docs', label: 'Documents scolaires', icon: FileText, onClick: () => setDocsModalStudent(s) },
+        { id: 'div-copy', divider: true },
+        { id: 'copy-name', label: 'Copier le nom complet', icon: Copy, onClick: () => { navigator.clipboard?.writeText(fullName).catch(() => {}); } },
+        ...(s.registrationNumber
+          ? [{ id: 'copy-mat', label: `Copier le matricule (${s.registrationNumber})`, icon: Copy, onClick: () => { navigator.clipboard?.writeText(s.registrationNumber!).catch(() => {}); } }]
+          : []),
+        ...(canEditStudent
+          ? [
+              { id: 'div-del', divider: true },
+              { id: 'delete', label: "Supprimer l'élève", icon: Trash2, danger: true, onClick: () => setDeleteStudentId(s.id) },
+            ]
+          : []),
+      ],
+      fullName
+    );
   };
 
   // VUE DÉDIÉE : ASSISTANT D'INSCRIPTION / MODIFICATION ÉLÈVE
@@ -908,6 +937,7 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
               {paginatedStudents.map(s => (
                 <div
                   key={s.id}
+                  onContextMenu={e => handleStudentContextMenu(e, s)}
                   className="p-5 rounded-none border shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group"
                   style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
                 >
@@ -1025,7 +1055,11 @@ export const StudentsManager: React.FC<StudentsManagerProps> = ({ initialClassFi
                 </thead>
                 <tbody>
                   {paginatedStudents.map(s => (
-                    <tr key={s.id} className="group hover:bg-slate-500/5 transition-colors">
+                    <tr
+                      key={s.id}
+                      onContextMenu={e => handleStudentContextMenu(e, s)}
+                      className="group hover:bg-slate-500/5 transition-colors"
+                    >
                       <td className="py-1.5 px-2.5">
                         <div className="flex items-center gap-2">
                           {s.photoUrl ? (
