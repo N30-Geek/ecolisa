@@ -18,6 +18,7 @@ import { PaginationBar } from '../common/PaginationBar';
 import { usePagination } from '../../hooks/usePagination';
 import { InvoiceDetailModal } from './InvoiceTab';
 import { PayFeesModal } from './PayFeesModal';
+import { FinancialReportsGeneratorModal, type FinancialReportTemplate } from './FinancialReportsGeneratorModal';
 
 interface UnpaidStudentsTabProps {
   activeSchoolYear?: string;
@@ -43,6 +44,7 @@ export const UnpaidStudentsTab: React.FC<UnpaidStudentsTabProps> = ({ activeScho
   const [invoices, setInvoices] = useState<FactureEleve[]>([]);
   const [payments, setPayments] = useState<TransactionPaiement[]>([]);
   const [feeTypes, setFeeTypes] = useState<TypeFraisScolaire[]>([]);
+  const [docTemplate, setDocTemplate] = useState<FinancialReportTemplate | null>(null);
   const [classes, setClasses] = useState<ClasseScolaire[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -185,6 +187,26 @@ export const UnpaidStudentsTab: React.FC<UnpaidStudentsTabProps> = ({ activeScho
         <div>
           <h2 className="text-xl font-black" style={{ color: 'var(--text-primary)' }}>Créances & Impayés</h2>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Liste des élèves ayant des dettes non soldées.</p>
+          <div className="flex flex-wrap items-center gap-2 mt-2">
+            <button
+              type="button"
+              onClick={() => setDocTemplate('CAHIER_PERCEPTION')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold hover:border-emerald-500 hover:text-emerald-600 transition-colors cursor-pointer"
+              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+            >
+              <Printer className="w-3.5 h-3.5 text-emerald-600" />
+              Registre de perception
+            </button>
+            <button
+              type="button"
+              onClick={() => setDocTemplate('FACTURIER')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold hover:border-emerald-500 hover:text-emerald-600 transition-colors cursor-pointer"
+              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+            >
+              <Receipt className="w-3.5 h-3.5 text-emerald-600" />
+              Facturier insolvables
+            </button>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
           <div className="relative min-w-48">
@@ -373,6 +395,13 @@ export const UnpaidStudentsTab: React.FC<UnpaidStudentsTabProps> = ({ activeScho
               console.error('Erreur rechargement après encaissement :', err);
             }
           }}
+        />
+      )}
+      {docTemplate && (
+        <FinancialReportsGeneratorModal
+          activeSchoolYear={activeSchoolYear}
+          initialTemplate={docTemplate}
+          onClose={() => setDocTemplate(null)}
         />
       )}
     </div>

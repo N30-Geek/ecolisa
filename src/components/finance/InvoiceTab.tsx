@@ -64,6 +64,7 @@ import { SortableTh } from '../common/SortableTh';
 import { PayFeesModal } from './PayFeesModal';
 import { InvoiceSendModal } from './InvoiceSendModal';
 import { ReceiptModal, Barcode128 } from './ReceiptModal';
+import { FinancialReportsGeneratorModal, type FinancialReportTemplate } from './FinancialReportsGeneratorModal';
 import {
   ResponsiveContainer,
   BarChart,
@@ -145,6 +146,7 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
   const [paySortOrder, setPaySortOrder] = useState<'asc' | 'desc'>('desc');
   const [showCreate, setShowCreate] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [docModalTemplate, setDocModalTemplate] = useState<FinancialReportTemplate | null>(null);
   const [payInvoice, setPayInvoice] = useState<FactureEleve | null>(null);
   const [viewReceipt, setViewReceipt] = useState<TransactionPaiement | null>(null);
   const [viewInvoice, setViewInvoice] = useState<FactureEleve | null>(null);
@@ -605,6 +607,30 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
             <Download className="w-3.5 h-3.5 text-white" /> Exporter Rapport PDF
           </button>
         </div>
+      </div>
+
+      {/* BARRE DE GÉNÉRATION DES DOCUMENTS DE PERCEPTION & QUITTANCES */}
+      <div className="p-2.5 mb-3 rounded-none border flex flex-wrap items-center gap-2" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+        <span className="text-[10px] font-black uppercase tracking-wider px-2 text-slate-500 dark:text-slate-400">
+          Documents & Registres :
+        </span>
+        {[
+          { tpl: 'CARNET_RECUS' as FinancialReportTemplate, label: 'Carnet de reçus (Quittances)' },
+          { tpl: 'CAHIER_PERCEPTION' as FinancialReportTemplate, label: 'Registre de perception frais' },
+          { tpl: 'FACTURIER' as FinancialReportTemplate, label: 'Facturier scolaire' },
+          { tpl: 'BORDEREAUX_BANCAIRES' as FinancialReportTemplate, label: 'Bordereaux bancaires' },
+        ].map(btn => (
+          <button
+            key={btn.tpl}
+            type="button"
+            onClick={() => setDocModalTemplate(btn.tpl)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border text-[11px] font-bold hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+            style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+          >
+            <Receipt className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            {btn.label}
+          </button>
+        ))}
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 mb-3">
@@ -1153,6 +1179,14 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
             setPayInvoice(null);
             loadAll();
           }}
+        />
+      )}
+
+      {docModalTemplate && (
+        <FinancialReportsGeneratorModal
+          activeSchoolYear={activeYearId}
+          initialTemplate={docModalTemplate}
+          onClose={() => setDocModalTemplate(null)}
         />
       )}
 

@@ -30,6 +30,7 @@ import { NumberInput } from '../common/NumberInput';
 import { PaginationBar } from '../common/PaginationBar';
 import { ActionMenu } from '../common/ActionMenu';
 import { PayslipModal } from './PayslipModal';
+import { FinancialReportsGeneratorModal } from './FinancialReportsGeneratorModal';
 import type { DepenseCaisse, FichePaie, LigneFichePaie, MembrePersonnel } from '../../types';
 
 const uuid = () => {
@@ -58,6 +59,7 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({ activeSchoolYear }) => {
     return `${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
   });
   const [staff, setStaff] = useState<MembrePersonnel[]>([]);
+  const [showPayrollDoc, setShowPayrollDoc] = useState(false);
   const [years, setYears] = useState<any[]>([]);
   const [caissier, setCaissier] = useState('Caissier');
   const [fiches, setFiches] = useState<FichePaie[]>([]);
@@ -240,8 +242,16 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({ activeSchoolYear }) => {
           <h2 className="text-xl font-black" style={{ color: 'var(--text-primary)' }}>Paie & Primes</h2>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Générez les fiches de paie et effectuez les versements — {periodeLabel(selectedMonth)}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <CustomSelect options={monthOptions} value={selectedMonth} onChange={setSelectedMonth} className="w-44" />
+          <button
+            type="button"
+            onClick={() => setShowPayrollDoc(true)}
+            className="btn-secondary flex items-center gap-2 cursor-pointer"
+            style={{ fontSize: '12px' }}
+          >
+            <Printer className="w-3.5 h-3.5 text-emerald-600" /> Registre de paie
+          </button>
           <button onClick={startGeneration} className="btn-primary flex items-center gap-2" style={{ fontSize: '12px' }}>
             <Plus className="w-3.5 h-3.5" /> État de paie
           </button>
@@ -385,6 +395,13 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({ activeSchoolYear }) => {
             setPreviewFiche(updated);
           }}
           onPay={() => handlePayFiche(previewFiche)}
+        />
+      )}
+      {showPayrollDoc && (
+        <FinancialReportsGeneratorModal
+          activeSchoolYear={activeSchoolYear}
+          initialTemplate="REGISTRE_PAIE"
+          onClose={() => setShowPayrollDoc(false)}
         />
       )}
     </div>

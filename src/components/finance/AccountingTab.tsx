@@ -9,6 +9,7 @@ import { convertCurrency } from '../../utils/currency';
 import { DatePicker } from '../common/DatePicker';
 import { NumberInput } from '../common/NumberInput';
 import { CustomSelect } from '../common/CustomSelect';
+import { FinancialReportsGeneratorModal, type FinancialReportTemplate } from './FinancialReportsGeneratorModal';
 import type { CompteComptable, JournalComptable, EcritureComptable, LigneEcriture } from '../../types';
 
 const uuid = () => {
@@ -41,6 +42,7 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({ activeSchoolYear }
   const [dateTo, setDateTo] = useState('');
   const [bilanDate, setBilanDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedCompte, setSelectedCompte] = useState<string>('');
+  const [docTemplate, setDocTemplate] = useState<FinancialReportTemplate | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -316,6 +318,31 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({ activeSchoolYear }
             <Plus className="w-3.5 h-3.5" /> Ajouter
           </button>
         </div>
+      </div>
+
+      {/* BARRE D'EXPORTATION & IMPRESSION DES LIVRES SYSCOHADA & PATRIMOINE */}
+      <div className="p-3 rounded-2xl border flex flex-wrap items-center gap-2" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+        <span className="text-[10px] font-black uppercase tracking-wider px-2 text-slate-500 dark:text-slate-400">
+          Documents SYSCOHADA & Patrimoine :
+        </span>
+        {[
+          { tpl: 'LIVRE_JOURNAL_SYSCOHADA' as FinancialReportTemplate, label: 'Livre-Journal' },
+          { tpl: 'GRAND_LIVRE_SYSCOHADA' as FinancialReportTemplate, label: 'Grand Livre' },
+          { tpl: 'BALANCE_COMPTES_SYSCOHADA' as FinancialReportTemplate, label: 'Balance des comptes' },
+          { tpl: 'BILAN_COMPTABLE_SYSCOHADA' as FinancialReportTemplate, label: 'Bilan comptable' },
+          { tpl: 'REGISTRE_INVENTAIRE' as FinancialReportTemplate, label: "Registre d'inventaire / Stock" },
+        ].map(btn => (
+          <button
+            key={btn.tpl}
+            type="button"
+            onClick={() => setDocTemplate(btn.tpl)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+            style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+          >
+            <Printer className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            {btn.label}
+          </button>
+        ))}
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -842,6 +869,14 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({ activeSchoolYear }
           journaux={journaux}
           onClose={() => setPreviewEcriture(null)}
           fmt={fmt}
+        />
+      )}
+
+      {docTemplate && (
+        <FinancialReportsGeneratorModal
+          activeSchoolYear={activeSchoolYear}
+          initialTemplate={docTemplate}
+          onClose={() => setDocTemplate(null)}
         />
       )}
     </div>

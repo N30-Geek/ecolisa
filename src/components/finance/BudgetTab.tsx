@@ -30,6 +30,7 @@ import { NumberInput } from '../common/NumberInput';
 import { DatePicker } from '../common/DatePicker';
 import { SortableTh } from '../common/SortableTh';
 import { Pagination } from '../common/Pagination';
+import { FinancialReportsGeneratorModal, type FinancialReportTemplate } from './FinancialReportsGeneratorModal';
 import type { BudgetPrevisionnel, AnneeScolaireConfig, OperationCaisse, TypeFraisScolaire, TransactionPaiement, FactureEleve } from '../../types';
 import {
   ResponsiveContainer,
@@ -233,6 +234,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({ activeSchoolYear }) => {
   // Modals
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<BudgetPrevisionnel | null>(null);
+  const [docTemplate, setDocTemplate] = useState<FinancialReportTemplate | null>(null);
   const [showSeriesForm, setShowSeriesForm] = useState(false);
   const [selectedBudget, setSelectedBudget] = useState<(BudgetPrevisionnel & { actualConv?: number; budgetConv?: number; details?: BudgetActualDetail[] }) | null>(null);
 
@@ -630,6 +632,22 @@ TOTAL,Revenus prévus,Revenus réalisés,Charges fixes prévues,Charges fixes r�
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Prévisions de revenus, charges fixes et dynamiques avec suivi des réalisations</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setDocTemplate('FICHE_PREVISION_BUDGETAIRE')}
+            className="btn-secondary flex items-center gap-2 cursor-pointer"
+            style={{ fontSize: '12px' }}
+          >
+            <Target className="w-3.5 h-3.5 text-emerald-600" /> Prévisions budgétaires
+          </button>
+          <button
+            type="button"
+            onClick={() => setDocTemplate('RAPPORT_FINANCIER_PERIODIQUE')}
+            className="btn-secondary flex items-center gap-2 cursor-pointer"
+            style={{ fontSize: '12px' }}
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-indigo-500" /> Rapport financier
+          </button>
           <button onClick={exportCSV} className="btn-secondary flex items-center gap-2" style={{ fontSize: '12px' }}>
             <Download className="w-3.5 h-3.5" /> Exporter CSV
           </button>
@@ -944,6 +962,14 @@ TOTAL,Revenus prévus,Revenus réalisés,Charges fixes prévues,Charges fixes r�
         <BudgetDetailModal
           budget={selectedBudget}
           onClose={() => setSelectedBudget(null)}
+        />
+      )}
+
+      {docTemplate && (
+        <FinancialReportsGeneratorModal
+          activeSchoolYear={yearFilter || activeSchoolYear}
+          initialTemplate={docTemplate}
+          onClose={() => setDocTemplate(null)}
         />
       )}
     </div>

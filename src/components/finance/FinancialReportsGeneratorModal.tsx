@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  X, FileText, FileSpreadsheet, FileType, Printer, Calendar, Filter,
-  Search, Columns, Square, Loader2, Download,
+  X, FileText, FileSpreadsheet, FileType, Printer,
+  Search, Columns, Loader2, Maximize2, Minimize2, ZoomIn, ZoomOut,
+  Receipt, ArrowDownCircle, ArrowUpCircle, Building2, Landmark,
+  BookOpen, Users, Package, Target, BarChart3, Scale, FolderOpen,
 } from 'lucide-react';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { convertCurrency, formatCurrency } from '../../utils/currency';
 import { getInvoiceTotal, getInvoicePaid, getInvoiceStatus, round2 } from '../../utils/financeCalculations';
-import { getStudentOption, getOptionLabel, normalizeOptionCode } from '../../utils/options';
+import { getOptionLabel, normalizeOptionCode } from '../../utils/options';
 import { normalizeAccessCycle } from '../../utils/permissions';
 import { formatClassSelectOptions } from '../../utils/academicContext';
 import { CustomSelect } from '../common/CustomSelect';
@@ -16,21 +18,40 @@ import { CustomDatePicker } from '../common/CustomDatePicker';
 import type {
   FactureEleve, TransactionPaiement, OperationCaisse, Eleve,
   ClasseScolaire, TypeFraisScolaire, AnneeScolaireConfig, BudgetPrevisionnel,
+  CompteComptable, JournalComptable, EcritureComptable, FichePaie,
+  MembrePersonnel, NoteFraisProfessionnel, ArticleInventaireScolaire,
 } from '../../types';
 
 export type FinancialReportTemplate =
-  | 'CAHIER_PERCEPTION'
-  | 'LIVRE_CAISSE'
+  // 1. Pièces justificatives (Documents de base)
   | 'CARNET_RECUS'
+  | 'BON_ENTREE_CAISSE'
+  | 'BON_SORTIE_CAISSE'
+  | 'FACTURES_FOURNISSEURS'
+  | 'BORDEREAUX_BANCAIRES'
   | 'FACTURIER'
-  | 'BON_DECAISSEMENT'
+  // 2. Livres et registres comptables (Documents de suivi)
+  | 'LIVRE_CAISSE'
+  | 'LIVRE_BANQUE'
+  | 'CAHIER_PERCEPTION'
+  | 'LIVRE_JOURNAL_SYSCOHADA'
+  | 'GRAND_LIVRE_SYSCOHADA'
+  // 3. Personnel et patrimoine
+  | 'REGISTRE_PAIE'
+  | 'REGISTRE_INVENTAIRE'
+  // 4. Synthèse et prévision
   | 'FICHE_PREVISION_BUDGETAIRE'
-  | 'CAHIER_RECETTES_AUTOFINANCEMENT'
-  | 'RAPPORT_FINANCIER_PERIODIQUE';
+  | 'RAPPORT_FINANCIER_PERIODIQUE'
+  | 'BALANCE_COMPTES_SYSCOHADA'
+  | 'BILAN_COMPTABLE_SYSCOHADA'
+  // Rétrocompatibilité
+  | 'BON_DECAISSEMENT'
+  | 'CAHIER_RECETTES_AUTOFINANCEMENT';
 
 interface FinancialReportsGeneratorModalProps {
   onClose: () => void;
   activeSchoolYear?: string;
+  initialTemplate?: FinancialReportTemplate;
 }
 
 interface ColumnDef {
@@ -52,6 +73,7 @@ interface ReportData {
   columns: ColumnDef[];
   rows: ReportRow[];
   totals?: ReportRow;
+  signatures?: string[];
 }
 
 interface FilterState {
@@ -67,16 +89,63 @@ interface FilterState {
   search: string;
 }
 
-const REPORT_TEMPLATES: { value: FinancialReportTemplate; label: string; icon: any; category: string }[] = [
-  { value: 'CAHIER_PERCEPTION', label: 'Cahier de perception', icon: FileText, category: 'Paiements' },
-  { value: 'LIVRE_CAISSE', label: 'Livre de caisse', icon: FileText, category: 'Trésorerie' },
-  { value: 'CARNET_RECUS', label: 'Carnet de reçus', icon: FileText, category: 'Paiements' },
-  { value: 'FACTURIER', label: 'Facturier', icon: FileText, category: 'Facturation' },
-  { value: 'BON_DECAISSEMENT', label: 'Bon de décaissement', icon: FileText, category: 'Dépenses' },
-  { value: 'FICHE_PREVISION_BUDGETAIRE', label: 'Fiche de prévision budgétaire', icon: FileSpreadsheet, category: 'Budget' },
-  { value: 'CAHIER_RECETTES_AUTOFINANCEMENT', label: 'Cahier des recettes autofinancement', icon: FileText, category: 'Trésorerie' },
-  { value: 'RAPPORT_FINANCIER_PERIODIQUE', label: 'Rapport financier périodique', icon: FileType, category: 'Synthèse' },
+const TEMPLATE_GROUPS: {
+  id: string;
+  title: string;
+  items: { value: FinancialReportTemplate; label: string; icon: React.ElementType }[];
+}[] = [
+  {
+    id: 'PIECES_JUSTIFICATIVES',
+    title: '1. Pièces justificatives',
+    items: [
+      { value: 'CARNET_RECUS', label: 'Carnet de reçus (quittances)', icon: Receipt },
+      { value: 'BON_ENTREE_CAISSE', label: "Bons d'entrée en caisse", icon: ArrowDownCircle },
+      { value: 'BON_SORTIE_CAISSE', label: 'Bons de sortie de caisse', icon: ArrowUpCircle },
+      { value: 'FACTURES_FOURNISSEURS', label: 'Factures & reçus fournisseurs', icon: FileText },
+      { value: 'BORDEREAUX_BANCAIRES', label: 'Bordereaux bancaires', icon: Landmark },
+      { value: 'FACTURIER', label: 'Facturier scolaire', icon: FileText },
+    ],
+  },
+  {
+    id: 'LIVRES_REGISTRES',
+    title: '2. Livres & registres comptables',
+    items: [
+      { value: 'LIVRE_CAISSE', label: 'Livre de caisse (journal)', icon: BookOpen },
+      { value: 'LIVRE_BANQUE', label: 'Livre de banque', icon: Landmark },
+      { value: 'CAHIER_PERCEPTION', label: 'Registre de perception frais', icon: FileSpreadsheet },
+      { value: 'LIVRE_JOURNAL_SYSCOHADA', label: 'Livre-journal (SYSCOHADA)', icon: Building2 },
+      { value: 'GRAND_LIVRE_SYSCOHADA', label: 'Grand Livre (SYSCOHADA)', icon: BookOpen },
+    ],
+  },
+  {
+    id: 'PERSONNEL_PATRIMOINE',
+    title: '3. Personnel & patrimoine',
+    items: [
+      { value: 'REGISTRE_PAIE', label: 'Fiche & registre de paie', icon: Users },
+      { value: 'REGISTRE_INVENTAIRE', label: "Registre d'inventaire / stock", icon: Package },
+    ],
+  },
+  {
+    id: 'SYNTHESE_PREVISION',
+    title: '4. Synthèse & prévision',
+    items: [
+      { value: 'FICHE_PREVISION_BUDGETAIRE', label: 'Prévisions budgétaires', icon: Target },
+      { value: 'RAPPORT_FINANCIER_PERIODIQUE', label: 'Rapport financier périodique', icon: BarChart3 },
+      { value: 'BALANCE_COMPTES_SYSCOHADA', label: 'Balance des comptes', icon: Scale },
+      { value: 'BILAN_COMPTABLE_SYSCOHADA', label: 'Bilan comptable (Actif/Passif)', icon: Building2 },
+    ],
+  },
 ];
+
+const isBankMethod = (m?: string) => {
+  const code = (m || '').toUpperCase().trim();
+  return ['BANK', 'BANQUE', 'CHEQUE', 'VIREMENT', 'CARTE_BANCAIRE', 'FLUTTERWAVE_CARTE', 'FLEXPAY_CARTE'].includes(code);
+};
+
+const isCashMethod = (m?: string) => {
+  const code = (m || '').toUpperCase().trim();
+  return !code || ['CASH', 'ESPECES', 'CAISSE'].includes(code);
+};
 
 const FEE_CATEGORY_LABELS: Record<string, string> = {
   FRAIS_INSCRIPTION: 'Inscription', FRAIS_REINSCRIPTION: 'Réinscription',
@@ -114,19 +183,24 @@ const fmtDate = (d?: string | Date) => {
 };
 
 export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorModalProps> = ({
-  onClose, activeSchoolYear,
+  onClose, activeSchoolYear, initialTemplate,
 }) => {
-  const { currency, exchangeRate, config, referenceCurrency } = useSchoolConfig();
-  const fmt = (n: number, source?: string) => formatCurrency(n, currency, source || currency, exchangeRate);
+  const { currency, exchangeRate, config } = useSchoolConfig();
 
-  const [template, setTemplate] = useState<FinancialReportTemplate>('CAHIER_PERCEPTION');
+  const [template, setTemplate] = useState<FinancialReportTemplate>(initialTemplate || 'CAHIER_PERCEPTION');
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('landscape');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [zoom, setZoom] = useState(100);
   const [generating, setGenerating] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState<FilterState>({
     yearId: activeSchoolYear || '', dateFrom: '', dateTo: '', classId: '', cycleId: '',
     optionId: '', feeCategory: '', paymentMethod: '', invoiceStatus: '', search: '',
   });
+
+  useEffect(() => {
+    if (initialTemplate) setTemplate(initialTemplate);
+  }, [initialTemplate]);
 
   const [invoices, setInvoices] = useState<FactureEleve[]>([]);
   const [payments, setPayments] = useState<TransactionPaiement[]>([]);
@@ -136,6 +210,13 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
   const [feeTypes, setFeeTypes] = useState<TypeFraisScolaire[]>([]);
   const [years, setYears] = useState<AnneeScolaireConfig[]>([]);
   const [budgets, setBudgets] = useState<BudgetPrevisionnel[]>([]);
+  const [comptes, setComptes] = useState<CompteComptable[]>([]);
+  const [journaux, setJournaux] = useState<JournalComptable[]>([]);
+  const [ecritures, setEcritures] = useState<EcritureComptable[]>([]);
+  const [fichesPaie, setFichesPaie] = useState<FichePaie[]>([]);
+  const [staff, setStaff] = useState<MembrePersonnel[]>([]);
+  const [expenseNotes, setExpenseNotes] = useState<NoteFraisProfessionnel[]>([]);
+  const [inventory, setInventory] = useState<ArticleInventaireScolaire[]>([]);
 
   const printRef = useRef<HTMLDivElement>(null);
 
@@ -147,25 +228,39 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const [inv, pmt, cash, el, cl, ft, yrs, bud] = await Promise.all([
-        LocalDatabaseService.getInvoices(),
-        LocalDatabaseService.getPayments(),
-        LocalDatabaseService.getCashOperations(),
-        LocalDatabaseService.getEleves(),
-        LocalDatabaseService.getClasses(),
-        LocalDatabaseService.getFeeTypes(),
-        LocalDatabaseService.getSchoolYears(),
+      const [inv, pmt, cash, el, cl, ft, yrs, bud, cpt, jrn, ecr, paie, stf, notes, invt] = await Promise.all([
+        LocalDatabaseService.getInvoices().catch(() => [] as FactureEleve[]),
+        LocalDatabaseService.getPayments().catch(() => [] as TransactionPaiement[]),
+        LocalDatabaseService.getCashOperations().catch(() => [] as OperationCaisse[]),
+        LocalDatabaseService.getEleves().catch(() => [] as Eleve[]),
+        LocalDatabaseService.getClasses().catch(() => [] as ClasseScolaire[]),
+        LocalDatabaseService.getFeeTypes().catch(() => [] as TypeFraisScolaire[]),
+        LocalDatabaseService.getSchoolYears().catch(() => [] as AnneeScolaireConfig[]),
         LocalDatabaseService.getBudgets().catch(() => [] as BudgetPrevisionnel[]),
+        LocalDatabaseService.getComptes().catch(() => [] as CompteComptable[]),
+        LocalDatabaseService.getJournaux().catch(() => [] as JournalComptable[]),
+        LocalDatabaseService.getEcritures().catch(() => [] as EcritureComptable[]),
+        LocalDatabaseService.getFichesPaie().catch(() => [] as FichePaie[]),
+        LocalDatabaseService.getStaff().catch(() => [] as MembrePersonnel[]),
+        LocalDatabaseService.getStaffExpenseNotes().catch(() => [] as NoteFraisProfessionnel[]),
+        LocalDatabaseService.getSchoolInventory().catch(() => [] as ArticleInventaireScolaire[]),
       ]);
-      setInvoices(inv || []);
-      setPayments(pmt || []);
-      setCashOps(cash || []);
-      setStudents(el || []);
-      setClasses(cl || []);
-      setFeeTypes(ft || []);
-      setYears(yrs || []);
-      setBudgets(bud || []);
-      if (!filters.yearId && yrs?.length) {
+      setInvoices(Array.isArray(inv) ? inv : []);
+      setPayments(Array.isArray(pmt) ? pmt : []);
+      setCashOps(Array.isArray(cash) ? cash : []);
+      setStudents(Array.isArray(el) ? el : []);
+      setClasses(Array.isArray(cl) ? cl : []);
+      setFeeTypes(Array.isArray(ft) ? ft : []);
+      setYears(Array.isArray(yrs) ? yrs : []);
+      setBudgets(Array.isArray(bud) ? bud : []);
+      setComptes(Array.isArray(cpt) ? cpt : []);
+      setJournaux(Array.isArray(jrn) ? jrn : []);
+      setEcritures(Array.isArray(ecr) ? ecr : []);
+      setFichesPaie(Array.isArray(paie) ? paie : []);
+      setStaff(Array.isArray(stf) ? stf : []);
+      setExpenseNotes(Array.isArray(notes) ? notes : []);
+      setInventory(Array.isArray(invt) ? invt : []);
+      if (!filters.yearId && Array.isArray(yrs) && yrs.length) {
         const active = yrs.find(y => y.statut === 'EN_COURS') || yrs[0];
         setFilters(prev => ({ ...prev, yearId: active?.id || '' }));
       }
@@ -617,18 +712,657 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
     };
   }, [filteredInvoices, filteredCash, payments, currency, exchangeRate, activeYear, filters]);
 
+  // ── 1. BONS D'ENTRÉE EN CAISSE ──────────────────────────────────────────────
+  const bonEntreeCaisse = useMemo((): ReportData => {
+    const rows: ReportRow[] = [];
+    const cashEntries = filteredCash.filter(o => o.type === 'ENTREE');
+    cashEntries.forEach((o, idx) => {
+      rows.push({
+        numero: o.reference || `BEC-${String(idx + 1).padStart(4, '0')}`,
+        date: fmtDate(o.date),
+        origine: o.origine === 'PAYMENT' ? 'Frais scolaires' : o.origine === 'MANUAL' ? 'Subvention / Don / Autre' : (o.origine || 'Recette caisse'),
+        partie: o.beneficiaire || o.caissier || '—',
+        libelle: o.libelle || o.motif || 'Entrée en caisse',
+        categorie: humanizeCode(o.categorie, { ...FEE_CATEGORY_LABELS, ...EXPENSE_CATEGORY_LABELS }),
+        mode: humanizeCode(o.modePaiement, PAYMENT_METHOD_LABELS),
+        montant: o.montant,
+        devise: o.devise,
+        caissier: o.caissier || '—',
+      });
+    });
+    // Compléter avec les paiements non déjà enregistrés dans cashOps
+    const linkedIds = new Set(cashEntries.map(o => o.origineId).filter(Boolean));
+    filteredPayments.forEach(p => {
+      if (linkedIds.has(p.id)) return;
+      rows.push({
+        numero: p.numeroRecu || `BEC-${p.id.slice(-5).toUpperCase()}`,
+        date: fmtDate(p.dateCreation),
+        origine: 'Paiement frais scolaires',
+        partie: p.nomEleve || p.studentId || '—',
+        libelle: `Encaissement frais (${p.numeroRecu || 'Reçu'})`,
+        categorie: 'Frais scolaires',
+        mode: humanizeCode(p.moyenPaiement, PAYMENT_METHOD_LABELS),
+        montant: p.montantPaye,
+        devise: p.devise,
+        caissier: p.nomCaissier || '—',
+      });
+    });
+    const total = round2(rows.reduce((s, r) => s + convertCurrency(r.montant, r.devise, currency, exchangeRate), 0));
+    return {
+      title: "BONS D'ENTRÉE EN CAISSE",
+      subtitle: `Pièces justificatives des recettes encaissées (frais, subventions, dons) — ${activeYear?.nom || ''}`,
+      columns: [
+        { key: 'numero', label: 'N° Bon', width: 28 },
+        { key: 'date', label: 'Date', width: 22 },
+        { key: 'origine', label: 'Origine', width: 38 },
+        { key: 'partie', label: 'Versant / Source', width: 42 },
+        { key: 'libelle', label: 'Libellé', width: 55 },
+        { key: 'mode', label: 'Mode', width: 28 },
+        { key: 'montant', label: 'Montant', align: 'right', format: 'currency', currencySource: 'devise', width: 28 },
+        { key: 'devise', label: 'Dev.', align: 'center', width: 14 },
+        { key: 'caissier', label: 'Caissier', width: 32 },
+      ],
+      rows,
+      totals: { numero: 'TOTAL', date: '', origine: `${rows.length} bon(s)`, partie: '', libelle: '', mode: '', montant: total, devise: currency, caissier: '' },
+      signatures: ['Le Caissier / Intendant', "Le Chef d'Établissement (Préfet / Directeur)"],
+    };
+  }, [filteredCash, filteredPayments, currency, exchangeRate, activeYear]);
+
+  // ── 2. BONS DE SORTIE DE CAISSE ─────────────────────────────────────────────
+  const bonSortieCaisse = useMemo((): ReportData => {
+    const rows: ReportRow[] = filteredCash
+      .filter(o => o.type === 'SORTIE')
+      .map((o, idx) => ({
+        numero: o.reference || `BSC-${String(idx + 1).padStart(4, '0')}`,
+        date: fmtDate(o.date),
+        beneficiaire: o.beneficiaire || '—',
+        libelle: o.libelle || o.motif || 'Sortie de caisse',
+        categorie: humanizeCode(o.categorie, EXPENSE_CATEGORY_LABELS),
+        mode: humanizeCode(o.modePaiement, PAYMENT_METHOD_LABELS),
+        montant: o.montant,
+        devise: o.devise,
+        visa: o.validePar || 'Chef Étab.',
+        signature: '................',
+      }));
+    const total = round2(rows.reduce((s, r) => s + convertCurrency(r.montant, r.devise, currency, exchangeRate), 0));
+    return {
+      title: 'BONS DE SORTIE DE CAISSE',
+      subtitle: `Justificatifs des dépenses autorisées (fournitures, entretien, primes) — ${activeYear?.nom || ''}`,
+      columns: [
+        { key: 'numero', label: 'N° Bon', width: 26 },
+        { key: 'date', label: 'Date', width: 22 },
+        { key: 'beneficiaire', label: 'Bénéficiaire', width: 42 },
+        { key: 'libelle', label: 'Motif / Dépense', width: 55 },
+        { key: 'categorie', label: 'Catégorie', width: 34 },
+        { key: 'mode', label: 'Mode', width: 26 },
+        { key: 'montant', label: 'Montant', align: 'right', format: 'currency', currencySource: 'devise', width: 28 },
+        { key: 'devise', label: 'Dev.', align: 'center', width: 14 },
+        { key: 'visa', label: 'Visa Direction', width: 28 },
+        { key: 'signature', label: 'Signature Bénéf.', align: 'center', width: 30 },
+      ],
+      rows,
+      totals: { numero: 'TOTAL', date: '', beneficiaire: `${rows.length} bon(s)`, libelle: '', categorie: '', mode: '', montant: total, devise: currency, visa: '', signature: '' },
+      signatures: ['Le Bénéficiaire', 'Le Caissier / Intendant', "Le Chef d'Établissement (Préfet / Directeur)"],
+    };
+  }, [filteredCash, currency, exchangeRate, activeYear]);
+
+  // ── 3. FACTURES ET REÇUS DES FOURNISSEURS ───────────────────────────────────
+  const facturesFournisseurs = useMemo((): ReportData => {
+    const rows: ReportRow[] = [];
+    filteredCash
+      .filter(o => o.type === 'SORTIE' && o.origine !== 'PAYROLL')
+      .forEach((o, idx) => {
+        rows.push({
+          date: fmtDate(o.date),
+          piece: o.pieceJustificative || o.reference || `FF-${String(idx + 1).padStart(4, '0')}`,
+          fournisseur: o.beneficiaire || 'Fournisseur divers',
+          designation: o.libelle || o.motif || 'Achat de biens / services',
+          categorie: humanizeCode(o.categorie, EXPENSE_CATEGORY_LABELS),
+          mode: humanizeCode(o.modePaiement, PAYMENT_METHOD_LABELS),
+          montant: o.montant,
+          devise: o.devise,
+          statut: 'Payée',
+        });
+      });
+    expenseNotes
+      .filter(n => (!filters.yearId || !n.schoolYearId || n.schoolYearId === filters.yearId) && (!filters.dateFrom || !n.dateNote || n.dateNote.split('T')[0] >= filters.dateFrom) && (!filters.dateTo || !n.dateNote || n.dateNote.split('T')[0] <= filters.dateTo))
+      .forEach(n => {
+        if (filters.search) {
+          const hay = `${n.staffName || ''} ${n.description || ''} ${n.justificatif || ''} ${n.categorie || ''}`.toLowerCase();
+          if (!hay.includes(filters.search.toLowerCase())) return;
+        }
+        rows.push({
+          date: fmtDate(n.dateNote),
+          piece: n.justificatif || n.referenceRemboursement || `NF-${n.id.slice(-5).toUpperCase()}`,
+          fournisseur: n.staffName || 'Note de frais',
+          designation: n.description || humanizeCode(n.categorie, EXPENSE_CATEGORY_LABELS),
+          categorie: humanizeCode(n.categorie, EXPENSE_CATEGORY_LABELS),
+          mode: humanizeCode(n.modeRemboursement || 'CASH', PAYMENT_METHOD_LABELS),
+          montant: n.montant,
+          devise: n.devise,
+          statut: n.statut === 'REMBOURSE' ? 'Remboursée' : n.statut === 'VALIDE' ? 'Validée' : n.statut,
+        });
+      });
+    const total = round2(rows.reduce((s, r) => s + convertCurrency(r.montant, r.devise, currency, exchangeRate), 0));
+    return {
+      title: 'REGISTRE DES FACTURES & REÇUS FOURNISSEURS',
+      subtitle: `Preuves d'achats de biens, fournitures et services — ${activeYear?.nom || ''}`,
+      columns: [
+        { key: 'date', label: 'Date', width: 22 },
+        { key: 'piece', label: 'N° Facture / Pièce', width: 32 },
+        { key: 'fournisseur', label: 'Fournisseur / Tiers', width: 45 },
+        { key: 'designation', label: 'Désignation biens / services', width: 60 },
+        { key: 'categorie', label: 'Catégorie', width: 34 },
+        { key: 'mode', label: 'Règlement', width: 28 },
+        { key: 'montant', label: 'Montant', align: 'right', format: 'currency', currencySource: 'devise', width: 28 },
+        { key: 'devise', label: 'Dev.', align: 'center', width: 14 },
+        { key: 'statut', label: 'Statut', align: 'center', width: 24 },
+      ],
+      rows,
+      totals: { date: 'TOTAL', piece: `${rows.length} pièce(s)`, fournisseur: '', designation: '', categorie: '', mode: '', montant: total, devise: currency, statut: '' },
+      signatures: ['Le Comptable / Intendant', "Le Chef d'Établissement"],
+    };
+  }, [filteredCash, expenseNotes, filters, currency, exchangeRate, activeYear]);
+
+  // ── 4. BORDEREAUX BANCAIRES ─────────────────────────────────────────────────
+  const bordereauxBancaires = useMemo((): ReportData => {
+    const rows: ReportRow[] = [];
+    const bankCash = filteredCash.filter(o => isBankMethod(o.modePaiement));
+    const linkedIds = new Set(bankCash.map(o => o.origineId).filter(Boolean));
+    bankCash.forEach((o, idx) => {
+      rows.push({
+        date: fmtDate(o.date),
+        bordereau: o.reference || `BDR-${String(idx + 1).padStart(4, '0')}`,
+        nature: o.type === 'ENTREE' ? 'Avis de Crédit / Versement' : o.type === 'SORTIE' ? 'Avis de Débit / Virement' : 'Transfert Bancaire',
+        tiers: o.beneficiaire || o.libelle || '—',
+        motif: o.libelle || o.motif || '—',
+        credit: o.type === 'ENTREE' ? o.montant : 0,
+        debit: o.type === 'SORTIE' ? o.montant : 0,
+        devise: o.devise,
+        operateur: o.caissier || '—',
+      });
+    });
+    filteredPayments
+      .filter(p => isBankMethod(p.moyenPaiement) && !linkedIds.has(p.id))
+      .forEach(p => {
+        rows.push({
+          date: fmtDate(p.dateCreation),
+          bordereau: p.reference || p.numeroRecu || '—',
+          nature: 'Bordereau de Versement',
+          tiers: p.nomEleve || p.studentId || '—',
+          motif: `Versement frais scolaires (${p.numeroRecu || ''})`,
+          credit: p.montantPaye,
+          debit: 0,
+          devise: p.devise,
+          operateur: p.nomCaissier || '—',
+        });
+      });
+    const totalCredit = round2(rows.reduce((s, r) => s + convertCurrency(r.credit || 0, r.devise, currency, exchangeRate), 0));
+    const totalDebit = round2(rows.reduce((s, r) => s + convertCurrency(r.debit || 0, r.devise, currency, exchangeRate), 0));
+    return {
+      title: 'RELEVÉ DES BORDEREAUX BANCAIRES',
+      subtitle: `Bordereaux de versement, avis de crédit et avis de débit — ${activeYear?.nom || ''}`,
+      columns: [
+        { key: 'date', label: 'Date', width: 22 },
+        { key: 'bordereau', label: 'N° Bordereau / Réf.', width: 34 },
+        { key: 'nature', label: 'Nature', width: 42 },
+        { key: 'tiers', label: 'Tiers / Élève', width: 42 },
+        { key: 'motif', label: 'Libellé', width: 52 },
+        { key: 'credit', label: 'Crédit (Entrée)', align: 'right', format: 'currency', currencySource: 'devise', width: 28 },
+        { key: 'debit', label: 'Débit (Sortie)', align: 'right', format: 'currency', currencySource: 'devise', width: 28 },
+        { key: 'devise', label: 'Dev.', align: 'center', width: 14 },
+        { key: 'operateur', label: 'Opérateur', width: 28 },
+      ],
+      rows,
+      totals: { date: 'TOTAL', bordereau: `${rows.length} pièce(s)`, nature: '', tiers: '', motif: '', credit: totalCredit, debit: totalDebit, devise: currency, operateur: '' },
+      signatures: ['Le Trésorier / Comptable', "Le Chef d'Établissement"],
+    };
+  }, [filteredCash, filteredPayments, currency, exchangeRate, activeYear]);
+
+  // ── 5. LIVRE DE BANQUE ──────────────────────────────────────────────────────
+  const livreBanque = useMemo((): ReportData => {
+    const combined: { date: string; reference: string; mode: string; libelle: string; entree: number; sortie: number; devise: string }[] = [];
+    const bankCash = filteredCash.filter(o => !isCashMethod(o.modePaiement));
+    const linkedIds = new Set(bankCash.map(o => o.origineId).filter(Boolean));
+    bankCash.forEach(o => {
+      combined.push({
+        date: o.date,
+        reference: o.reference || o.id.slice(-6).toUpperCase(),
+        mode: humanizeCode(o.modePaiement, PAYMENT_METHOD_LABELS),
+        libelle: o.libelle || o.motif || 'Opération bancaire',
+        entree: o.type === 'ENTREE' ? o.montant : 0,
+        sortie: o.type === 'SORTIE' ? o.montant : 0,
+        devise: o.devise,
+      });
+    });
+    filteredPayments
+      .filter(p => !isCashMethod(p.moyenPaiement) && !linkedIds.has(p.id))
+      .forEach(p => {
+        combined.push({
+          date: p.dateCreation,
+          reference: p.reference || p.numeroRecu || '—',
+          mode: humanizeCode(p.moyenPaiement, PAYMENT_METHOD_LABELS),
+          libelle: `Paiement ${p.nomEleve || ''} (${p.numeroRecu || ''})`,
+          entree: p.montantPaye,
+          sortie: 0,
+          devise: p.devise,
+        });
+      });
+    combined.sort((a, b) => new Date(a.date || '').getTime() - new Date(b.date || '').getTime());
+    let solde = 0;
+    const rows = combined.map(item => {
+      solde += convertCurrency(item.entree, item.devise, currency, exchangeRate) - convertCurrency(item.sortie, item.devise, currency, exchangeRate);
+      return {
+        date: fmtDate(item.date),
+        reference: item.reference,
+        mode: item.mode,
+        libelle: item.libelle,
+        entree: item.entree,
+        sortie: item.sortie,
+        devise: item.devise,
+        solde: round2(solde),
+      };
+    });
+    const totalEntrees = round2(combined.reduce((s, r) => s + convertCurrency(r.entree, r.devise, currency, exchangeRate), 0));
+    const totalSorties = round2(combined.reduce((s, r) => s + convertCurrency(r.sortie, r.devise, currency, exchangeRate), 0));
+    return {
+      title: 'LIVRE DE BANQUE',
+      subtitle: `Suivi chronologique des virements, chèques et paiements électroniques — ${activeYear?.nom || ''}`,
+      columns: [
+        { key: 'date', label: 'Date', width: 22 },
+        { key: 'reference', label: 'Référence / Chèque', width: 32 },
+        { key: 'mode', label: 'Canal', width: 30 },
+        { key: 'libelle', label: 'Libellé de l\'opération', width: 65 },
+        { key: 'entree', label: 'Crédit (Entrée)', align: 'right', format: 'currency', currencySource: 'devise', width: 28 },
+        { key: 'sortie', label: 'Débit (Sortie)', align: 'right', format: 'currency', currencySource: 'devise', width: 28 },
+        { key: 'solde', label: `Solde (${currency})`, align: 'right', format: 'currency', width: 32 },
+      ],
+      rows,
+      totals: { date: 'TOTAL', reference: '', mode: '', libelle: `${rows.length} mouvement(s)`, entree: totalEntrees, sortie: totalSorties, devise: currency, solde: round2(totalEntrees - totalSorties) },
+      signatures: ['Le Comptable', "Le Chef d'Établissement"],
+    };
+  }, [filteredCash, filteredPayments, currency, exchangeRate, activeYear]);
+
+  // ── HELPER SYSCOHADA : LIGNES COMPTABLES (RÉELLES OU SYNTHÉTISÉES) ──────────
+  const syscohadaEntries = useMemo(() => {
+    const compteMap = new Map(comptes.map(c => [c.id, c]));
+    const journalMap = new Map(journaux.map(j => [j.id, j]));
+    const flat: {
+      date: string; journal: string; piece: string; compteCode: string; compteNom: string;
+      libelle: string; debit: number; credit: number; devise: string;
+    }[] = [];
+
+    const filteredEcr = ecritures.filter(e => {
+      if (filters.dateFrom && e.date && e.date.split('T')[0] < filters.dateFrom) return false;
+      if (filters.dateTo && e.date && e.date.split('T')[0] > filters.dateTo) return false;
+      if (filters.search) {
+        const hay = `${e.reference} ${e.libelle} ${e.piece || ''} ${e.journalCode || ''}`.toLowerCase();
+        if (!hay.includes(filters.search.toLowerCase())) return false;
+      }
+      return true;
+    });
+
+    if (filteredEcr.length > 0) {
+      filteredEcr.forEach(e => {
+        const jCode = e.journalCode || journalMap.get(e.journalId)?.code || 'OD';
+        (e.lignes || []).forEach(l => {
+          const cpt = compteMap.get(l.compteId);
+          flat.push({
+            date: e.date,
+            journal: jCode,
+            piece: e.piece || e.reference || '—',
+            compteCode: l.compteCode || cpt?.code || '471',
+            compteNom: l.compteNom || cpt?.nom || 'Compte comptable',
+            libelle: l.libelle || e.libelle,
+            debit: convertCurrency(l.debit || 0, l.devise || e.devise || currency, currency, exchangeRate),
+            credit: convertCurrency(l.credit || 0, l.devise || e.devise || currency, currency, exchangeRate),
+            devise: currency,
+          });
+        });
+      });
+    } else {
+      // Synthèse automatique en partie double SYSCOHADA à partir des encaissements et opérations de caisse
+      filteredPayments.forEach(p => {
+        const amt = convertCurrency(p.montantPaye, p.devise, currency, exchangeRate);
+        const isBank = !isCashMethod(p.moyenPaiement);
+        const tresoCode = isBank ? '521' : '571';
+        const tresoNom = isBank ? 'Banques locales / Mobile Money' : 'Caisse établissement';
+        const jCode = isBank ? 'BQ' : 'CA';
+        const lib = `Encaissement frais — ${p.nomEleve || p.studentId || 'Élève'}`;
+        flat.push({ date: p.dateCreation, journal: jCode, piece: p.numeroRecu || '—', compteCode: tresoCode, compteNom: tresoNom, libelle: lib, debit: amt, credit: 0, devise: currency });
+        flat.push({ date: p.dateCreation, journal: jCode, piece: p.numeroRecu || '—', compteCode: '706', compteNom: 'Services vendus (Frais scolaires)', libelle: lib, debit: 0, credit: amt, devise: currency });
+      });
+      filteredCash.filter(o => o.origine !== 'PAYMENT').forEach(o => {
+        const amt = convertCurrency(o.montant, o.devise, currency, exchangeRate);
+        const isBank = !isCashMethod(o.modePaiement);
+        const tresoCode = isBank ? '521' : '571';
+        const tresoNom = isBank ? 'Banques locales' : 'Caisse établissement';
+        const jCode = isBank ? 'BQ' : 'CA';
+        if (o.type === 'SORTIE') {
+          const chargeCode = o.categorie === 'SALAIRES' || o.categorie === 'SALAIRE' ? '661'
+            : o.categorie === 'FOURNITURES' ? '604'
+            : o.categorie === 'MAINTENANCE' ? '624'
+            : o.categorie === 'ENERGIE' ? '605'
+            : o.categorie === 'LOYER' ? '622' : '638';
+          const chargeNom = humanizeCode(o.categorie, EXPENSE_CATEGORY_LABELS);
+          flat.push({ date: o.date, journal: jCode, piece: o.reference || '—', compteCode: chargeCode, compteNom: `Charges — ${chargeNom}`, libelle: o.libelle, debit: amt, credit: 0, devise: currency });
+          flat.push({ date: o.date, journal: jCode, piece: o.reference || '—', compteCode: tresoCode, compteNom: tresoNom, libelle: o.libelle, debit: 0, credit: amt, devise: currency });
+        } else if (o.type === 'ENTREE') {
+          flat.push({ date: o.date, journal: jCode, piece: o.reference || '—', compteCode: tresoCode, compteNom: tresoNom, libelle: o.libelle, debit: amt, credit: 0, devise: currency });
+          flat.push({ date: o.date, journal: jCode, piece: o.reference || '—', compteCode: '758', compteNom: 'Produits divers / Subventions & Dons', libelle: o.libelle, debit: 0, credit: amt, devise: currency });
+        }
+      });
+    }
+    return flat.sort((a, b) => new Date(a.date || '').getTime() - new Date(b.date || '').getTime());
+  }, [ecritures, comptes, journaux, filteredPayments, filteredCash, filters, currency, exchangeRate]);
+
+  // ── 6. LIVRE-JOURNAL SYSCOHADA ──────────────────────────────────────────────
+  const livreJournalSyscohada = useMemo((): ReportData => {
+    const rows = syscohadaEntries.map(e => ({
+      date: fmtDate(e.date),
+      journal: e.journal,
+      piece: e.piece,
+      compte: e.compteCode,
+      intitule: e.compteNom,
+      libelle: e.libelle,
+      debit: round2(e.debit),
+      credit: round2(e.credit),
+    }));
+    const totalDebit = round2(rows.reduce((s, r) => s + r.debit, 0));
+    const totalCredit = round2(rows.reduce((s, r) => s + r.credit, 0));
+    return {
+      title: 'LIVRE-JOURNAL COMPTABLE (SYSCOHADA)',
+      subtitle: `Enregistrement chronologique en partie double — ${activeYear?.nom || ''}`,
+      columns: [
+        { key: 'date', label: 'Date', width: 22 },
+        { key: 'journal', label: 'Jnl', align: 'center', width: 14 },
+        { key: 'piece', label: 'N° Pièce', width: 28 },
+        { key: 'compte', label: 'Compte', align: 'center', width: 20 },
+        { key: 'intitule', label: 'Intitulé du compte', width: 48 },
+        { key: 'libelle', label: 'Libellé de l\'écriture', width: 58 },
+        { key: 'debit', label: `Débit (${currency})`, align: 'right', format: 'currency', width: 28 },
+        { key: 'credit', label: `Crédit (${currency})`, align: 'right', format: 'currency', width: 28 },
+      ],
+      rows,
+      totals: { date: 'TOTAL', journal: '', piece: '', compte: '', intitule: `${rows.length} ligne(s)`, libelle: Math.abs(totalDebit - totalCredit) < 0.05 ? 'Journal équilibré' : 'Écart détecté', debit: totalDebit, credit: totalCredit },
+      signatures: ['Le Chef Comptable', "Le Chef d'Établissement"],
+    };
+  }, [syscohadaEntries, currency, activeYear]);
+
+  // ── 7. GRAND LIVRE SYSCOHADA ────────────────────────────────────────────────
+  const grandLivreSyscohada = useMemo((): ReportData => {
+    const sorted = [...syscohadaEntries].sort((a, b) => a.compteCode.localeCompare(b.compteCode) || new Date(a.date || '').getTime() - new Date(b.date || '').getTime());
+    const runningByAccount = new Map<string, number>();
+    const rows = sorted.map(e => {
+      const prev = runningByAccount.get(e.compteCode) || 0;
+      const next = round2(prev + e.debit - e.credit);
+      runningByAccount.set(e.compteCode, next);
+      return {
+        compte: `${e.compteCode} — ${e.compteNom}`,
+        date: fmtDate(e.date),
+        journal: e.journal,
+        piece: e.piece,
+        libelle: e.libelle,
+        debit: round2(e.debit),
+        credit: round2(e.credit),
+        solde: next,
+      };
+    });
+    const totalDebit = round2(rows.reduce((s, r) => s + r.debit, 0));
+    const totalCredit = round2(rows.reduce((s, r) => s + r.credit, 0));
+    return {
+      title: 'GRAND LIVRE DES COMPTES (SYSCOHADA)',
+      subtitle: `Détail des mouvements regroupés par compte comptable — ${activeYear?.nom || ''}`,
+      columns: [
+        { key: 'compte', label: 'Compte & Intitulé', width: 55 },
+        { key: 'date', label: 'Date', width: 22 },
+        { key: 'journal', label: 'Jnl', align: 'center', width: 14 },
+        { key: 'piece', label: 'Pièce', width: 26 },
+        { key: 'libelle', label: 'Libellé', width: 52 },
+        { key: 'debit', label: `Débit (${currency})`, align: 'right', format: 'currency', width: 26 },
+        { key: 'credit', label: `Crédit (${currency})`, align: 'right', format: 'currency', width: 26 },
+        { key: 'solde', label: `Solde (${currency})`, align: 'right', format: 'currency', width: 28 },
+      ],
+      rows,
+      totals: { compte: 'TOTAL GÉNÉRAL', date: '', journal: '', piece: '', libelle: `${runningByAccount.size} compte(s)`, debit: totalDebit, credit: totalCredit, solde: round2(totalDebit - totalCredit) },
+      signatures: ['Le Chef Comptable', "Le Chef d'Établissement"],
+    };
+  }, [syscohadaEntries, currency, activeYear]);
+
+  // ── 8. FICHE / REGISTRE DE PAIE DU PERSONNEL ────────────────────────────────
+  const registrePaie = useMemo((): ReportData => {
+    const filteredFiches = fichesPaie.filter(f => {
+      if (filters.yearId && f.schoolYearId && f.schoolYearId !== filters.yearId) return false;
+      if (filters.dateFrom && f.datePaiement && f.datePaiement.split('T')[0] < filters.dateFrom) return false;
+      if (filters.dateTo && f.datePaiement && f.datePaiement.split('T')[0] > filters.dateTo) return false;
+      if (filters.search) {
+        const hay = `${f.staffName} ${f.staffMatricule || ''} ${f.staffFunction || ''} ${f.periode}`.toLowerCase();
+        if (!hay.includes(filters.search.toLowerCase())) return false;
+      }
+      return true;
+    });
+
+    const rows: ReportRow[] = filteredFiches.length > 0
+      ? filteredFiches.map(f => ({
+          numero: f.numeroFiche || f.id.slice(-6).toUpperCase(),
+          matricule: f.staffMatricule || '—',
+          agent: f.staffName,
+          fonction: f.staffFunction || f.staffRole || 'Personnel',
+          periode: f.periode,
+          base: f.salaireBase,
+          primes: f.totalPrimes || 0,
+          retenues: (f.totalDeductions || 0) + (f.totalAvances || 0),
+          net: f.salaireNet,
+          devise: f.devise,
+          statut: f.statut === 'PAYE' ? 'Payé' : f.statut === 'VALIDE' ? 'Validé' : 'Brouillon',
+          signature: '................',
+        }))
+      : staff.filter(s => {
+          if (!filters.search) return true;
+          return `${s.prenom} ${s.nom} ${s.matricule || ''} ${(s as any).fonction || (s as any).poste || s.role || ''}`.toLowerCase().includes(filters.search.toLowerCase());
+        }).map((s, idx) => ({
+          numero: `PAIE-${String(idx + 1).padStart(3, '0')}`,
+          matricule: s.matricule || '—',
+          agent: `${s.prenom || ''} ${s.nom || ''}`.trim(),
+          fonction: (s as any).fonction || (s as any).poste || s.role || 'Personnel',
+          periode: new Date().toISOString().slice(0, 7),
+          base: Number((s as any).salaireBase || 0),
+          primes: Number((s as any).primeLocale || 0),
+          retenues: 0,
+          net: Number((s as any).salaireBase || 0) + Number((s as any).primeLocale || 0),
+          devise: currency,
+          statut: 'Prévisionnel',
+          signature: '................',
+        }));
+
+    const totalBase = round2(rows.reduce((s, r) => s + convertCurrency(r.base, r.devise, currency, exchangeRate), 0));
+    const totalPrimes = round2(rows.reduce((s, r) => s + convertCurrency(r.primes, r.devise, currency, exchangeRate), 0));
+    const totalRetenues = round2(rows.reduce((s, r) => s + convertCurrency(r.retenues, r.devise, currency, exchangeRate), 0));
+    const totalNet = round2(rows.reduce((s, r) => s + convertCurrency(r.net, r.devise, currency, exchangeRate), 0));
+
+    return {
+      title: 'REGISTRE & ÉTAT DE PAIE DU PERSONNEL',
+      subtitle: `Salaires, primes locales de motivation, retenues et émargement — ${activeYear?.nom || ''}`,
+      columns: [
+        { key: 'numero', label: 'N° Fiche', width: 24 },
+        { key: 'matricule', label: 'Matricule', width: 24 },
+        { key: 'agent', label: 'Nom & Prénom', width: 45 },
+        { key: 'fonction', label: 'Fonction', width: 35 },
+        { key: 'periode', label: 'Période', align: 'center', width: 22 },
+        { key: 'base', label: 'Salaire Base', align: 'right', format: 'currency', currencySource: 'devise', width: 26 },
+        { key: 'primes', label: 'Primes Loc.', align: 'right', format: 'currency', currencySource: 'devise', width: 24 },
+        { key: 'retenues', label: 'Retenues', align: 'right', format: 'currency', currencySource: 'devise', width: 24 },
+        { key: 'net', label: 'Net à Payer', align: 'right', format: 'currency', currencySource: 'devise', width: 28 },
+        { key: 'statut', label: 'Statut', align: 'center', width: 22 },
+        { key: 'signature', label: 'Émargement', align: 'center', width: 30 },
+      ],
+      rows,
+      totals: { numero: 'TOTAL', matricule: '', agent: `${rows.length} agent(s)`, fonction: '', periode: '', base: totalBase, primes: totalPrimes, retenues: totalRetenues, net: totalNet, devise: currency, statut: '', signature: '' },
+      signatures: ['Le Comptable / Paie', "Le Chef d'Établissement (Préfet / Directeur)"],
+    };
+  }, [fichesPaie, staff, filters, currency, exchangeRate, activeYear]);
+
+  // ── 9. REGISTRE D'INVENTAIRE & FICHE DE STOCK ───────────────────────────────
+  const registreInventaire = useMemo((): ReportData => {
+    const filteredInv = inventory.filter(item => {
+      if (filters.yearId && item.schoolYearId && item.schoolYearId !== filters.yearId) return false;
+      if (filters.search) {
+        const hay = `${item.codeInventaire} ${item.designation} ${item.categorie} ${item.localisation}`.toLowerCase();
+        if (!hay.includes(filters.search.toLowerCase())) return false;
+      }
+      return true;
+    });
+    const rows = filteredInv.map(item => ({
+      code: item.codeInventaire || '—',
+      designation: item.designation,
+      categorie: item.categorie.replace(/_/g, ' '),
+      localisation: item.localisation || '—',
+      quantite: item.quantite,
+      etat: item.etat.replace(/_/g, ' '),
+      valeurUnit: item.valeurUnitaire,
+      valeurTotale: round2(item.quantite * item.valeurUnitaire),
+      devise: item.devise || currency,
+      source: (item.sourceFinancement || 'FONDS_PROPRES').replace(/_/g, ' '),
+      dateAcq: fmtDate(item.dateAcquisition),
+    }));
+    const totalQte = rows.reduce((s, r) => s + (Number(r.quantite) || 0), 0);
+    const totalVal = round2(rows.reduce((s, r) => s + convertCurrency(r.valeurTotale, r.devise, currency, exchangeRate), 0));
+    return {
+      title: "REGISTRE D'INVENTAIRE & PATRIMOINE SCOLAIRE",
+      subtitle: `Recensement des biens mobiliers, immobiliers, manuels et fournitures — ${activeYear?.nom || ''}`,
+      columns: [
+        { key: 'code', label: 'Code Inv.', width: 26 },
+        { key: 'designation', label: 'Désignation du bien / stock', width: 55 },
+        { key: 'categorie', label: 'Catégorie', width: 32 },
+        { key: 'localisation', label: 'Localisation', width: 34 },
+        { key: 'quantite', label: 'Qté', align: 'center', width: 16 },
+        { key: 'etat', label: 'État', align: 'center', width: 22 },
+        { key: 'valeurUnit', label: 'Valeur Unit.', align: 'right', format: 'currency', currencySource: 'devise', width: 26 },
+        { key: 'valeurTotale', label: 'Valeur Totale', align: 'right', format: 'currency', currencySource: 'devise', width: 28 },
+        { key: 'source', label: 'Financement', width: 30 },
+        { key: 'dateAcq', label: 'Acquisition', width: 22 },
+      ],
+      rows,
+      totals: { code: 'TOTAL', designation: `${rows.length} référence(s)`, categorie: '', localisation: '', quantite: totalQte, etat: '', valeurUnit: '', valeurTotale: totalVal, devise: currency, source: '', dateAcq: '' },
+      signatures: ["L'Intendant / Gestionnaire Patrimoine", "Le Chef d'Établissement"],
+    };
+  }, [inventory, filters, currency, exchangeRate, activeYear]);
+
+  // ── 10. BALANCE GÉNÉRALE DES COMPTES (SYSCOHADA) ────────────────────────────
+  const balanceComptesSyscohada = useMemo((): ReportData => {
+    const map = new Map<string, { code: string; nom: string; debit: number; credit: number }>();
+    syscohadaEntries.forEach(e => {
+      const cur = map.get(e.compteCode) || { code: e.compteCode, nom: e.compteNom, debit: 0, credit: 0 };
+      cur.debit += e.debit;
+      cur.credit += e.credit;
+      map.set(e.compteCode, cur);
+    });
+    const rows = Array.from(map.values())
+      .sort((a, b) => a.code.localeCompare(b.code))
+      .map(c => {
+        const diff = round2(c.debit - c.credit);
+        return {
+          compte: c.code,
+          intitule: c.nom,
+          totalDebit: round2(c.debit),
+          totalCredit: round2(c.credit),
+          soldeDebiteur: diff > 0 ? diff : 0,
+          soldeCrediteur: diff < 0 ? Math.abs(diff) : 0,
+        };
+      });
+    const sumD = round2(rows.reduce((s, r) => s + r.totalDebit, 0));
+    const sumC = round2(rows.reduce((s, r) => s + r.totalCredit, 0));
+    const sumSD = round2(rows.reduce((s, r) => s + r.soldeDebiteur, 0));
+    const sumSC = round2(rows.reduce((s, r) => s + r.soldeCrediteur, 0));
+    return {
+      title: 'BALANCE GÉNÉRALE DES COMPTES (SYSCOHADA)',
+      subtitle: `Contrôle des masses et soldes comptables — ${activeYear?.nom || ''}`,
+      columns: [
+        { key: 'compte', label: 'N° Compte', align: 'center', width: 24 },
+        { key: 'intitule', label: 'Intitulé du compte', width: 70 },
+        { key: 'totalDebit', label: `Mvt Débit (${currency})`, align: 'right', format: 'currency', width: 32 },
+        { key: 'totalCredit', label: `Mvt Crédit (${currency})`, align: 'right', format: 'currency', width: 32 },
+        { key: 'soldeDebiteur', label: `Solde Débiteur`, align: 'right', format: 'currency', width: 32 },
+        { key: 'soldeCrediteur', label: `Solde Créditeur`, align: 'right', format: 'currency', width: 32 },
+      ],
+      rows,
+      totals: { compte: 'TOTAL', intitule: `${rows.length} compte(s)`, totalDebit: sumD, totalCredit: sumC, soldeDebiteur: sumSD, soldeCrediteur: sumSC },
+      signatures: ['Le Chef Comptable', "Le Chef d'Établissement / Promoteur"],
+    };
+  }, [syscohadaEntries, currency, activeYear]);
+
+  // ── 11. BILAN COMPTABLE DE FIN D'EXERCICE (ACTIF / PASSIF SYSCOHADA) ────────
+  const bilanComptableSyscohada = useMemo((): ReportData => {
+    const valPatrimoine = round2(inventory.reduce((s, i) => s + convertCurrency(i.quantite * i.valeurUnitaire, i.devise || currency, currency, exchangeRate), 0));
+    const creancesEleves = round2(filteredInvoices.reduce((s, i) => s + Math.max(0, getInvoiceTotal(i, currency) - getInvoicePaid(i, payments, currency)), 0));
+    const entreesCash = filteredCash.filter(o => o.type === 'ENTREE' && isCashMethod(o.modePaiement)).reduce((s, o) => s + convertCurrency(o.montant, o.devise, currency, exchangeRate), 0);
+    const sortiesCash = filteredCash.filter(o => o.type === 'SORTIE' && isCashMethod(o.modePaiement)).reduce((s, o) => s + convertCurrency(o.montant, o.devise, currency, exchangeRate), 0);
+    const entreesBanque = filteredCash.filter(o => o.type === 'ENTREE' && !isCashMethod(o.modePaiement)).reduce((s, o) => s + convertCurrency(o.montant, o.devise, currency, exchangeRate), 0);
+    const sortiesBanque = filteredCash.filter(o => o.type === 'SORTIE' && !isCashMethod(o.modePaiement)).reduce((s, o) => s + convertCurrency(o.montant, o.devise, currency, exchangeRate), 0);
+    const tresoCaisse = round2(Math.max(0, entreesCash - sortiesCash));
+    const tresoBanque = round2(Math.max(0, entreesBanque - sortiesBanque));
+    const totalActif = round2(valPatrimoine + creancesEleves + tresoCaisse + tresoBanque);
+
+    const dettesSalaires = round2(fichesPaie.filter(f => f.statut !== 'PAYE').reduce((s, f) => s + convertCurrency(f.salaireNet, f.devise, currency, exchangeRate), 0));
+    const dettesNotes = round2(expenseNotes.filter(n => n.statut === 'SOUMIS' || n.statut === 'VALIDE').reduce((s, n) => s + convertCurrency(n.montant, n.devise, currency, exchangeRate), 0));
+    const totalDettes = round2(dettesSalaires + dettesNotes);
+    const capitauxEtResultat = round2(totalActif - totalDettes);
+
+    const rows: ReportRow[] = [
+      { section: 'ACTIF', classe: 'Classe 2', poste: 'Actif Immobilisé & Patrimoine (Inventaire scolaire)', montant: valPatrimoine, part: totalActif > 0 ? `${round2((valPatrimoine / totalActif) * 100)}%` : '0%' },
+      { section: 'ACTIF', classe: 'Classe 4', poste: 'Créances sur Élèves & Familles (Frais impayés)', montant: creancesEleves, part: totalActif > 0 ? `${round2((creancesEleves / totalActif) * 100)}%` : '0%' },
+      { section: 'ACTIF', classe: 'Classe 5 (571)', poste: 'Trésorerie — Disponibilités en Caisse', montant: tresoCaisse, part: totalActif > 0 ? `${round2((tresoCaisse / totalActif) * 100)}%` : '0%' },
+      { section: 'ACTIF', classe: 'Classe 5 (521)', poste: 'Trésorerie — Banques & Mobile Money', montant: tresoBanque, part: totalActif > 0 ? `${round2((tresoBanque / totalActif) * 100)}%` : '0%' },
+      { section: 'PASSIF', classe: 'Classe 1', poste: 'Capitaux Propres, Dotations & Résultat Net de l\'Exercice', montant: capitauxEtResultat, part: totalActif > 0 ? `${round2((capitauxEtResultat / totalActif) * 100)}%` : '0%' },
+      { section: 'PASSIF', classe: 'Classe 4 (422)', poste: 'Dettes Sociales & Rémunérations dues au Personnel', montant: dettesSalaires, part: totalActif > 0 ? `${round2((dettesSalaires / totalActif) * 100)}%` : '0%' },
+      { section: 'PASSIF', classe: 'Classe 4 (401)', poste: 'Dettes Fournisseurs & Notes de Frais à Rembourser', montant: dettesNotes, part: totalActif > 0 ? `${round2((dettesNotes / totalActif) * 100)}%` : '0%' },
+    ];
+
+    return {
+      title: "BILAN COMPTABLE DE FIN D'EXERCICE (SYSCOHADA)",
+      subtitle: `Situation patrimoniale Actif / Passif arrêtée au ${new Date().toLocaleDateString('fr-FR')} — ${activeYear?.nom || ''}`,
+      columns: [
+        { key: 'section', label: 'Masse', align: 'center', width: 22 },
+        { key: 'classe', label: 'Réf. SYSCOHADA', width: 32 },
+        { key: 'poste', label: 'Poste du Bilan', width: 95 },
+        { key: 'montant', label: `Montant Net (${currency})`, align: 'right', format: 'currency', width: 36 },
+        { key: 'part', label: '% Total', align: 'center', width: 20 },
+      ],
+      rows,
+      totals: { section: 'ÉQUILIBRE', classe: 'ACTIF = PASSIF', poste: `Total Actif : ${formatCurrency(totalActif, currency, currency, exchangeRate)}  |  Total Passif : ${formatCurrency(round2(capitauxEtResultat + totalDettes), currency, currency, exchangeRate)}`, montant: totalActif, part: '100%' },
+      signatures: ['Le Chef Comptable', "Le Promoteur / Chef d'Établissement"],
+    };
+  }, [inventory, filteredInvoices, payments, filteredCash, fichesPaie, expenseNotes, currency, exchangeRate, activeYear]);
+
   const reportData = useMemo<ReportData>(() => {
     switch (template) {
       case 'CAHIER_PERCEPTION': return cahierPerception;
       case 'LIVRE_CAISSE': return livreCaisse;
+      case 'LIVRE_BANQUE': return livreBanque;
       case 'CARNET_RECUS': return carnetRecus;
       case 'FACTURIER': return facturier;
+      case 'BON_ENTREE_CAISSE': return bonEntreeCaisse;
+      case 'BON_SORTIE_CAISSE': return bonSortieCaisse;
       case 'BON_DECAISSEMENT': return bonDecaissement;
+      case 'FACTURES_FOURNISSEURS': return facturesFournisseurs;
+      case 'BORDEREAUX_BANCAIRES': return bordereauxBancaires;
+      case 'LIVRE_JOURNAL_SYSCOHADA': return livreJournalSyscohada;
+      case 'GRAND_LIVRE_SYSCOHADA': return grandLivreSyscohada;
+      case 'REGISTRE_PAIE': return registrePaie;
+      case 'REGISTRE_INVENTAIRE': return registreInventaire;
       case 'FICHE_PREVISION_BUDGETAIRE': return fichePrevisionBudgetaire;
       case 'CAHIER_RECETTES_AUTOFINANCEMENT': return cahierRecettesAutofinancement;
       case 'RAPPORT_FINANCIER_PERIODIQUE': return rapportFinancierPeriodique;
+      case 'BALANCE_COMPTES_SYSCOHADA': return balanceComptesSyscohada;
+      case 'BILAN_COMPTABLE_SYSCOHADA': return bilanComptableSyscohada;
     }
-  }, [template, cahierPerception, livreCaisse, carnetRecus, facturier, bonDecaissement, fichePrevisionBudgetaire, cahierRecettesAutofinancement, rapportFinancierPeriodique]);
+  }, [
+    template, cahierPerception, livreCaisse, livreBanque, carnetRecus, facturier,
+    bonEntreeCaisse, bonSortieCaisse, bonDecaissement, facturesFournisseurs, bordereauxBancaires,
+    livreJournalSyscohada, grandLivreSyscohada, registrePaie, registreInventaire,
+    fichePrevisionBudgetaire, cahierRecettesAutofinancement, rapportFinancierPeriodique,
+    balanceComptesSyscohada, bilanComptableSyscohada,
+  ]);
 
   const schoolName = config?.schoolName || 'ÉTABLISSEMENT SCOLAIRE';
   const schoolAddress = config?.address || '';
@@ -725,15 +1459,30 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
       });
 
       const pages = doc.getNumberOfPages();
+      const pageH = doc.internal.pageSize.getHeight();
+      const sigs = reportData.signatures?.length ? reportData.signatures : [signataireRole];
       for (let i = 1; i <= pages; i++) {
         doc.setPage(i);
         doc.setFontSize(7);
-        doc.text(`Fait à ${lieu}, le ${new Date().toLocaleDateString('fr-FR')}`, pageW - 14, doc.internal.pageSize.getHeight() - 16, { align: 'right' });
-        doc.setDrawColor(40, 40, 40); doc.setLineWidth(0.25);
-        doc.line(pageW - 70, doc.internal.pageSize.getHeight() - 15, pageW - 14, doc.internal.pageSize.getHeight() - 15);
-        doc.setFont('helvetica', 'bold'); doc.text(signataireName, pageW - 14, doc.internal.pageSize.getHeight() - 12, { align: 'right' });
-        doc.setFont('helvetica', 'normal'); doc.text(signataireRole, pageW - 14, doc.internal.pageSize.getHeight() - 8, { align: 'right' });
-        doc.text(`Page ${i} / ${pages}`, pageW - 14, doc.internal.pageSize.getHeight() - 4, { align: 'right' });
+        doc.setFont('helvetica', 'normal');
+        doc.text(`Page ${i} / ${pages}`, pageW - 14, pageH - 5, { align: 'right' });
+        if (i === pages) {
+          doc.text(`Fait à ${lieu}, le ${new Date().toLocaleDateString('fr-FR')}`, pageW - 14, pageH - 22, { align: 'right' });
+          const usableW = pageW - marge * 2;
+          const colW = usableW / sigs.length;
+          sigs.forEach((sigLabel, idx) => {
+            const cx = marge + colW * idx + colW / 2;
+            doc.setFont('helvetica', 'bold');
+            doc.text(sigLabel, cx, pageH - 16, { align: 'center' });
+            doc.setDrawColor(60, 60, 60);
+            doc.setLineWidth(0.2);
+            doc.line(cx - 24, pageH - 10, cx + 24, pageH - 10);
+            if (idx === sigs.length - 1 && sigs.length === 1) {
+              doc.setFont('helvetica', 'normal');
+              doc.text(signataireName, cx, pageH - 7, { align: 'center' });
+            }
+          });
+        }
       }
 
       const d = new Date().toISOString().slice(0, 10);
@@ -917,17 +1666,28 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
   const statusOptions = useMemo(() => [{ value: '', label: 'Tous statuts' }, { value: 'NON_PAYE', label: 'Non payé' }, { value: 'PARTIEL', label: 'Partiel' }, { value: 'PAYE', label: 'Payé' }], []);
 
   const FILTER_FIELDS_BY_TEMPLATE: Record<FinancialReportTemplate, string[]> = {
-    CAHIER_PERCEPTION: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'option', 'feeCategory', 'paymentMethod', 'search'],
     CARNET_RECUS: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'option', 'feeCategory', 'paymentMethod', 'search'],
-    LIVRE_CAISSE: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'paymentMethod', 'search'],
-    BON_DECAISSEMENT: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'paymentMethod', 'search'],
-    CAHIER_RECETTES_AUTOFINANCEMENT: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'paymentMethod', 'search'],
+    BON_ENTREE_CAISSE: ['year', 'period', 'dateFrom', 'dateTo', 'paymentMethod', 'search'],
+    BON_SORTIE_CAISSE: ['year', 'period', 'dateFrom', 'dateTo', 'paymentMethod', 'search'],
+    FACTURES_FOURNISSEURS: ['year', 'period', 'dateFrom', 'dateTo', 'paymentMethod', 'search'],
+    BORDEREAUX_BANCAIRES: ['year', 'period', 'dateFrom', 'dateTo', 'search'],
     FACTURIER: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'option', 'feeCategory', 'status', 'search'],
+    LIVRE_CAISSE: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'paymentMethod', 'search'],
+    LIVRE_BANQUE: ['year', 'period', 'dateFrom', 'dateTo', 'search'],
+    CAHIER_PERCEPTION: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'option', 'feeCategory', 'paymentMethod', 'search'],
+    LIVRE_JOURNAL_SYSCOHADA: ['year', 'period', 'dateFrom', 'dateTo', 'search'],
+    GRAND_LIVRE_SYSCOHADA: ['year', 'period', 'dateFrom', 'dateTo', 'search'],
+    REGISTRE_PAIE: ['year', 'period', 'dateFrom', 'dateTo', 'search'],
+    REGISTRE_INVENTAIRE: ['year', 'search'],
     FICHE_PREVISION_BUDGETAIRE: ['year', 'feeCategory', 'search'],
     RAPPORT_FINANCIER_PERIODIQUE: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'option', 'feeCategory', 'status', 'search'],
+    BALANCE_COMPTES_SYSCOHADA: ['year', 'period', 'dateFrom', 'dateTo', 'search'],
+    BILAN_COMPTABLE_SYSCOHADA: ['year', 'period', 'dateFrom', 'dateTo'],
+    BON_DECAISSEMENT: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'paymentMethod', 'search'],
+    CAHIER_RECETTES_AUTOFINANCEMENT: ['year', 'period', 'dateFrom', 'dateTo', 'class', 'cycle', 'paymentMethod', 'search'],
   };
 
-  const showFilter = (field: string) => FILTER_FIELDS_BY_TEMPLATE[template].includes(field);
+  const showFilter = (field: string) => (FILTER_FIELDS_BY_TEMPLATE[template] || ['year', 'search']).includes(field);
 
   const resetFilters = () => setFilters({
     yearId: activeYear?.id || '', dateFrom: '', dateTo: '', classId: '', cycleId: '',
@@ -935,57 +1695,109 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
   });
 
   const activeFilterCount = useMemo(() => Object.entries(filters).filter(([k, v]) => {
-    if (k === 'yearId') return false; // year is default
+    if (k === 'yearId') return false;
     return !!v;
   }).length, [filters]);
 
   const a4Class = orientation === 'portrait' ? 'w-[210mm] min-h-[297mm]' : 'w-[297mm] min-h-[210mm]';
 
   return createPortal(
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm" onClick={onClose}>
-      <div className="w-full max-w-7xl max-h-[96vh] overflow-hidden rounded-3xl border shadow-2xl flex flex-col" onClick={e => e.stopPropagation()} style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
+    <div className={`fixed inset-0 z-[100000] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm ${isFullscreen ? 'p-0' : 'p-2 sm:p-4'}`} onClick={onClose}>
+      <div
+        className={`w-full overflow-hidden border shadow-2xl flex flex-col transition-all ${isFullscreen ? 'h-screen max-w-none rounded-none' : 'max-w-[96vw] h-[95vh] rounded-3xl'}`}
+        onClick={e => e.stopPropagation()}
+        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+      >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b shrink-0" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-600">
+            <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-600 border border-emerald-500/25">
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-black">Documents comptables & financiers</h3>
-              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Génération PDF, Word, Excel et impression</p>
+              <h3 className="text-base sm:text-lg font-black leading-tight">Centre des Documents Comptables & Financiers</h3>
+              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Pièces justificatives, livres comptables SYSCOHADA, paie, patrimoine et synthèses — PDF, Word, Excel & Impression</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => setOrientation(orientation === 'portrait' ? 'landscape' : 'portrait')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-black transition-all ${orientation === 'landscape' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-200/50'}`}>
-              <Columns className="w-3.5 h-3.5" /> Paysage
+            {/* Contrôles de zoom propres */}
+            <div className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl border" style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}>
+              <button type="button" onClick={() => setZoom(z => Math.max(60, z - 10))} className="p-1 rounded-lg hover:bg-slate-500/10 cursor-pointer" title="Zoom arrière">
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <button type="button" onClick={() => setZoom(100)} className="px-1.5 text-[11px] font-black font-mono cursor-pointer" title="Réinitialiser le zoom">
+                {zoom}%
+              </button>
+              <button type="button" onClick={() => setZoom(z => Math.min(150, z + 10))} className="p-1 rounded-lg hover:bg-slate-500/10 cursor-pointer" title="Zoom avant">
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOrientation(orientation === 'portrait' ? 'landscape' : 'portrait')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black transition-all cursor-pointer border ${orientation === 'landscape' ? 'bg-indigo-600 text-white border-indigo-600' : 'hover:bg-slate-500/10'}`}
+              style={orientation === 'landscape' ? undefined : { borderColor: 'var(--border)' }}
+            >
+              <Columns className="w-3.5 h-3.5" /> {orientation === 'landscape' ? 'Paysage' : 'Portrait'}
             </button>
-            <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-200/50"><X className="w-4 h-4" /></button>
+            <button
+              type="button"
+              onClick={() => setIsFullscreen(f => !f)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black border hover:bg-slate-500/10 transition-all cursor-pointer"
+              style={{ borderColor: 'var(--border)' }}
+              title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+            >
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              <span className="hidden md:inline">{isFullscreen ? 'Réduire' : 'Plein écran'}</span>
+            </button>
+            <button type="button" onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer transition-colors">
+              <X className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-1 overflow-hidden">
-          {/* Sidebar templates */}
-          <div className="w-72 border-r overflow-y-auto p-3 space-y-1 shrink-0" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
-            {REPORT_TEMPLATES.map(t => (
-              <button
-                key={t.value}
-                onClick={() => setTemplate(t.value)}
-                className={`w-full text-left px-3 py-2.5 rounded-xl text-[12px] font-bold flex items-center gap-2 transition-all ${template === t.value ? 'bg-indigo-600 text-white shadow-sm' : 'hover:bg-slate-500/5'}`}
-              >
-                <t.icon className="w-4 h-4" /> {t.label}
-              </button>
+        <div className="flex flex-1 overflow-hidden min-h-0">
+          {/* Sidebar templates groupés en 4 catégories officielles */}
+          <div className="w-72 sm:w-80 border-r overflow-y-auto sidebar-scroll p-3 space-y-4 shrink-0" style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}>
+            {TEMPLATE_GROUPS.map(group => (
+              <div key={group.id} className="space-y-1">
+                <div className="px-2.5 py-1 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <FolderOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span className="truncate">{group.title}</span>
+                </div>
+                <div className="space-y-0.5">
+                  {group.items.map(t => {
+                    const active = template === t.value;
+                    return (
+                      <button
+                        key={t.value}
+                        type="button"
+                        onClick={() => setTemplate(t.value)}
+                        className={`w-full text-left px-3 py-2 rounded-xl text-[12px] font-bold flex items-center gap-2.5 transition-all cursor-pointer ${
+                          active
+                            ? 'bg-emerald-600 text-white shadow-sm'
+                            : 'hover:bg-slate-500/10'
+                        }`}
+                      >
+                        <t.icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
+                        <span className="truncate">{t.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             ))}
           </div>
 
           {/* Main area */}
           <div className="flex-1 flex flex-col min-w-0">
             {/* Filters */}
-            <div className="p-3 border-b" style={{ borderColor: 'var(--border)' }}>
+            <div className="p-3 border-b shrink-0" style={{ borderColor: 'var(--border)' }}>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-2 items-end">
-                {showFilter('year') && <CustomSelect options={yearOptions} value={filters.yearId} onChange={v => setFilters(f => ({ ...f, yearId: v }))} />}
-                {showFilter('period') && <CustomSelect options={[
-                  { value: '', label: 'Période' },
-                  { value: 'today', label: 'Aujourd\'hui' },
+                {showFilter('year') && <CustomSelect variant="boxed" size="sm" options={yearOptions} value={filters.yearId} onChange={v => setFilters(f => ({ ...f, yearId: v }))} />}
+                {showFilter('period') && <CustomSelect variant="boxed" size="sm" options={[
+                  { value: '', label: 'Période rapide' },
+                  { value: 'today', label: "Aujourd'hui" },
                   { value: 'this_week', label: 'Cette semaine' },
                   { value: 'this_month', label: 'Ce mois' },
                   { value: 'last_month', label: 'Mois dernier' },
@@ -995,46 +1807,50 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
                 ]} value="" onChange={v => v && applyPeriodPreset(v)} />}
                 {showFilter('dateFrom') && <CustomDatePicker value={filters.dateFrom} onChange={d => setFilters(f => ({ ...f, dateFrom: d }))} placeholder="Du" />}
                 {showFilter('dateTo') && <CustomDatePicker value={filters.dateTo} onChange={d => setFilters(f => ({ ...f, dateTo: d }))} placeholder="Au" />}
-                {showFilter('class') && <CustomSelect options={classOptions} value={filters.classId} onChange={v => setFilters(f => ({ ...f, classId: v }))} />}
-                {showFilter('cycle') && <CustomSelect options={cycleOptions} value={filters.cycleId} onChange={v => setFilters(f => ({ ...f, cycleId: v }))} />}
-                {showFilter('option') && <CustomSelect options={optionOptions} value={filters.optionId} onChange={v => setFilters(f => ({ ...f, optionId: v }))} />}
-                {showFilter('feeCategory') && <CustomSelect options={feeCategoryOptions} value={filters.feeCategory} onChange={v => setFilters(f => ({ ...f, feeCategory: v }))} />}
-                {showFilter('paymentMethod') && <CustomSelect options={methodOptions} value={filters.paymentMethod} onChange={v => setFilters(f => ({ ...f, paymentMethod: v }))} />}
-                {showFilter('status') && <CustomSelect options={statusOptions} value={filters.invoiceStatus} onChange={v => setFilters(f => ({ ...f, invoiceStatus: v }))} />}
+                {showFilter('class') && <CustomSelect variant="boxed" size="sm" options={classOptions} value={filters.classId} onChange={v => setFilters(f => ({ ...f, classId: v }))} searchable />}
+                {showFilter('cycle') && <CustomSelect variant="boxed" size="sm" options={cycleOptions} value={filters.cycleId} onChange={v => setFilters(f => ({ ...f, cycleId: v }))} />}
+                {showFilter('option') && <CustomSelect variant="boxed" size="sm" options={optionOptions} value={filters.optionId} onChange={v => setFilters(f => ({ ...f, optionId: v }))} searchable />}
+                {showFilter('feeCategory') && <CustomSelect variant="boxed" size="sm" options={feeCategoryOptions} value={filters.feeCategory} onChange={v => setFilters(f => ({ ...f, feeCategory: v }))} />}
+                {showFilter('paymentMethod') && <CustomSelect variant="boxed" size="sm" options={methodOptions} value={filters.paymentMethod} onChange={v => setFilters(f => ({ ...f, paymentMethod: v }))} />}
+                {showFilter('status') && <CustomSelect variant="boxed" size="sm" options={statusOptions} value={filters.invoiceStatus} onChange={v => setFilters(f => ({ ...f, invoiceStatus: v }))} />}
                 {showFilter('search') && (
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <div className="relative xl:col-span-2">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                     <input
                       value={filters.search}
                       onChange={e => setFilters(f => ({ ...f, search: e.target.value }))}
-                      placeholder="Rechercher élève / référence..."
-                      className="w-full pl-8 pr-3 py-2 rounded-xl border text-xs font-bold"
-                      style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                      placeholder="Rechercher élève, tiers, compte, référence..."
+                      className="w-full h-9 pr-3 rounded-xl border text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500/30"
+                      style={{ paddingLeft: '34px', background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                     />
                   </div>
                 )}
-                <button onClick={resetFilters} className="px-3 py-2 rounded-xl text-xs font-black border hover:bg-slate-500/5" style={{ borderColor: 'var(--border)' }}>
+                <button type="button" onClick={resetFilters} className="h-9 px-3 rounded-xl text-xs font-black border hover:bg-slate-500/5 cursor-pointer" style={{ borderColor: 'var(--border)' }}>
                   Réinitialiser {activeFilterCount > 0 && `(${activeFilterCount})`}
                 </button>
               </div>
               {activeFilterCount > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                  {filters.dateFrom && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">Du {fmtDate(filters.dateFrom)}</span>}
-                  {filters.dateTo && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">Au {fmtDate(filters.dateTo)}</span>}
-                  {filters.classId && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">{classOptions.find(o => o.value === filters.classId)?.label}</span>}
-                  {filters.cycleId && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">{cycleOptions.find(o => o.value === filters.cycleId)?.label}</span>}
-                  {filters.optionId && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">{optionOptions.find(o => o.value === filters.optionId)?.label}</span>}
-                  {filters.feeCategory && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">{feeCategoryOptions.find(o => o.value === filters.feeCategory)?.label}</span>}
-                  {filters.paymentMethod && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">{methodOptions.find(o => o.value === filters.paymentMethod)?.label}</span>}
-                  {filters.invoiceStatus && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">{statusOptions.find(o => o.value === filters.invoiceStatus)?.label}</span>}
-                  {filters.search && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">Rech. « {filters.search} »</span>}
+                  {filters.dateFrom && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">Du {fmtDate(filters.dateFrom)}</span>}
+                  {filters.dateTo && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">Au {fmtDate(filters.dateTo)}</span>}
+                  {filters.classId && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{classOptions.find(o => o.value === filters.classId)?.label}</span>}
+                  {filters.cycleId && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{cycleOptions.find(o => o.value === filters.cycleId)?.label}</span>}
+                  {filters.optionId && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{optionOptions.find(o => o.value === filters.optionId)?.label}</span>}
+                  {filters.feeCategory && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{feeCategoryOptions.find(o => o.value === filters.feeCategory)?.label}</span>}
+                  {filters.paymentMethod && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{methodOptions.find(o => o.value === filters.paymentMethod)?.label}</span>}
+                  {filters.invoiceStatus && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">{statusOptions.find(o => o.value === filters.invoiceStatus)?.label}</span>}
+                  {filters.search && <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">Rech. « {filters.search} »</span>}
                 </div>
               )}
             </div>
 
             {/* Preview */}
-            <div className="flex-1 overflow-auto p-4" style={{ background: 'var(--bg-sunken)' }}>
-              <div className={`mx-auto bg-white text-slate-900 p-8 shadow-2xl ${a4Class}`} ref={printRef}>
+            <div className="flex-1 overflow-auto p-4 sm:p-6" style={{ background: 'var(--bg-sunken)' }}>
+              <div
+                className={`mx-auto bg-white text-slate-900 p-8 shadow-2xl origin-top transition-transform ${a4Class}`}
+                style={{ transform: zoom !== 100 ? `scale(${zoom / 100})` : undefined }}
+                ref={printRef}
+              >
                 <div className="text-center border-b-2 border-slate-900 pb-3 mb-4">
                   <p className="text-[10px]">RÉPUBLIQUE DÉMOCRATIQUE DU CONGO</p>
                   <p className="text-[10px]">MINISTÈRE DE L'ENSEIGNEMENT PRIMAIRE, SECONDAIRE ET TECHNIQUE</p>
@@ -1052,19 +1868,27 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
                     </tr>
                   </thead>
                   <tbody>
-                    {reportData.rows.map((row, i) => (
-                      <tr key={i} className="even:bg-slate-50">
-                        {reportData.columns.map(c => (
-                          <td key={c.key} className={`border border-slate-300 p-1.5 ${c.align === 'right' ? 'text-right font-mono font-bold' : c.align === 'center' ? 'text-center' : ''}`}>
-                            {formatCell(row, c)}
-                          </td>
-                        ))}
+                    {reportData.rows.length === 0 ? (
+                      <tr>
+                        <td colSpan={reportData.columns.length} className="border border-slate-300 p-6 text-center text-slate-400 italic">
+                          Aucune donnée enregistrée pour cette sélection et période.
+                        </td>
                       </tr>
-                    ))}
+                    ) : (
+                      reportData.rows.map((row, i) => (
+                        <tr key={i} className="even:bg-slate-50">
+                          {reportData.columns.map(c => (
+                            <td key={c.key} className={`border border-slate-300 p-1.5 ${c.align === 'right' ? 'text-right font-mono font-bold' : c.align === 'center' ? 'text-center' : ''}`}>
+                              {formatCell(row, c)}
+                            </td>
+                          ))}
+                        </tr>
+                      ))
+                    )}
                     {reportData.totals && (
                       <tr className="bg-slate-200 font-black">
                         {reportData.columns.map(c => (
-                          <td key={c.key} className={`border border-slate-300 p-1.5 ${c.align === 'right' ? 'text-right font-mono' : ''}`}>
+                          <td key={c.key} className={`border border-slate-300 p-1.5 ${c.align === 'right' ? 'text-right font-mono' : c.align === 'center' ? 'text-center' : ''}`}>
                             {formatCell(reportData.totals, c)}
                           </td>
                         ))}
@@ -1072,10 +1896,23 @@ export const FinancialReportsGeneratorModal: React.FC<FinancialReportsGeneratorM
                     )}
                   </tbody>
                 </table>
-                <div className="mt-8 text-right text-[10px]">
-                  <p>Fait à {lieu}, le {new Date().toLocaleDateString('fr-FR')}</p>
-                  <p className="font-black mt-4">{signataireName}</p>
-                  <p>{signataireRole}</p>
+                <div className="mt-8 text-[10px]">
+                  <p className="text-right mb-6">Fait à {lieu}, le {new Date().toLocaleDateString('fr-FR')}</p>
+                  {reportData.signatures?.length ? (
+                    <div className="grid gap-6 text-center" style={{ gridTemplateColumns: `repeat(${reportData.signatures.length}, minmax(0, 1fr))` }}>
+                      {reportData.signatures.map((sig, idx) => (
+                        <div key={idx} className="space-y-8">
+                          <p className="font-black">{sig}</p>
+                          <div className="border-t border-slate-400 pt-1 mx-4 text-[9px] text-slate-500">Signature & Cachet</div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-right">
+                      <p className="font-black mt-4">{signataireName}</p>
+                      <p>{signataireRole}</p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

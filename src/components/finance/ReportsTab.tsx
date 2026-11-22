@@ -11,7 +11,7 @@ import { convertCurrency, formatCurrency, formatCompactCurrency, getCurrencySymb
 import { getInvoiceTotal, getInvoicePaid, getPaymentAmount, getInvoiceStatus } from '../../utils/financeCalculations';
 import { getStudentOption, getOptionLabel } from '../../utils/options';
 import { NumberInput } from '../common/NumberInput';
-import { FinancialReportsGeneratorModal } from './FinancialReportsGeneratorModal';
+import { FinancialReportsGeneratorModal, type FinancialReportTemplate } from './FinancialReportsGeneratorModal';
 import type {
   FactureEleve, OperationCaisse, EcritureComptable, CompteComptable, AnneeScolaireConfig,
   Eleve, ClasseScolaire, TypeFraisScolaire, TransactionPaiement, MembrePersonnel,
@@ -233,6 +233,11 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ activeSchoolYear }) => {
   const [activeReport, setActiveReport] = useState<string>('overview');
   const [loading, setLoading] = useState(true);
   const [showDocGenerator, setShowDocGenerator] = useState(false);
+  const [docTemplate, setDocTemplate] = useState<FinancialReportTemplate>('RAPPORT_FINANCIER_PERIODIQUE');
+  const openReportDoc = (tpl: FinancialReportTemplate) => {
+    setDocTemplate(tpl);
+    setShowDocGenerator(true);
+  };
 
   // Coûts imputés pour le résultat net
   const [imputedCosts, setImputedCosts] = useState<number>(0);
@@ -908,8 +913,8 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ activeSchoolYear }) => {
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <button onClick={() => setShowDocGenerator(true)} className="btn-secondary flex items-center gap-2" style={{ fontSize: '12px' }}>
-              <FileText className="w-3.5 h-3.5" /> Documents comptables
+            <button onClick={() => openReportDoc('RAPPORT_FINANCIER_PERIODIQUE')} className="btn-secondary flex items-center gap-2 cursor-pointer" style={{ fontSize: '12px' }}>
+              <FileText className="w-3.5 h-3.5 text-emerald-600" /> Centre Documents Comptables
             </button>
             <button onClick={exportReport} className="btn-secondary flex items-center gap-2" style={{ fontSize: '12px' }}>
               <Download className="w-3.5 h-3.5" /> CSV
@@ -921,6 +926,72 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ activeSchoolYear }) => {
               <Printer className="w-3.5 h-3.5" /> Imprimer
             </button>
           </div>
+        </div>
+
+        {/* CATALOGUE COMPLET DES 4 FAMILLES DE DOCUMENTS COMPTABLES & FINANCIERS */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
+          {[
+            {
+              title: '1. Pièces justificatives',
+              items: [
+                { tpl: 'CARNET_RECUS' as FinancialReportTemplate, label: 'Carnet de reçus (quittances)' },
+                { tpl: 'BON_ENTREE_CAISSE' as FinancialReportTemplate, label: "Bons d'entrée en caisse" },
+                { tpl: 'BON_SORTIE_CAISSE' as FinancialReportTemplate, label: 'Bons de sortie de caisse' },
+                { tpl: 'FACTURES_FOURNISSEURS' as FinancialReportTemplate, label: 'Factures & reçus fournisseurs' },
+                { tpl: 'BORDEREAUX_BANCAIRES' as FinancialReportTemplate, label: 'Bordereaux bancaires' },
+              ],
+            },
+            {
+              title: '2. Livres & registres comptables',
+              items: [
+                { tpl: 'LIVRE_CAISSE' as FinancialReportTemplate, label: 'Livre de caisse (journal)' },
+                { tpl: 'LIVRE_BANQUE' as FinancialReportTemplate, label: 'Livre de banque' },
+                { tpl: 'CAHIER_PERCEPTION' as FinancialReportTemplate, label: 'Registre de perception frais' },
+                { tpl: 'LIVRE_JOURNAL_SYSCOHADA' as FinancialReportTemplate, label: 'Livre-journal (SYSCOHADA)' },
+                { tpl: 'GRAND_LIVRE_SYSCOHADA' as FinancialReportTemplate, label: 'Grand Livre (SYSCOHADA)' },
+              ],
+            },
+            {
+              title: '3. Personnel & patrimoine',
+              items: [
+                { tpl: 'REGISTRE_PAIE' as FinancialReportTemplate, label: 'Fiche & registre de paie' },
+                { tpl: 'REGISTRE_INVENTAIRE' as FinancialReportTemplate, label: "Registre d'inventaire / stock" },
+              ],
+            },
+            {
+              title: '4. Synthèse & prévision',
+              items: [
+                { tpl: 'FICHE_PREVISION_BUDGETAIRE' as FinancialReportTemplate, label: 'Prévisions budgétaires' },
+                { tpl: 'RAPPORT_FINANCIER_PERIODIQUE' as FinancialReportTemplate, label: 'Rapport financier périodique' },
+                { tpl: 'BALANCE_COMPTES_SYSCOHADA' as FinancialReportTemplate, label: 'Balance des comptes' },
+                { tpl: 'BILAN_COMPTABLE_SYSCOHADA' as FinancialReportTemplate, label: 'Bilan comptable (Actif/Passif)' },
+              ],
+            },
+          ].map(group => (
+            <div
+              key={group.title}
+              className="p-3.5 rounded-2xl border space-y-2"
+              style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+            >
+              <p className="text-[10.5px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                {group.title}
+              </p>
+              <div className="space-y-1">
+                {group.items.map(item => (
+                  <button
+                    key={item.tpl}
+                    type="button"
+                    onClick={() => openReportDoc(item.tpl)}
+                    className="w-full text-left px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center justify-between gap-2 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                    style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                  >
+                    <span className="truncate">{item.label}</span>
+                    <Printer className="w-3 h-3 shrink-0 text-slate-400" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
 
         {/* Templates rapides */}
@@ -1675,6 +1746,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ activeSchoolYear }) => {
       {showDocGenerator && (
         <FinancialReportsGeneratorModal
           activeSchoolYear={yearFilter || activeSchoolYear}
+          initialTemplate={docTemplate}
           onClose={() => setShowDocGenerator(false)}
         />
       )}

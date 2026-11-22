@@ -23,6 +23,7 @@ import { LocalDatabaseService } from '../../services/localDatabase';
 import { CustomSelect } from '../common/CustomSelect';
 import { NumberInput } from '../common/NumberInput';
 import { DatePicker } from '../common/DatePicker';
+import { FinancialReportsGeneratorModal, type FinancialReportTemplate } from './FinancialReportsGeneratorModal';
 import type { NoteFraisProfessionnel, MembrePersonnel, AnneeScolaireConfig } from '../../types';
 
 const uuid = () => {
@@ -60,6 +61,7 @@ export const StaffExpenseNotesTab: React.FC<StaffExpenseNotesTabProps> = ({ acti
   const [editing, setEditing] = useState<NoteFraisProfessionnel | null>(null);
   const [validationNote, setValidationNote] = useState<NoteFraisProfessionnel | null>(null);
   const [reimbursementNote, setReimbursementNote] = useState<NoteFraisProfessionnel | null>(null);
+  const [docTemplate, setDocTemplate] = useState<FinancialReportTemplate | null>(null);
   const [currentUserName, setCurrentUserName] = useState('');
 
   const activeYearId = useMemo(() => years.find(y => y.id === activeSchoolYear || y.nom === activeSchoolYear)?.id, [years, activeSchoolYear]);
@@ -184,7 +186,23 @@ export const StaffExpenseNotesTab: React.FC<StaffExpenseNotesTabProps> = ({ acti
           <h2 className="text-xl font-black" style={{ color: 'var(--text-primary)' }}>Notes de frais professionnels</h2>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Soumission, validation et remboursement des frais du personnel</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDocTemplate('BON_SORTIE_CAISSE')}
+            className="btn-secondary flex items-center gap-2 cursor-pointer"
+            style={{ fontSize: '12px' }}
+          >
+            <FileText className="w-3.5 h-3.5 text-emerald-600" /> Bons de sortie
+          </button>
+          <button
+            type="button"
+            onClick={() => setDocTemplate('FACTURES_FOURNISSEURS')}
+            className="btn-secondary flex items-center gap-2 cursor-pointer"
+            style={{ fontSize: '12px' }}
+          >
+            <Receipt className="w-3.5 h-3.5 text-indigo-500" /> Factures fournisseurs
+          </button>
           <button onClick={exportCSV} className="btn-secondary flex items-center gap-2" style={{ fontSize: '12px' }}>
             <Download className="w-3.5 h-3.5" /> Exporter CSV
           </button>
@@ -324,6 +342,14 @@ export const StaffExpenseNotesTab: React.FC<StaffExpenseNotesTabProps> = ({ acti
           currencies={currencies}
           onClose={() => setReimbursementNote(null)}
           onReimburse={handleReimburse}
+        />
+      )}
+
+      {docTemplate && (
+        <FinancialReportsGeneratorModal
+          activeSchoolYear={yearFilter || activeSchoolYear}
+          initialTemplate={docTemplate}
+          onClose={() => setDocTemplate(null)}
         />
       )}
     </div>

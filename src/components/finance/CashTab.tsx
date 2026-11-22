@@ -42,7 +42,7 @@ import { PaginationBar } from '../common/PaginationBar';
 import { SortableTh } from '../common/SortableTh';
 import { showToast } from '../common/ToastNotification';
 import { Barcode128 } from './ReceiptModal';
-import { FinancialReportsGeneratorModal } from './FinancialReportsGeneratorModal';
+import { FinancialReportsGeneratorModal, type FinancialReportTemplate } from './FinancialReportsGeneratorModal';
 import { useSearchTarget } from '../../hooks/useSearchTarget';
 import type { OperationCaisse, AnneeScolaireConfig } from '../../types';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip } from 'recharts';
@@ -125,6 +125,11 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
   const [showForm, setShowForm] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showDocGenerator, setShowDocGenerator] = useState(false);
+  const [docTemplate, setDocTemplate] = useState<FinancialReportTemplate>('LIVRE_CAISSE');
+  const openCashDoc = (tpl: FinancialReportTemplate) => {
+    setDocTemplate(tpl);
+    setShowDocGenerator(true);
+  };
   const [detailOp, setDetailOp] = useState<OperationCaisse | null>(null);
 
   // Espaces et Plein Écran
@@ -420,8 +425,8 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
           <button onClick={() => setShowExportModal(true)} className="btn-secondary flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-none cursor-pointer">
             <FileDown className="w-4 h-4 text-indigo-500" /> Rapport PDF
           </button>
-          <button onClick={() => setShowDocGenerator(true)} className="btn-secondary flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-none cursor-pointer">
-            <FileText className="w-4 h-4 text-emerald-500" /> Documents comptables
+          <button onClick={() => openCashDoc('LIVRE_CAISSE')} className="btn-secondary flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-none cursor-pointer">
+            <FileText className="w-4 h-4 text-emerald-500" /> Centre Documents
           </button>
           <button onClick={exportCSV} className="btn-secondary flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-none cursor-pointer">
             <Download className="w-4 h-4 text-emerald-500" /> Exporter CSV
@@ -432,6 +437,32 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
             </button>
           )}
         </div>
+      </div>
+
+      {/* BARRE D'IMPRESSION & EXPORTATION DES PIÈCES ET LIVRES DE TRÉSORERIE */}
+      <div className="p-3 rounded-none border flex flex-wrap items-center gap-2" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+        <span className="text-[10px] font-black uppercase tracking-wider px-2 text-slate-500 dark:text-slate-400">
+          Générer & Imprimer :
+        </span>
+        {[
+          { tpl: 'BON_ENTREE_CAISSE' as FinancialReportTemplate, label: "Bons d'entrée caisse" },
+          { tpl: 'BON_SORTIE_CAISSE' as FinancialReportTemplate, label: 'Bons de sortie caisse' },
+          { tpl: 'FACTURES_FOURNISSEURS' as FinancialReportTemplate, label: 'Factures fournisseurs' },
+          { tpl: 'BORDEREAUX_BANCAIRES' as FinancialReportTemplate, label: 'Bordereaux bancaires' },
+          { tpl: 'LIVRE_CAISSE' as FinancialReportTemplate, label: 'Livre de caisse' },
+          { tpl: 'LIVRE_BANQUE' as FinancialReportTemplate, label: 'Livre de banque' },
+        ].map(btn => (
+          <button
+            key={btn.tpl}
+            type="button"
+            onClick={() => openCashDoc(btn.tpl)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border text-[11px] font-bold hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+            style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+          >
+            <FileText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            {btn.label}
+          </button>
+        ))}
       </div>
 
       {/* KPI HERO CARDS */}
@@ -703,6 +734,7 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
       {showDocGenerator && (
         <FinancialReportsGeneratorModal
           activeSchoolYear={yearFilter || activeSchoolYear}
+          initialTemplate={docTemplate}
           onClose={() => setShowDocGenerator(false)}
         />
       )}
