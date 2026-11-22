@@ -1324,13 +1324,10 @@ const DocumentsTableView: React.FC<DocumentsTableViewProps> = ({
   showFolderColumn = false,
   onGenerate,
 }) => {
+  const { openContextMenu } = useContextMenu();
   return (
     <div
-      className="overflow-hidden rounded-2xl border shadow-sm"
-      style={{
-        background: 'var(--bg-surface)',
-        borderColor: 'var(--border)',
-      }}
+      className="overflow-hidden md3-card"
     >
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs border-collapse">
@@ -1354,11 +1351,23 @@ const DocumentsTableView: React.FC<DocumentsTableViewProps> = ({
           </thead>
           <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
             {documents.map((doc, idx) => {
-              const DocIcon = doc.icon;
+              const ext = doc.formats?.[0] || 'PDF';
               return (
                 <tr
                   key={doc.id}
-                  className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40 group"
+                  onDoubleClick={() => onGenerate(doc.template)}
+                  onContextMenu={e => {
+                    openContextMenu(
+                      e,
+                      [
+                        { id: 'open-doc', label: 'Ouvrir & Générer le document', icon: FileText, accent: true, onClick: () => onGenerate(doc.template) },
+                        { id: 'copy-title', label: 'Copier le titre du document', icon: Copy, onClick: () => { navigator.clipboard?.writeText(doc.title).catch(() => {}); } },
+                      ],
+                      doc.title
+                    );
+                  }}
+                  title="Double-cliquez pour ouvrir · Clic droit pour les options"
+                  className="cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40 group"
                 >
                   {/* N° */}
                   <td className="py-3.5 px-4 text-center font-bold text-[11px]" style={{ color: 'var(--text-muted)' }}>
@@ -1368,8 +1377,8 @@ const DocumentsTableView: React.FC<DocumentsTableViewProps> = ({
                   {/* Document & Description */}
                   <td className="py-3.5 px-4">
                     <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                        <DocIcon className="w-4 h-4" />
+                      <div className="shrink-0 mt-0.5">
+                        <ExplorerFileIcon color={doc.badgeColor} badge={ext} size={32} />
                       </div>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">

@@ -85,12 +85,17 @@ export const AuditLogViewer: React.FC = () => {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const data = await LocalDatabaseService.getAuditLog({
-      dateFrom: dateFrom || undefined,
-      dateTo: dateTo || undefined,
-    });
-    setEntries(data);
-    setLoading(false);
+    try {
+      const data = await LocalDatabaseService.getAuditLog({
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+      });
+      setEntries(Array.isArray(data) ? data : []);
+    } catch {
+      setEntries([]);
+    } finally {
+      setLoading(false);
+    }
   }, [dateFrom, dateTo]);
 
   useEffect(() => { load(); }, [load]);
