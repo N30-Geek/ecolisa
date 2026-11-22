@@ -506,8 +506,13 @@ export const SchoolYearCreateMigrateModal: React.FC<SchoolYearCreateMigrateModal
         >
           <div className="flex items-center gap-3">
             <div
-              className="w-10 h-10 flex items-center justify-center bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 border border-indigo-500/25 shrink-0"
-              style={{ borderRadius: 'var(--radius-md, 8px)' }}
+              className="w-10 h-10 flex items-center justify-center border shrink-0"
+              style={{
+                borderRadius: 'var(--radius-md, 8px)',
+                background: 'color-mix(in srgb, var(--brand-600, #4f46e5) 12%, transparent)',
+                color: 'var(--brand-600, #4f46e5)',
+                borderColor: 'color-mix(in srgb, var(--brand-600, #4f46e5) 28%, transparent)',
+              }}
             >
               <Calendar className="w-5 h-5" />
             </div>
@@ -548,7 +553,7 @@ export const SchoolYearCreateMigrateModal: React.FC<SchoolYearCreateMigrateModal
           {/* Bloc 1 : Identité & Calendrier */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+              <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--brand-600, #4f46e5)' }} />
               <h3 className="text-[11px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
                 1. Identité & Calendrier Officiel
               </h3>
@@ -686,8 +691,8 @@ export const SchoolYearCreateMigrateModal: React.FC<SchoolYearCreateMigrateModal
                         key={item.key}
                         className="flex items-start gap-2.5 p-2.5 border cursor-pointer transition-all"
                         style={{
-                          borderColor: item.checked ? '#4f46e5' : 'var(--border)',
-                          background: item.checked ? 'rgba(79,70,229,0.06)' : 'var(--bg-surface)',
+                          borderColor: item.checked ? 'var(--brand-600, #4f46e5)' : 'var(--border)',
+                          background: item.checked ? 'color-mix(in srgb, var(--brand-600, #4f46e5) 8%, transparent)' : 'var(--bg-surface)',
                           borderRadius: 'var(--radius-md, 8px)',
                         }}
                       >
@@ -695,11 +700,12 @@ export const SchoolYearCreateMigrateModal: React.FC<SchoolYearCreateMigrateModal
                           type="checkbox"
                           checked={item.checked}
                           onChange={e => item.toggle(e.target.checked)}
-                          className="mt-0.5 accent-indigo-600 w-3.5 h-3.5 shrink-0"
+                          className="mt-0.5 w-3.5 h-3.5 shrink-0"
+                          style={{ accentColor: 'var(--brand-600, #4f46e5)' }}
                         />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <Icon className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                            <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--brand-600, #4f46e5)' }} />
                             <span className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
                               {item.label}
                             </span>
@@ -720,7 +726,7 @@ export const SchoolYearCreateMigrateModal: React.FC<SchoolYearCreateMigrateModal
           <div className="space-y-2.5">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
-                <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                <Layers className="w-3.5 h-3.5" style={{ color: 'var(--brand-600, #4f46e5)' }} />
                 <h3 className="text-[11px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
                   {isEditMode ? '2' : '3'}. Cycles Activés (Référentiel Base de Données)
                 </h3>
@@ -740,18 +746,19 @@ export const SchoolYearCreateMigrateModal: React.FC<SchoolYearCreateMigrateModal
                     onClick={() => toggleCycleCode(cyc.code)}
                     className="text-left p-3 border transition-all flex items-start gap-3 cursor-pointer"
                     style={{
-                      borderColor: active ? '#4f46e5' : 'var(--border)',
-                      background: active ? 'rgba(79,70,229,0.07)' : 'var(--bg-sunken)',
+                      borderColor: active ? 'var(--brand-600, #4f46e5)' : 'var(--border)',
+                      background: active ? 'color-mix(in srgb, var(--brand-600, #4f46e5) 8%, transparent)' : 'var(--bg-sunken)',
                       borderRadius: 'var(--radius-md, 8px)',
                     }}
                   >
                     <div
-                      className={`w-5 h-5 mt-0.5 flex items-center justify-center border shrink-0 transition-colors ${
-                        active
-                          ? 'bg-indigo-600 border-indigo-600 text-white'
-                          : 'border-slate-300 dark:border-slate-600 bg-transparent'
-                      }`}
-                      style={{ borderRadius: '4px' }}
+                      className="w-5 h-5 mt-0.5 flex items-center justify-center border shrink-0 transition-colors"
+                      style={{
+                        borderRadius: '4px',
+                        background: active ? 'var(--brand-600, #4f46e5)' : 'transparent',
+                        borderColor: active ? 'var(--brand-600, #4f46e5)' : 'var(--border-strong, #94a3b8)',
+                        color: active ? '#ffffff' : 'transparent',
+                      }}
                     >
                       {active && <Check className="w-3.5 h-3.5" />}
                     </div>

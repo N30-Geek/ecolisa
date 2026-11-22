@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Calendar, Users, School, Edit3, Trash2, Plus, Download, ArrowRightLeft,
-  FileText, Lock, Unlock, LayoutGrid, CheckCircle2, RefreshCw, Layers,
+  FileText, Lock, Unlock, LayoutGrid, List, CheckCircle2, RefreshCw, Layers,
   Building2, Clock, AlertTriangle, Printer, Search, Check, Sparkles, BookOpen,
 } from 'lucide-react';
 import { LocalDatabaseService } from '../../services/localDatabase';
@@ -43,6 +43,8 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
   const [selectedYearId, setSelectedYearId] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<DetailTabKey>('cycles_options');
+  const [yearsViewMode, setYearsViewMode] = useState<'grid' | 'list'>('grid');
+  const [roomsViewMode, setRoomsViewMode] = useState<'grid' | 'list'>('grid');
 
   // Données associées à l'année sélectionnée
   const [allSalles, setAllSalles] = useState<SalleConfig[]>([]);
@@ -792,11 +794,19 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
   return (
     <div className="space-y-5 animate-fade-in pb-10">
       {/* ── EN-TÊTE PRINCIPAL ── */}
-      <div className="p-5 md3-card flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div
+        className="p-5 md3-card flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+        style={{ borderColor: 'var(--border-strong, var(--border))' }}
+      >
         <div className="flex items-center gap-3.5">
           <div
-            className="w-11 h-11 flex items-center justify-center bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 border border-indigo-500/25 shrink-0"
-            style={{ borderRadius: 'var(--radius-md, 8px)' }}
+            className="w-11 h-11 flex items-center justify-center border shrink-0"
+            style={{
+              borderRadius: 'var(--radius-md, 8px)',
+              background: 'color-mix(in srgb, var(--brand-600, #4f46e5) 12%, transparent)',
+              color: 'var(--brand-600, #4f46e5)',
+              borderColor: 'color-mix(in srgb, var(--brand-600, #4f46e5) 28%, transparent)',
+            }}
           >
             <Calendar className="w-5 h-5" />
           </div>
@@ -827,7 +837,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
               onClick={() => setPvModalType('PV_CLOTURE')}
               className="btn-secondary"
             >
-              <FileText className="w-3.5 h-3.5 text-indigo-600" />
+              <FileText className="w-3.5 h-3.5" style={{ color: 'var(--brand-600, #4f46e5)' }} />
               <span>PV de Clôture</span>
             </button>
           )}
@@ -855,7 +865,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
               ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
               : feedback.type === 'error'
               ? 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
-              : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300'
+              : 'bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300'
           }`}
           style={{ borderRadius: 'var(--radius-md, 8px)' }}
         >
@@ -869,226 +879,425 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
         </div>
       )}
 
-      {/* ── SÉLECTEUR DES ANNÉES SCOLAIRES (CARTES INTERACTIVES + CLIC DROIT) ── */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between px-1">
-          <span className="text-[11px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Répertoire des Années Scolaires ({years.length})
-          </span>
-          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            Cliquez pour piloter · Clic droit pour les actions rapides
-          </span>
+      {/* ── SÉLECTEUR DES ANNÉES SCOLAIRES (GRILLE OU LISTE + CLIC DROIT) ── */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between flex-wrap gap-2 px-0.5">
+          <div className="flex items-center gap-2.5">
+            <span className="text-[11px] font-black uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+              Répertoire des Années Scolaires
+            </span>
+            <span
+              className="text-[10.5px] font-black px-2 py-0.5 rounded-full"
+              style={{
+                background: 'color-mix(in srgb, var(--brand-600, #4f46e5) 12%, transparent)',
+                color: 'var(--brand-600, #4f46e5)',
+              }}
+            >
+              {years.length}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="text-[11px] hidden sm:inline" style={{ color: 'var(--text-muted)' }}>
+              Clic droit pour actions rapides
+            </span>
+            <div className="md3-segmented-btn">
+              <button
+                type="button"
+                onClick={() => setYearsViewMode('grid')}
+                className={yearsViewMode === 'grid' ? 'active' : ''}
+                title="Affichage en cartes"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>Cartes</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setYearsViewMode('list')}
+                className={yearsViewMode === 'list' ? 'active' : ''}
+                title="Affichage en liste"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <List className="w-3.5 h-3.5" />
+                  <span>Liste</span>
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-          {years.map(yr => {
-            const isSelected = yr.id === selectedYear?.id;
-            const cycCount = Array.isArray(yr.cycles) ? yr.cycles.length : 0;
-            const optCount = Array.isArray(yr.options) ? yr.options.length : 0;
-            return (
-              <div
-                key={yr.id}
-                onClick={() => setSelectedYearId(yr.id)}
-                onContextMenu={e => {
-                  setSelectedYearId(yr.id);
-                  openContextMenu(
-                    e,
-                    [
-                      ...(yr.statut !== 'EN_COURS'
-                        ? [{ id: 'activate', label: 'Définir comme année active', icon: CheckCircle2, accent: true, onClick: () => handleActivateYear(yr) }]
-                        : []),
-                      { id: 'edit', label: "Modifier l'année scolaire", icon: Edit3, onClick: () => { setEditingYear(yr); setShowCreateModal(true); } },
-                      {
-                        id: 'migrate-new',
-                        label: 'Créer une nouvelle année depuis celle-ci',
-                        icon: ArrowRightLeft,
-                        onClick: () => {
+        {yearsViewMode === 'grid' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+            {years.map(yr => {
+              const isSelected = yr.id === selectedYear?.id;
+              const cycCount = Array.isArray(yr.cycles) ? yr.cycles.length : 0;
+              const optCount = Array.isArray(yr.options) ? yr.options.length : 0;
+              const statusAccent =
+                yr.statut === 'EN_COURS' ? '#10b981' : yr.statut === 'PLANIFIEE' ? '#f59e0b' : '#64748b';
+              return (
+                <div
+                  key={yr.id}
+                  onClick={() => setSelectedYearId(yr.id)}
+                  onContextMenu={e => {
+                    setSelectedYearId(yr.id);
+                    openContextMenu(
+                      e,
+                      [
+                        ...(yr.statut !== 'EN_COURS'
+                          ? [{ id: 'activate', label: 'Définir comme année active', icon: CheckCircle2, accent: true, onClick: () => handleActivateYear(yr) }]
+                          : []),
+                        { id: 'edit', label: "Modifier l'année scolaire", icon: Edit3, onClick: () => { setEditingYear(yr); setShowCreateModal(true); } },
+                        {
+                          id: 'migrate-new',
+                          label: 'Créer une nouvelle année depuis celle-ci',
+                          icon: ArrowRightLeft,
+                          onClick: () => {
+                            setEditingYear(null);
+                            setModalDefaultSourceId(yr.id);
+                            setShowCreateModal(true);
+                          },
+                        },
+                        { id: 'pv', label: 'Générer le PV de Clôture', icon: FileText, onClick: () => { setSelectedYearId(yr.id); setPvModalType('PV_CLOTURE'); } },
+                        { id: 'div', divider: true },
+                        {
+                          id: 'close-toggle',
+                          label: yr.statut === 'CLOTUREE' ? "Réouvrir l'année" : "Clôturer l'année",
+                          icon: yr.statut === 'CLOTUREE' ? Unlock : Lock,
+                          onClick: () => handleToggleCloseYear(yr, true),
+                        },
+                        { id: 'delete', label: "Supprimer l'année", icon: Trash2, danger: true, onClick: () => setDeleteConfirmYear(yr) },
+                      ],
+                      `Année ${yr.nom}`
+                    );
+                  }}
+                  className="p-4 md3-card cursor-pointer transition-all flex flex-col justify-between gap-3 relative overflow-hidden"
+                  style={{
+                    borderColor: isSelected ? 'var(--brand-600, #4f46e5)' : 'var(--border-strong, var(--border))',
+                    borderLeftWidth: '4px',
+                    borderLeftColor: isSelected ? 'var(--brand-600, #4f46e5)' : statusAccent,
+                    background: isSelected
+                      ? 'color-mix(in srgb, var(--brand-600, #4f46e5) 5%, var(--bg-surface))'
+                      : 'var(--bg-surface)',
+                    boxShadow: isSelected
+                      ? '0 4px 14px -4px color-mix(in srgb, var(--brand-600, #4f46e5) 28%, transparent)'
+                      : undefined,
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-base font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                          {yr.nom}
+                        </h3>
+                        {statusBadge(yr.statut)}
+                      </div>
+                      <p className="text-[11px] font-mono mt-1" style={{ color: 'var(--text-muted)' }}>
+                        {yr.debut} → {yr.fin}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => { setEditingYear(yr); setShowCreateModal(true); }}
+                        className="btn-secondary !p-1.5"
+                        title="Modifier"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
                           setEditingYear(null);
                           setModalDefaultSourceId(yr.id);
                           setShowCreateModal(true);
-                        },
-                      },
-                      { id: 'pv', label: 'Générer le PV de Clôture', icon: FileText, onClick: () => { setSelectedYearId(yr.id); setPvModalType('PV_CLOTURE'); } },
-                      { id: 'div', divider: true },
-                      {
-                        id: 'close-toggle',
-                        label: yr.statut === 'CLOTUREE' ? "Réouvrir l'année" : "Clôturer l'année",
-                        icon: yr.statut === 'CLOTUREE' ? Unlock : Lock,
-                        onClick: () => handleToggleCloseYear(yr, true),
-                      },
-                      { id: 'delete', label: "Supprimer l'année", icon: Trash2, danger: true, onClick: () => setDeleteConfirmYear(yr) },
-                    ],
-                    `Année ${yr.nom}`
-                  );
-                }}
-                className="p-4 md3-card cursor-pointer transition-all flex flex-col justify-between gap-3"
-                style={{
-                  borderColor: isSelected ? '#4f46e5' : 'var(--border)',
-                  boxShadow: isSelected ? '0 0 0 2px rgba(79,70,229,0.22)' : undefined,
-                }}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-base font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
-                        {yr.nom}
-                      </h3>
-                      {statusBadge(yr.statut)}
+                        }}
+                        className="btn-secondary !p-1.5"
+                        title="Migrer vers une nouvelle année"
+                      >
+                        <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-600" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirmYear(yr)}
+                        className="btn-secondary !p-1.5 text-rose-500"
+                        title="Supprimer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                    <p className="text-[11px] font-mono mt-1" style={{ color: 'var(--text-muted)' }}>
-                      {yr.debut} → {yr.fin}
-                    </p>
                   </div>
 
-                  <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => { setEditingYear(yr); setShowCreateModal(true); }}
-                      className="btn-secondary !p-1.5"
-                      title="Modifier"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingYear(null);
-                        setModalDefaultSourceId(yr.id);
-                        setShowCreateModal(true);
-                      }}
-                      className="btn-secondary !p-1.5"
-                      title="Migrer vers une nouvelle année"
-                    >
-                      <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-600" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteConfirmYear(yr)}
-                      className="btn-secondary !p-1.5 text-rose-500"
-                      title="Supprimer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                  <div className="flex items-center justify-between pt-2.5 border-t text-[11px]" style={{ borderColor: 'var(--border)' }}>
+                    <div className="flex items-center gap-2.5 font-semibold" style={{ color: 'var(--text-muted)' }}>
+                      <span>{cycCount} cycle(s)</span>
+                      <span>·</span>
+                      <span>{optCount} option(s)</span>
+                    </div>
+                    <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
+                      {yr.statut !== 'EN_COURS' && (
+                        <button
+                          type="button"
+                          onClick={() => handleActivateYear(yr)}
+                          className="text-[10.5px] font-black text-emerald-600 hover:underline cursor-pointer"
+                        >
+                          Activer
+                        </button>
+                      )}
+                      {yr.statut === 'EN_COURS' && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCloseYear(yr, true)}
+                          className="text-[10.5px] font-black text-amber-600 hover:underline cursor-pointer"
+                        >
+                          Clôturer
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-
-                <div className="flex items-center justify-between pt-2.5 border-t text-[11px]" style={{ borderColor: 'var(--border)' }}>
-                  <div className="flex items-center gap-3 font-semibold" style={{ color: 'var(--text-muted)' }}>
-                    <span>{cycCount} cycle(s)</span>
-                    <span>·</span>
-                    <span>{optCount} option(s)</span>
-                  </div>
-                  <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
-                    {yr.statut !== 'EN_COURS' && (
-                      <button
-                        type="button"
-                        onClick={() => handleActivateYear(yr)}
-                        className="text-[10.5px] font-black text-emerald-600 hover:underline cursor-pointer"
+              );
+            })}
+          </div>
+        ) : (
+          <div
+            className="md3-card overflow-hidden"
+            style={{ borderColor: 'var(--border-strong, var(--border))' }}
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr
+                    className="border-b text-[10.5px] font-black uppercase tracking-wider"
+                    style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                  >
+                    <th className="py-2.5 px-4">Année Scolaire</th>
+                    <th className="py-2.5 px-4">Période Officielle</th>
+                    <th className="py-2.5 px-4">Statut</th>
+                    <th className="py-2.5 px-4 text-center">Cycles</th>
+                    <th className="py-2.5 px-4 text-center">Options</th>
+                    <th className="py-2.5 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                  {years.map(yr => {
+                    const isSelected = yr.id === selectedYear?.id;
+                    return (
+                      <tr
+                        key={yr.id}
+                        onClick={() => setSelectedYearId(yr.id)}
+                        onContextMenu={e => {
+                          setSelectedYearId(yr.id);
+                          openContextMenu(
+                            e,
+                            [
+                              ...(yr.statut !== 'EN_COURS'
+                                ? [{ id: 'activate', label: 'Définir comme année active', icon: CheckCircle2, accent: true, onClick: () => handleActivateYear(yr) }]
+                                : []),
+                              { id: 'edit', label: "Modifier l'année scolaire", icon: Edit3, onClick: () => { setEditingYear(yr); setShowCreateModal(true); } },
+                              {
+                                id: 'migrate-new',
+                                label: 'Créer une nouvelle année depuis celle-ci',
+                                icon: ArrowRightLeft,
+                                onClick: () => { setEditingYear(null); setModalDefaultSourceId(yr.id); setShowCreateModal(true); },
+                              },
+                              { id: 'pv', label: 'Générer le PV de Clôture', icon: FileText, onClick: () => { setSelectedYearId(yr.id); setPvModalType('PV_CLOTURE'); } },
+                              { id: 'div', divider: true },
+                              { id: 'delete', label: "Supprimer l'année", icon: Trash2, danger: true, onClick: () => setDeleteConfirmYear(yr) },
+                            ],
+                            `Année ${yr.nom}`
+                          );
+                        }}
+                        className="cursor-pointer transition-colors hover:bg-slate-500/5"
+                        style={{
+                          background: isSelected
+                            ? 'color-mix(in srgb, var(--brand-600, #4f46e5) 8%, transparent)'
+                            : undefined,
+                        }}
                       >
-                        Activer
-                      </button>
-                    )}
-                    {yr.statut === 'EN_COURS' && (
-                      <button
-                        type="button"
-                        onClick={() => handleToggleCloseYear(yr, true)}
-                        className="text-[10.5px] font-black text-amber-600 hover:underline cursor-pointer"
-                      >
-                        Clôturer
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                        <td className="py-2.5 px-4 font-black" style={{ color: isSelected ? 'var(--brand-600, #4f46e5)' : 'var(--text-primary)' }}>
+                          {yr.nom}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                          {yr.debut} → {yr.fin}
+                        </td>
+                        <td className="py-2.5 px-4">{statusBadge(yr.statut)}</td>
+                        <td className="py-2.5 px-4 text-center font-bold">{(yr.cycles || []).length}</td>
+                        <td className="py-2.5 px-4 text-center font-bold">{(yr.options || []).length}</td>
+                        <td className="py-2.5 px-4 text-right" onClick={e => e.stopPropagation()}>
+                          <div className="inline-flex items-center gap-1.5">
+                            {yr.statut !== 'EN_COURS' && (
+                              <button type="button" onClick={() => handleActivateYear(yr)} className="btn-secondary !py-1 !px-2 text-[11px] text-emerald-600">
+                                Activer
+                              </button>
+                            )}
+                            <button type="button" onClick={() => { setEditingYear(yr); setShowCreateModal(true); }} className="btn-secondary !p-1.5" title="Modifier">
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setEditingYear(null); setModalDefaultSourceId(yr.id); setShowCreateModal(true); }}
+                              className="btn-secondary !p-1.5"
+                              title="Migrer vers une nouvelle année"
+                            >
+                              <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-600" />
+                            </button>
+                            <button type="button" onClick={() => setDeleteConfirmYear(yr)} className="btn-secondary !p-1.5 text-rose-500" title="Supprimer">
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── KPIs DE L'ANNÉE SÉLECTIONNÉE ── */}
       {selectedYear && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="p-4 md3-card">
-            <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              Effectifs & Classes ({selectedYear.nom})
-            </p>
-            <p className="text-xl font-black mt-1 text-indigo-600 dark:text-indigo-400">
-              {yearStudents.length.toLocaleString('fr-FR')} <span className="text-xs font-bold" style={{ color: 'var(--text-muted)' }}>élèves</span>
-            </p>
-            <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              {yearClasses.length} classe(s) configurée(s)
-            </p>
-          </div>
-
-          <div className="p-4 md3-card">
-            <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              Cycles & Options EPST
-            </p>
-            <p className="text-xl font-black mt-1 text-emerald-600 dark:text-emerald-400">
-              {selectedYearCycles.length} <span className="text-xs font-bold" style={{ color: 'var(--text-muted)' }}>cycles</span>
-            </p>
-            <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              {displayOptions.length} option(s) & filière(s)
-            </p>
-          </div>
-
-          <div className="p-4 md3-card">
-            <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              Capacité d'Accueil
-            </p>
-            <p className="text-xl font-black mt-1 text-sky-600 dark:text-sky-400">
-              {totalRoomCapacity.toLocaleString('fr-FR')} <span className="text-xs font-bold" style={{ color: 'var(--text-muted)' }}>places</span>
-            </p>
-            <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              {displaySalles.length} salle(s) physique(s)
-            </p>
-          </div>
-
-          <div className="p-4 md3-card">
-            <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              Recouvrement Financier
-            </p>
-            <p className="text-xl font-black mt-1 text-amber-600 dark:text-amber-400">
-              {financialSummary.tauxRecouvrement.toFixed(1)} %
-            </p>
-            <p className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
-              {financialSummary.totalEncaisse.toLocaleString('fr-FR')} / {financialSummary.totalFacture.toLocaleString('fr-FR')} {financialSummary.currency}
-            </p>
-          </div>
+          {[
+            {
+              label: `Effectifs (${selectedYear.nom})`,
+              value: yearStudents.length.toLocaleString('fr-FR'),
+              unit: 'élèves',
+              sub: `${yearClasses.length} classe(s) configurée(s)`,
+              color: 'var(--brand-600, #4f46e5)',
+              icon: Users,
+            },
+            {
+              label: 'Cycles & Options EPST',
+              value: String(selectedYearCycles.length),
+              unit: 'cycles',
+              sub: `${displayOptions.length} option(s) & filière(s)`,
+              color: '#10b981',
+              icon: Layers,
+            },
+            {
+              label: "Capacité d'Accueil",
+              value: totalRoomCapacity.toLocaleString('fr-FR'),
+              unit: 'places',
+              sub: `${displaySalles.length} salle(s) physique(s)`,
+              color: '#0284c7',
+              icon: Building2,
+            },
+            {
+              label: 'Recouvrement Financier',
+              value: `${financialSummary.tauxRecouvrement.toFixed(1)} %`,
+              unit: '',
+              sub: `${financialSummary.totalEncaisse.toLocaleString('fr-FR')} / ${financialSummary.totalFacture.toLocaleString('fr-FR')} ${financialSummary.currency}`,
+              color: '#d97706',
+              icon: School,
+            },
+          ].map(kpi => {
+            const KpiIcon = kpi.icon;
+            return (
+              <div
+                key={kpi.label}
+                className="p-4 md3-card flex items-start justify-between gap-2"
+                style={{ borderColor: 'var(--border-strong, var(--border))' }}
+              >
+                <div className="min-w-0">
+                  <p className="text-[10px] font-black uppercase tracking-wider truncate" style={{ color: 'var(--text-muted)' }}>
+                    {kpi.label}
+                  </p>
+                  <p className="text-xl font-black mt-1" style={{ color: kpi.color }}>
+                    {kpi.value}{' '}
+                    {kpi.unit && (
+                      <span className="text-xs font-bold" style={{ color: 'var(--text-muted)' }}>
+                        {kpi.unit}
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+                    {kpi.sub}
+                  </p>
+                </div>
+                <div
+                  className="w-9 h-9 flex items-center justify-center shrink-0 border"
+                  style={{
+                    borderRadius: 'var(--radius-md, 8px)',
+                    background: `color-mix(in srgb, ${kpi.color} 11%, transparent)`,
+                    borderColor: `color-mix(in srgb, ${kpi.color} 24%, transparent)`,
+                    color: kpi.color,
+                  }}
+                >
+                  <KpiIcon className="w-4 h-4" />
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {/* ── ESPACE DE PILOTAGE DE L'ANNÉE SÉLECTIONNÉE (5 ONGLETS) ── */}
+      {/* ── ESPACE DE PILOTAGE DE L'ANNÉE SÉLECTIONNÉE (BARRE DE SOUS-ONGLETS PRO) ── */}
       {selectedYear && (
         <div className="space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm font-black uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
-                Pilotage — Année {selectedYear.nom}
-              </h2>
-              {statusBadge(selectedYear.statut)}
+          <div
+            className="md3-card overflow-hidden"
+            style={{ borderColor: 'var(--border-strong, var(--border))' }}
+          >
+            <div
+              className="px-4 py-2.5 border-b flex items-center justify-between flex-wrap gap-2"
+              style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+                  Pilotage — Année {selectedYear.nom}
+                </span>
+                {statusBadge(selectedYear.statut)}
+              </div>
+              <span className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                {selectedYear.debut} → {selectedYear.fin}
+              </span>
             </div>
 
-            <div className="md3-segmented-btn flex-wrap">
+            <div className="flex items-center overflow-x-auto" style={{ background: 'var(--bg-surface)' }}>
               {[
-                { id: 'cycles_options' as const, label: 'Cycles & Options', icon: Layers },
-                { id: 'salles' as const, label: `Salles (${displaySalles.length})`, icon: Building2 },
-                { id: 'calendrier' as const, label: 'Calendrier & Périodes', icon: Clock },
+                { id: 'cycles_options' as const, label: 'Cycles & Options', count: selectedYearCycles.length, icon: Layers },
+                { id: 'salles' as const, label: 'Salles Physiques', count: displaySalles.length, icon: Building2 },
+                { id: 'calendrier' as const, label: 'Calendrier & Périodes', count: (selectedYear.periodes || []).length, icon: Clock },
                 { id: 'cloture_migration' as const, label: 'Clôture & Migration', icon: ArrowRightLeft },
-                { id: 'documents_pv' as const, label: 'Documents & PV', icon: FileText },
+                { id: 'documents_pv' as const, label: 'Documents & PV', count: 4, icon: FileText },
               ].map(t => {
                 const Icon = t.icon;
+                const isActive = activeTab === t.id;
                 return (
                   <button
                     key={t.id}
                     type="button"
+                    data-no-radius="true"
                     onClick={() => setActiveTab(t.id)}
-                    className={activeTab === t.id ? 'active' : ''}
+                    className="flex items-center gap-2 px-4 py-3 text-xs font-bold whitespace-nowrap transition-all cursor-pointer border-b-[2.5px] shrink-0"
+                    style={{
+                      borderBottomColor: isActive ? 'var(--brand-600, #4f46e5)' : 'transparent',
+                      color: isActive ? 'var(--brand-600, #4f46e5)' : 'var(--text-secondary)',
+                      background: isActive
+                        ? 'color-mix(in srgb, var(--brand-600, #4f46e5) 7%, transparent)'
+                        : 'transparent',
+                    }}
                   >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Icon className="w-3.5 h-3.5" />
-                      <span>{t.label}</span>
-                    </span>
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.label}</span>
+                    {typeof t.count === 'number' && (
+                      <span
+                        className="text-[10px] font-black px-1.5 py-0.5 rounded-full"
+                        style={{
+                          background: isActive
+                            ? 'color-mix(in srgb, var(--brand-600, #4f46e5) 16%, transparent)'
+                            : 'var(--bg-sunken)',
+                          color: isActive ? 'var(--brand-600, #4f46e5)' : 'var(--text-muted)',
+                        }}
+                      >
+                        {t.count}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -1130,7 +1339,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                     }}
                   >
                     <div className="flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-indigo-600" />
+                      <Sparkles className="w-4 h-4" style={{ color: 'var(--brand-600, #4f46e5)' }} />
                       <span className="text-xs font-black" style={{ color: 'var(--text-primary)' }}>
                         Sélectionnez un cycle préexistant de la base de données à ajouter :
                       </span>
@@ -1199,7 +1408,14 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                         }}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-black px-2 py-0.5 bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 rounded">
+                          <span
+                            className="text-[10px] font-black px-2 py-0.5 border rounded"
+                            style={{
+                              background: 'color-mix(in srgb, var(--brand-600, #4f46e5) 11%, transparent)',
+                              color: 'var(--brand-600, #4f46e5)',
+                              borderColor: 'color-mix(in srgb, var(--brand-600, #4f46e5) 24%, transparent)',
+                            }}
+                          >
                             {cyc.code}
                           </span>
                           <div className="flex items-center gap-1">
@@ -1401,7 +1617,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                             <td className="py-2.5 px-3.5 font-bold" style={{ color: 'var(--text-primary)' }}>
                               {opt?.nom || opt?.code || '—'}
                             </td>
-                            <td className="py-2.5 px-3.5 font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                            <td className="py-2.5 px-3.5 font-mono font-bold" style={{ color: 'var(--brand-600, #4f46e5)' }}>
                               {opt?.code || '—'}
                             </td>
                             <td className="py-2.5 px-3.5">
@@ -1449,6 +1665,24 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
+                  <div className="md3-segmented-btn">
+                    <button
+                      type="button"
+                      onClick={() => setRoomsViewMode('grid')}
+                      className={roomsViewMode === 'grid' ? 'active' : ''}
+                      title="Vue Cartes"
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRoomsViewMode('list')}
+                      className={roomsViewMode === 'list' ? 'active' : ''}
+                      title="Vue Liste"
+                    >
+                      <List className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                   <div className="w-44">
                     <CustomSelect
                       variant="boxed"
@@ -1479,7 +1713,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                 <div className="p-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
                   Aucune salle physique enregistrée pour ce filtre.
                 </div>
-              ) : (
+              ) : roomsViewMode === 'grid' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {paginatedSalles.map((sal, idx) => (
                     <div
@@ -1487,12 +1721,12 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                       className="p-3.5 border space-y-2"
                       style={{
                         background: 'var(--bg-sunken)',
-                        borderColor: 'var(--border)',
+                        borderColor: 'var(--border-strong, var(--border))',
                         borderRadius: 'var(--radius-md, 8px)',
                       }}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-black text-indigo-600 dark:text-indigo-400">
+                        <span className="font-mono text-xs font-black" style={{ color: 'var(--brand-600, #4f46e5)' }}>
                           {sal.codeSalle}
                         </span>
                         <div className="flex items-center gap-1">
@@ -1520,10 +1754,46 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                       <p className="text-xs font-black" style={{ color: 'var(--text-primary)' }}>{sal.nomSalle}</p>
                       <div className="flex items-center justify-between text-[11px] pt-2 border-t" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
                         <span>Capacité d'accueil</span>
-                        <span className="font-black text-indigo-600 dark:text-indigo-400">{sal.capacite} places</span>
+                        <span className="font-black" style={{ color: 'var(--brand-600, #4f46e5)' }}>{sal.capacite} places</span>
                       </div>
                     </div>
                   ))}
+                </div>
+              ) : (
+                <div className="overflow-x-auto border" style={{ borderColor: 'var(--border)', borderRadius: 'var(--radius-md, 8px)' }}>
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b text-[10.5px] font-black uppercase tracking-wider" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                        <th className="py-2.5 px-3.5">Code</th>
+                        <th className="py-2.5 px-3.5">Désignation</th>
+                        <th className="py-2.5 px-3.5">Cycle</th>
+                        <th className="py-2.5 px-3.5 text-right">Capacité</th>
+                        <th className="py-2.5 px-3.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                      {paginatedSalles.map((sal, idx) => (
+                        <tr key={sal.id || sal.codeSalle || idx} className="hover:bg-slate-500/5">
+                          <td className="py-2.5 px-3.5 font-mono font-black" style={{ color: 'var(--brand-600, #4f46e5)' }}>{sal.codeSalle}</td>
+                          <td className="py-2.5 px-3.5 font-bold" style={{ color: 'var(--text-primary)' }}>{sal.nomSalle}</td>
+                          <td className="py-2.5 px-3.5">
+                            <span className="text-[10px] font-bold px-2 py-0.5 bg-slate-500/10 rounded">{sal.cycleCode}</span>
+                          </td>
+                          <td className="py-2.5 px-3.5 text-right font-black" style={{ color: 'var(--brand-600, #4f46e5)' }}>{sal.capacite} places</td>
+                          <td className="py-2.5 px-3.5 text-right">
+                            <div className="inline-flex items-center gap-1">
+                              <button type="button" onClick={() => { setEditingRoom(sal); setShowRoomModal(true); }} className="p-1 hover:bg-slate-500/15 rounded" title="Modifier">
+                                <Edit3 className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
+                              </button>
+                              <button type="button" onClick={() => handleDeleteRoom(sal.id)} className="p-1 text-rose-500 hover:bg-rose-500/15 rounded" title="Supprimer">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
 
@@ -1759,7 +2029,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                     onClick={() => setPvModalType('PV_CLOTURE')}
                     className="btn-secondary"
                   >
-                    <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                    <FileText className="w-3.5 h-3.5" style={{ color: 'var(--brand-600, #4f46e5)' }} />
                     <span>Aperçu PV de Clôture</span>
                   </button>
                 </div>
@@ -1838,8 +2108,8 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                             key={opt.key}
                             className="flex items-center gap-2 px-2.5 py-2 border text-xs font-semibold cursor-pointer"
                             style={{
-                              background: opt.checked ? 'rgba(79,70,229,0.06)' : 'var(--bg-sunken)',
-                              borderColor: opt.checked ? '#4f46e5' : 'var(--border)',
+                              background: opt.checked ? 'color-mix(in srgb, var(--brand-600, #4f46e5) 8%, transparent)' : 'var(--bg-sunken)',
+                              borderColor: opt.checked ? 'var(--brand-600, #4f46e5)' : 'var(--border)',
                               borderRadius: 'var(--radius-md, 8px)',
                               color: 'var(--text-primary)',
                             }}
@@ -1848,7 +2118,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                               type="checkbox"
                               checked={opt.checked}
                               onChange={e => opt.set(e.target.checked)}
-                              className="accent-indigo-600"
+                              style={{ accentColor: 'var(--brand-600, #4f46e5)' }}
                             />
                             <span className="truncate">{opt.label}</span>
                           </label>
@@ -1926,7 +2196,14 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] font-black px-2 py-0.5 bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 rounded">
+                      <span
+                        className="font-mono text-[10px] font-black px-2 py-0.5 border rounded"
+                        style={{
+                          background: 'color-mix(in srgb, var(--brand-600, #4f46e5) 11%, transparent)',
+                          color: 'var(--brand-600, #4f46e5)',
+                          borderColor: 'color-mix(in srgb, var(--brand-600, #4f46e5) 24%, transparent)',
+                        }}
+                      >
                         {doc.code}
                       </span>
                       <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
