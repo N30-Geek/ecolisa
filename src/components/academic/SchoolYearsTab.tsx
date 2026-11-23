@@ -20,6 +20,7 @@ import {
 } from './SchoolYearCreateMigrateModal';
 import { SchoolYearPvModal, type SchoolYearPvType } from './SchoolYearPvModal';
 import { SmartReinscriptionModal } from './SmartReinscriptionModal';
+import { AddOptionToYearModal, type AddOptionResultSummary } from './AddOptionToYearModal';
 import { getOptionLabel } from '../../utils/options';
 import { NATIONAL_EPST_OPTIONS, OPTIONS_EPST } from '../../data/referentielEPST';
 import type {
@@ -75,6 +76,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
   const [deleteConfirmYear, setDeleteConfirmYear] = useState<AnneeScolaireConfig | null>(null);
   const [pvModalType, setPvModalType] = useState<SchoolYearPvType | null>(null);
   const [showReinscriptionModal, setShowReinscriptionModal] = useState(false);
+  const [showAddOptionWizard, setShowAddOptionWizard] = useState(false);
 
   // Salles
   const [showRoomModal, setShowRoomModal] = useState(false);
@@ -1505,11 +1507,11 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
                   </div>
                   <button
                     type="button"
-                    onClick={() => openOptionForm()}
+                    onClick={() => setShowAddOptionWizard(true)}
                     className="btn-primary"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Ajouter une Option</span>
+                    <span>Ajouter une Option (Guidé)</span>
                   </button>
                 </div>
 
@@ -2339,6 +2341,26 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
           options={displayOptions}
           salles={displaySalles}
           financialSummary={financialSummary}
+        />
+      )}
+
+      {/* ── ASSISTANT GUIDÉ AJOUT D'OPTION (OPTION → PROMOTIONS → SALLES) ── */}
+      {selectedYear && (
+        <AddOptionToYearModal
+          isOpen={showAddOptionWizard}
+          onClose={() => setShowAddOptionWizard(false)}
+          year={selectedYear}
+          existingOptions={displayOptions}
+          existingSalles={displaySalles}
+          existingClasses={yearClasses}
+          onSaved={async (summary: AddOptionResultSummary) => {
+            await loadYearsFromDb();
+            await loadSelectedYearDetails(selectedYear);
+            notify(
+              'success',
+              `Option « ${summary.optionNom} » enregistrée : ${summary.promotionsCount} promotion(s), ${summary.classesCreated} classe(s) et ${summary.roomsCreated} nouvelle(s) salle(s) créée(s).`
+            );
+          }}
         />
       )}
 
