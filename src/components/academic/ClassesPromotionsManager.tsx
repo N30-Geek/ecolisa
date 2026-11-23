@@ -66,6 +66,7 @@ import { ClassFormModal } from './ClassFormModal';
 import { RoomFormModal } from './RoomFormModal';
 import { BulkAddClassesModal } from './BulkAddClassesModal';
 import { OptionFormModal } from './OptionFormModal';
+import { AddOptionToYearModal } from './AddOptionToYearModal';
 import { OPTIONS_EPST } from '../../data/referentielEPST';
 import { showToast } from '../common/ToastNotification';
 import { uuid } from '../../utils/feeTranches';
@@ -217,6 +218,7 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
 
   // Gestion des options (Cycle & Année)
   const [isOptionModalOpen, setIsOptionModalOpen] = useState(false);
+  const [isGuidedOptionModalOpen, setIsGuidedOptionModalOpen] = useState(false);
   const [editingOption, setEditingOption] = useState<OptionConfig | null>(null);
   const [selectedCycleForOption, setSelectedCycleForOption] = useState<OptionConfig['cycleCode']>('HUMANITES');
   const [deleteOptionCode, setDeleteOptionCode] = useState<string | null>(null);
@@ -1055,6 +1057,15 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 </button>
 
                 <button
+                  onClick={() => setIsGuidedOptionModalOpen(true)}
+                  className="btn-primary"
+                  title="Ajouter une option dans des promotions et salles précises (Humanités, etc.)"
+                >
+                  <Layers className="w-4 h-4" />
+                  <span>Ajouter une Option (Humanités / Salles)</span>
+                </button>
+
+                <button
                   onClick={() => setActiveTab('passage')}
                   className="px-4 py-2.5 rounded-none text-xs font-bold flex items-center gap-2 transition-all duration-200 cursor-pointer shadow-xs hover:shadow-md active:scale-[0.97]"
                   style={{ background: 'var(--bg-sunken)', color: 'var(--text-primary)' }}
@@ -1475,15 +1486,11 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
                 )}
 
                 <button
-                  onClick={() => {
-                    setEditingOption(null);
-                    setSelectedCycleForOption('HUMANITES');
-                    setIsOptionModalOpen(true);
-                  }}
-                  className="px-4 py-2 rounded-none bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-indigo-500/20 cursor-pointer"
+                  onClick={() => setIsGuidedOptionModalOpen(true)}
+                  className="btn-primary"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Ajouter une Option</span>
+                  <span>Ajouter une Option (Promotions & Salles)</span>
                 </button>
               </div>
             </div>
@@ -2195,6 +2202,21 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
         defaultCycleCode={selectedCycleForOption}
         schoolYearNom={activeYearObj?.nom}
       />
+
+      {/* ── ASSISTANT GUIDÉ AJOUT D'OPTION (OPTION → PROMOTIONS → SALLES PHYSIQUES) ── */}
+      {activeYearObj && (
+        <AddOptionToYearModal
+          isOpen={isGuidedOptionModalOpen}
+          onClose={() => setIsGuidedOptionModalOpen(false)}
+          year={activeYearObj}
+          existingOptions={currentYearOptions}
+          existingSalles={salles}
+          existingClasses={classes.filter(c => !c.schoolYearId || c.schoolYearId === activeYearObj.id)}
+          onSaved={async () => {
+            await loadData();
+          }}
+        />
+      )}
 
       {/* ── MODALE RECONDUCTION DE STRUCTURE SCOLAIRE ── */}
       {isReconductModalOpen && createPortal(

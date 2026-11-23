@@ -53,7 +53,7 @@ import { getInvoicePaid, getInvoiceStatus, getInvoiceTotal, round2 } from '../ut
 import { getNextUnpaidDueTranche, getTranchesForFee } from '../utils/feeTranches';
 import { normalizeAccessCycle, normalizeRole, expandMaternellePrimaireScope, canAccessMaternelleAndPrimaire, canEditPersonalInfo, canManageCashExpense } from '../utils/permissions';
 import { OFFICIAL_EPST_COURSES } from '../data/referentielEpstData';
-import { normalizeOptionCode, getStudentOption } from '../utils/options';
+import { normalizeOptionCode, getStudentOption, hydrateCustomOptionLabels } from '../utils/options';
 
 export type DepenseCaisse = OperationCaisse;
 
@@ -1007,6 +1007,7 @@ export class LocalDatabaseService {
       periodes: safeParseArrayProp(y.periodes),
       fraisAnnexes: safeParseArrayProp(y.fraisAnnexes),
     }));
+    parsed.forEach(y => hydrateCustomOptionLabels(y.options));
     schoolYearsCache = { data: parsed, ts: Date.now() };
     return parsed;
   }

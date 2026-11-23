@@ -736,11 +736,46 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
   );
 
   // Options d'études configurées pour l'année et le cycle sélectionnés
+  // Fusionne : options de l'année + options portées par les classes de ce cycle + options globales de l'école (Humanités)
   const availableOptions = useMemo<OptionConfig[]>(() => {
     if (!activeSchoolYear) return [];
-    const configured = (activeSchoolYear.options || []).filter(o => o.cycleCode === formData.cycleId);
-    if (configured.length > 0) return configured;
-    // Fallback sur les options EPST classiques si aucune n'est configurée
+    const map = new Map<string, OptionConfig>();
+
+    // 1. Options directement configurées sur l'année scolaire pour ce cycle
+    (activeSchoolYear.options || [])
+      .filter(o => o && o.code && o.cycleCode === formData.cycleId)
+      .forEach(o => {
+        const key = o.code.toUpperCase();
+        map.set(key, { ...o, nom: o.nom || getOptionLabel(o.code) });
+      });
+
+    // 2. Options portées par les classes existantes de cette année & ce cycle
+    classesList
+      .filter(c =>
+        (!formData.cycleId || c.cycleId === formData.cycleId || c.cycleCode === formData.cycleId) &&
+        (!formData.schoolYearId || c.schoolYearId === formData.schoolYearId)
+      )
+      .forEach(c => {
+        const codes = Array.from(new Set([c.optionCode, ...(Array.isArray(c.options) ? c.options : [])].filter(Boolean) as string[]));
+        codes.forEach(rawCode => {
+          if (rawCode === 'TRONC_COMMUN' || rawCode === 'ALL') return;
+          const key = rawCode.toUpperCase();
+          if (!map.has(key)) {
+            map.set(key, {
+              id: `cls_opt_${key}`,
+              code: rawCode,
+              nom: getOptionLabel(rawCode),
+              cycleCode: (formData.cycleId || 'HUMANITES') as OptionConfig['cycleCode'],
+            });
+          }
+        });
+      });
+
+    if (map.size > 0) {
+      return Array.from(map.values()).sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
+    }
+
+    // Fallback sur les options EPST classiques pour les Humanités si aucune n'est encore configurée
     if (formData.cycleId !== 'HUMANITES') return [];
     return OPTION_EPST_OPTIONS.map(o => ({
       id: o.value,
@@ -748,7 +783,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationPageProps> = 
       nom: o.label,
       cycleCode: 'HUMANITES' as OptionConfig['cycleCode'],
     }));
-  }, [activeSchoolYear, formData.cycleId]);
+  }, [activeSchoolYear, formData.cycleId, formData.schoolYearId, classesList]);
 
   const cycleHasOptions = availableOptions.length > 0;
   const optionOptions = useMemo<SelectOption[]>(

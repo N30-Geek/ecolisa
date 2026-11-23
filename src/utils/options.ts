@@ -1,6 +1,64 @@
 import { EPST_SECTIONS_OPTIONS } from '../data/referentielEpstData';
-import { NATIONAL_EPST_OPTIONS } from '../data/referentielEPST';
+import { NATIONAL_EPST_OPTIONS, OPTIONS_EPST } from '../data/referentielEPST';
 import type { Eleve, ClasseScolaire } from '../types';
+
+const CUSTOM_OPTION_LABELS_KEY = 'ecolisa_custom_option_labels';
+const customOptionLabels = new Map<string, string>();
+
+// Charge les libellés d'options personnalisées enregistrées localement
+try {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    const raw = window.localStorage.getItem(CUSTOM_OPTION_LABELS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        Object.entries(parsed).forEach(([k, v]) => {
+          if (typeof v === 'string' && v.trim()) customOptionLabels.set(k.toUpperCase(), v.trim());
+        });
+      }
+    }
+  }
+} catch {
+  // ignore storage errors
+}
+
+export function registerCustomOptionLabel(code: string, label: string) {
+  const k = (code || '').trim().toUpperCase();
+  const v = (label || '').trim();
+  if (!k || !v) return;
+  customOptionLabels.set(k, v);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const obj: Record<string, string> = {};
+      customOptionLabels.forEach((val, key) => { obj[key] = val; });
+      window.localStorage.setItem(CUSTOM_OPTION_LABELS_KEY, JSON.stringify(obj));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function hydrateCustomOptionLabels(options?: { code?: string; nom?: string }[] | null) {
+  if (!Array.isArray(options)) return;
+  let changed = false;
+  for (const o of options) {
+    const k = (o?.code || '').trim().toUpperCase();
+    const v = (o?.nom || '').trim();
+    if (k && v && customOptionLabels.get(k) !== v) {
+      customOptionLabels.set(k, v);
+      changed = true;
+    }
+  }
+  if (changed) {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const obj: Record<string, string> = {};
+        customOptionLabels.forEach((val, key) => { obj[key] = val; });
+        window.localStorage.setItem(CUSTOM_OPTION_LABELS_KEY, JSON.stringify(obj));
+      }
+    } catch {}
+  }
+}
 
 /**
  * Carte de normalisation des libellés / codes d'options vers le code officiel EPST.
@@ -116,10 +174,16 @@ export function normalizeOptionCode(value?: string | null): string | undefined {
 
 export function getOptionLabel(value?: string | null): string {
   if (!value) return '—';
+  const rawUpper = value.trim().toUpperCase();
+  if (customOptionLabels.has(rawUpper)) return customOptionLabels.get(rawUpper)!;
   const code = normalizeOptionCode(value) || value;
-  const national = NATIONAL_EPST_OPTIONS.find(o => o.code === code || o.code === value);
+  const codeUpper = code.toUpperCase();
+  if (customOptionLabels.has(codeUpper)) return customOptionLabels.get(codeUpper)!;
+  const epst = OPTIONS_EPST.find(o => o.code === codeUpper || o.code === rawUpper);
+  if (epst) return epst.nom;
+  const national = NATIONAL_EPST_OPTIONS.find(o => o.code === codeUpper || o.code === rawUpper);
   if (national) return national.label;
-  const opt = EPST_SECTIONS_OPTIONS.find(o => o.value === code);
+  const opt = EPST_SECTIONS_OPTIONS.find(o => o.value === codeUpper || o.value === rawUpper);
   return opt?.label || value;
 }
 

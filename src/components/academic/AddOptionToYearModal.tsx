@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { LocalDatabaseService, emitDataChanged } from '../../services/localDatabase';
 import { OPTIONS_EPST } from '../../data/referentielEPST';
+import { registerCustomOptionLabel } from '../../utils/options';
 import type {
   AnneeScolaireConfig,
   ClasseScolaire,
@@ -341,6 +342,30 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
         options: updatedOptions,
         salles: [...currentSalles, ...newRoomsToAppend],
       });
+
+      // 3b. Propager l'option globalement (school_config.selectedOptions + registre des libellés)
+      // pour visibilité immédiate dans Inscriptions, Cotation, Bulletins, Horaires & Documents
+      registerCustomOptionLabel(normalizedCode, trimmedNom);
+      try {
+        const existingCfg = await LocalDatabaseService.getConfig('school_config');
+        const cfgObj = existingCfg && typeof existingCfg === 'object' ? { ...existingCfg } : {};
+        const prevSelected: string[] = Array.isArray(cfgObj.selectedOptions) ? cfgObj.selectedOptions : [];
+        if (!prevSelected.includes(normalizedCode)) {
+          cfgObj.selectedOptions = [...prevSelected, normalizedCode];
+        }
+        const prevCustom: Record<string, string> =
+          cfgObj.customOptionLabels && typeof cfgObj.customOptionLabels === 'object'
+            ? { ...cfgObj.customOptionLabels }
+            : {};
+        prevCustom[normalizedCode] = trimmedNom;
+        cfgObj.customOptionLabels = prevCustom;
+        await LocalDatabaseService.setConfig('school_config', cfgObj);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('ecolisa:config:change'));
+        }
+      } catch {
+        // non bloquant
+      }
 
       // 4. Journal d'audit
       try {
