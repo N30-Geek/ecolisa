@@ -6,7 +6,8 @@ import {
   PenLine, ListFilter,
 } from 'lucide-react';
 import { LocalDatabaseService, emitDataChanged } from '../../services/localDatabase';
-import { OPTIONS_EPST } from '../../data/referentielEPST';
+import { useSchoolConfig } from '../../hooks/useSchoolConfig';
+import { NATIONAL_EPST_OPTIONS } from '../../data/referentielEPST';
 import { registerCustomOptionLabel } from '../../utils/options';
 import type {
   AnneeScolaireConfig,
@@ -105,12 +106,13 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
   existingClasses,
   onSaved,
 }) => {
+  const { config } = useSchoolConfig();
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
-  // Étape 1 : Choix de l'option (Catalogue EPST ou Saisie manuelle)
+  // Étape 1 : Choix de l'option (Catalogue national EPST identique à l'onboarding ou Saisie manuelle)
   const [inputMode, setInputMode] = useState<'CATALOG' | 'MANUAL'>('CATALOG');
   const [catalogSearch, setCatalogSearch] = useState('');
-  const [filiereFilter, setFiliereFilter] = useState<'ALL' | 'GENERALES' | 'TECHNIQUES' | 'PROFESSIONNELLES'>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [selectedCode, setSelectedCode] = useState('');
   const [selectedNom, setSelectedNom] = useState('');
   const [cycleCode, setCycleCode] = useState<OptionConfig['cycleCode']>('HUMANITES');
@@ -128,7 +130,7 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
     setStep(1);
     setInputMode('CATALOG');
     setCatalogSearch('');
-    setFiliereFilter('ALL');
+    setCategoryFilter('ALL');
     setSelectedCode('');
     setSelectedNom('');
     setCycleCode('HUMANITES');
@@ -148,18 +150,65 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
     [existingOptions]
   );
 
+  const onboardingCodesSet = useMemo(() => {
+    const arr = Array.isArray((config as any)?.selectedOptions) ? ((config as any).selectedOptions as string[]) : [];
+    return new Set(arr.map(c => String(c || '').toUpperCase()));
+  }, [config]);
+
+  // Catalogue unifié identique à l'onboarding : NATIONAL_EPST_OPTIONS (53+ options) + options sur-mesure de school_config
+  const fullCatalog = useMemo(() => {
+    const list = NATIONAL_EPST_OPTIONS.map(o => ({
+      code: o.code,
+      nom: o.label,
+      cite: o.cite,
+      category: o.category,
+      fromOnboarding: onboardingCodesSet.has(o.code.toUpperCase()),
+    }));
+    const seen = new Set(list.map(o => o.code.toUpperCase()));
+
+    const customLabels = (config as any)?.customOptionLabels;
+    if (customLabels && typeof customLabels === 'object') {
+      Object.entries(customLabels).forEach(([code, label]) => {
+        const up = code.toUpperCase();
+        if (!seen.has(up) && typeof label === 'string' && label.trim()) {
+          seen.add(up);
+          list.unshift({
+            code: up,
+            nom: label.trim(),
+            cite: 'Perso',
+            category: 'Sur-mesure',
+            fromOnboarding: onboardingCodesSet.has(up),
+          });
+        }
+      });
+    }
+
+    // Place les options sélectionnées lors de l'onboarding en tête pour accès immédiat
+    return list.sort((a, b) => Number(b.fromOnboarding) - Number(a.fromOnboarding));
+  }, [config, onboardingCodesSet]);
+
+  const categoriesList = useMemo(() => {
+    const cats = Array.from(new Set(fullCatalog.map(o => o.category)));
+    return [
+      { id: 'ALL', label: `Toutes (${fullCatalog.length})` },
+      ...(onboardingCodesSet.size > 0 ? [{ id: 'ONBOARDING', label: `Onboarding (${onboardingCodesSet.size})` }] : []),
+      ...cats.map(c => ({ id: c, label: c })),
+    ];
+  }, [fullCatalog, onboardingCodesSet]);
+
   const filteredCatalog = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
-    return OPTIONS_EPST.filter(o => {
-      if (filiereFilter !== 'ALL' && o.filiere !== filiereFilter) return false;
+    return fullCatalog.filter(o => {
+      if (categoryFilter === 'ONBOARDING' && !o.fromOnboarding) return false;
+      if (categoryFilter !== 'ALL' && categoryFilter !== 'ONBOARDING' && o.category !== categoryFilter) return false;
       if (!q) return true;
       return (
         o.nom.toLowerCase().includes(q) ||
         o.code.toLowerCase().includes(q) ||
-        (o.description || '').toLowerCase().includes(q)
+        o.category.toLowerCase().includes(q)
       );
     });
-  }, [catalogSearch, filiereFilter]);
+  }, [fullCatalog, catalogSearch, categoryFilter]);
 
   const selectedPromotions = useMemo(
     () => promotions.filter(p => p.selected),
@@ -545,7 +594,7 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
                   >
                     <span className="inline-flex items-center gap-1.5">
                       <ListFilter className="w-3.5 h-3.5" />
-                      <span>Catalogue Prédéfini EPST ({OPTIONS_EPST.length})</span>
+                      <span>Catalogue National EPST ({fullCatalog.length})</span>
                     </span>
                   </button>
                   <button
@@ -577,33 +626,30 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
 
               {inputMode === 'CATALOG' ? (
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <div className="relative flex-1 min-w-[220px]">
+                  <div className="space-y-2">
+                    <div className="relative w-full">
                       <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                       <input
                         type="text"
                         value={catalogSearch}
                         onChange={e => setCatalogSearch(e.target.value)}
-                        placeholder="Rechercher une option (ex : Mathématiques, Biologie, Comptabilité, Électricité, Pédagogie...)"
+                        placeholder="Rechercher parmi les 50+ options EPST (ex : Math-Physique, Biologie, Pédagogie, Commerciale, Santé, Électricité...)"
                         className="input w-full"
                         style={{ paddingLeft: '34px' }}
                         autoFocus
                       />
                     </div>
-                    <div className="flex items-center gap-1 flex-wrap">
-                      {[
-                        { id: 'ALL' as const, label: 'Toutes' },
-                        { id: 'GENERALES' as const, label: 'Générales' },
-                        { id: 'TECHNIQUES' as const, label: 'Techniques' },
-                        { id: 'PROFESSIONNELLES' as const, label: 'Pro' },
-                      ].map(f => (
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                      {categoriesList.map(cat => (
                         <button
-                          key={f.id}
+                          key={cat.id}
                           type="button"
-                          onClick={() => setFiliereFilter(f.id)}
-                          className={filiereFilter === f.id ? 'btn-primary !py-1.5 !px-3 text-[11px]' : 'btn-secondary !py-1.5 !px-3 text-[11px]'}
+                          onClick={() => setCategoryFilter(cat.id)}
+                          className={`whitespace-nowrap shrink-0 ${
+                            categoryFilter === cat.id ? 'btn-primary !py-1 !px-2.5 text-[11px]' : 'btn-secondary !py-1 !px-2.5 text-[11px]'
+                          }`}
                         >
-                          {f.label}
+                          {cat.label}
                         </button>
                       ))}
                     </div>
@@ -644,13 +690,20 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
                             <span className="font-mono text-[10px] font-bold" style={{ color: 'var(--brand-600, #4f46e5)' }}>
                               {opt.code}
                             </span>
-                            <span className="text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-500/10" style={{ color: 'var(--text-muted)' }}>
-                              {alreadyInYear ? 'Déjà ajoutée' : opt.filiere}
-                            </span>
+                            <div className="flex items-center gap-1">
+                              {opt.fromOnboarding && (
+                                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                  Onboarding
+                                </span>
+                              )}
+                              <span className="text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-500/10" style={{ color: 'var(--text-muted)' }}>
+                                {alreadyInYear ? 'Déjà ajoutée' : opt.category}
+                              </span>
+                            </div>
                           </div>
                         </button>
                       );
