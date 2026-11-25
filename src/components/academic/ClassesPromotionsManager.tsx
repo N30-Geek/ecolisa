@@ -1002,30 +1002,38 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
     <div className="space-y-6 animate-fade-in select-none">
       {/* ── EN-TÊTE PRINCIPAL & STATISTIQUES GLOBALES ── */}
       <div
-        className="p-6 rounded-none border-0 shadow-lg shadow-indigo-500/5 dark:shadow-slate-950/40 transition-all duration-300"
-        style={{ background: 'var(--bg-surface)' }}
+        className="p-5 md3-card space-y-5"
+        style={{ borderColor: 'var(--border-strong, var(--border))' }}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-3 flex-wrap">
-              <div className="p-3 rounded-none bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white shrink-0 shadow-md shadow-indigo-500/30">
-                <School className="w-6 h-6 text-white" />
-              </div>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-                  Gestion des Classes, Options & Promotions
-                </h1>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-                  Architecture académique EPST RDC · Options & sections par année · Délibération & passage annuel
-                </p>
-              </div>
+          <div className="flex items-center gap-3.5">
+            <div
+              className="w-11 h-11 flex items-center justify-center border shrink-0"
+              style={{
+                borderRadius: 'var(--radius-md, 8px)',
+                background: 'color-mix(in srgb, var(--brand-600, #4f46e5) 12%, transparent)',
+                color: 'var(--brand-600, #4f46e5)',
+                borderColor: 'color-mix(in srgb, var(--brand-600, #4f46e5) 28%, transparent)',
+              }}
+            >
+              <School className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-black tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                Gestion des Classes, Options & Promotions
+              </h1>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Architecture académique EPST RDC · Options & sections par année · Délibération & passage annuel
+              </p>
             </div>
           </div>
 
           {/* Sélecteur d'Année Scolaire & Actions */}
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="w-64">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="w-56">
               <CustomSelect
+                variant="boxed"
+                size="sm"
                 options={schoolYearSelectOptions}
                 value={selectedYearId}
                 onChange={val => setSelectedYearId(val)}
@@ -1036,42 +1044,44 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
             {!isTeacher && (
               <>
                 <button
+                  type="button"
                   onClick={() => setIsReconductModalOpen(true)}
-                  className="px-3.5 py-2.5 rounded-none border text-xs font-bold flex items-center gap-2 transition-all duration-200 cursor-pointer shadow-xs hover:shadow-md hover:bg-slate-500/10 active:scale-[0.97]"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                  className="btn-secondary"
                   title="Dupliquer la structure des classes et options vers une nouvelle année"
                 >
-                  <Copy className="w-4 h-4 text-indigo-500" />
-                  <span>Reconduire structure</span>
+                  <Copy className="w-3.5 h-3.5" style={{ color: 'var(--brand-600, #4f46e5)' }} />
+                  <span>Reconduire</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     setEditingClass(null);
                     setIsBulkAddModalOpen(true);
                   }}
-                  className="px-4 py-2.5 rounded-none bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white text-xs font-bold shadow-md shadow-indigo-500/25 hover:shadow-lg hover:shadow-indigo-500/35 flex items-center gap-2 transition-all duration-200 cursor-pointer"
+                  className="btn-secondary"
                 >
-                  <Plus className="w-4 h-4 text-white" />
+                  <Plus className="w-3.5 h-3.5" style={{ color: 'var(--brand-600, #4f46e5)' }} />
                   <span>Créer une Promotion</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => setIsGuidedOptionModalOpen(true)}
                   className="btn-primary"
                   title="Ajouter une option dans des promotions et salles précises (Humanités, etc.)"
                 >
-                  <Layers className="w-4 h-4" />
-                  <span>Ajouter une Option (Humanités / Salles)</span>
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Ajouter une Option</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => setActiveTab('passage')}
-                  className="px-4 py-2.5 rounded-none text-xs font-bold flex items-center gap-2 transition-all duration-200 cursor-pointer shadow-xs hover:shadow-md active:scale-[0.97]"
-                  style={{ background: 'var(--bg-sunken)', color: 'var(--text-primary)' }}
+                  className="btn-secondary"
                 >
-                  <RefreshCw className="w-4 h-4 text-indigo-500" />
-                  <span>Passage de Promotion</span>
+                  <RefreshCw className="w-3.5 h-3.5" style={{ color: 'var(--brand-600, #4f46e5)' }} />
+                  <span>Passage</span>
                 </button>
               </>
             )}
@@ -1079,74 +1089,124 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
         </div>
 
         {/* BANDEAU DES KPI CARDS */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 mt-6 border-t border-slate-100 dark:border-slate-800/40">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
           {/* Card 1: Total Classes */}
-          <div className="p-4 rounded-none border-0 shadow-sm hover:shadow-md transition-all duration-200 space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Classes</span>
-            <div className="flex items-center justify-between">
-              <span className="text-2xl font-semibold text-indigo-600 dark:text-indigo-400">{filteredClasses.length}</span>
-              <BookOpen className="w-4.5 h-4.5 text-indigo-500/60" />
+          <div
+            className="p-3.5 border flex items-start justify-between gap-2"
+            style={{
+              background: 'var(--bg-sunken)',
+              borderColor: 'var(--border)',
+              borderRadius: 'var(--radius-md, 8px)',
+            }}
+          >
+            <div className="min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Total Classes</span>
+              <p className="text-xl font-black mt-0.5" style={{ color: 'var(--brand-600, #4f46e5)' }}>{filteredClasses.length}</p>
+              <p className="text-[10.5px] truncate" style={{ color: 'var(--text-muted)' }}>
+                {selectedYearId === 'ALL' ? 'Toutes les années' : `Année ${activeYearObj?.nom || ''}`}
+              </p>
             </div>
-            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">
-              {selectedYearId === 'ALL' ? 'Toutes les années' : `Année ${activeYearObj?.nom || ''}`}
-            </p>
+            <div
+              className="w-8 h-8 flex items-center justify-center shrink-0 border"
+              style={{
+                borderRadius: 'var(--radius-sm, 6px)',
+                background: 'color-mix(in srgb, var(--brand-600, #4f46e5) 11%, transparent)',
+                borderColor: 'color-mix(in srgb, var(--brand-600, #4f46e5) 24%, transparent)',
+                color: 'var(--brand-600, #4f46e5)',
+              }}
+            >
+              <BookOpen className="w-4 h-4" />
+            </div>
           </div>
 
           {/* Card 2: Effectif Global */}
-          <div className="p-4 rounded-none border-0 shadow-sm hover:shadow-md transition-all duration-200 space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Élèves Inscrits</span>
-            <div className="flex items-center justify-between">
-              <span className="text-2xl font-semibold text-emerald-600 dark:text-emerald-400">{totalEnrolled}</span>
-              <Users className="w-4.5 h-4.5 text-emerald-500/60" />
+          <div
+            className="p-3.5 border flex items-start justify-between gap-2"
+            style={{
+              background: 'var(--bg-sunken)',
+              borderColor: 'var(--border)',
+              borderRadius: 'var(--radius-md, 8px)',
+            }}
+          >
+            <div className="min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Élèves Inscrits</span>
+              <p className="text-xl font-black mt-0.5 text-emerald-600 dark:text-emerald-400">{totalEnrolled}</p>
+              <p className="text-[10.5px] truncate" style={{ color: 'var(--text-muted)' }}>Capacité : {totalCapacity} places</p>
             </div>
-            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">Capacité totale : {totalCapacity}</p>
+            <div className="w-8 h-8 flex items-center justify-center shrink-0 border bg-emerald-500/10 border-emerald-500/25 text-emerald-600" style={{ borderRadius: 'var(--radius-sm, 6px)' }}>
+              <Users className="w-4 h-4" />
+            </div>
           </div>
 
           {/* Card 3: Taux d'occupation */}
-          <div className="p-4 rounded-none border-0 shadow-sm hover:shadow-md transition-all duration-200 space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Occupation Salles</span>
+          <div
+            className="p-3.5 border space-y-1.5"
+            style={{
+              background: 'var(--bg-sunken)',
+              borderColor: 'var(--border)',
+              borderRadius: 'var(--radius-md, 8px)',
+            }}
+          >
             <div className="flex items-center justify-between">
-              <span className="text-2xl font-semibold text-sky-600 dark:text-sky-400">{occupancyRate}%</span>
-              <Building className="w-4.5 h-4.5 text-sky-500/60" />
+              <span className="text-[10px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Occupation Salles</span>
+              <span className="text-sm font-black text-sky-600 dark:text-sky-400">{occupancyRate}%</span>
             </div>
-            <div className="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-none overflow-hidden mt-1">
+            <div className="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
               <div
-                className={`h-full rounded-none transition-all duration-500 ${occupancyRate > 90 ? 'bg-amber-500' : 'bg-sky-500'}`}
+                className={`h-full rounded-full transition-all duration-500 ${occupancyRate > 90 ? 'bg-amber-500' : 'bg-sky-500'}`}
                 style={{ width: `${Math.min(100, occupancyRate)}%` }}
               />
             </div>
+            <p className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>{salles.length} salle(s) physique(s)</p>
           </div>
 
           {/* Card 4: Options Configurées */}
-          <div className="p-4 rounded-none border-0 shadow-sm hover:shadow-md transition-all duration-200 space-y-1.5" style={{ background: 'var(--bg-sunken)' }}>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Options EPST Actives</span>
-            <div className="flex items-center justify-between">
-              <span className="text-2xl font-semibold text-indigo-600 dark:text-indigo-400">
+          <div
+            className="p-3.5 border flex items-start justify-between gap-2"
+            style={{
+              background: 'var(--bg-sunken)',
+              borderColor: 'var(--border)',
+              borderRadius: 'var(--radius-md, 8px)',
+            }}
+          >
+            <div className="min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Options EPST Actives</span>
+              <p className="text-xl font-black mt-0.5" style={{ color: 'var(--brand-600, #4f46e5)' }}>
                 {currentYearOptions.filter(o => o.actif !== false).length}
-              </span>
-              <Layers className="w-4.5 h-4.5 text-indigo-500/60" />
+              </p>
+              <p className="text-[10.5px] truncate" style={{ color: 'var(--text-muted)' }}>
+                Sur {currentYearOptions.length} configurée(s)
+              </p>
             </div>
-            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">
-              Sur {currentYearOptions.length} option(s) configurée(s)
-            </p>
+            <div
+              className="w-8 h-8 flex items-center justify-center shrink-0 border"
+              style={{
+                borderRadius: 'var(--radius-sm, 6px)',
+                background: 'color-mix(in srgb, var(--brand-600, #4f46e5) 11%, transparent)',
+                borderColor: 'color-mix(in srgb, var(--brand-600, #4f46e5) 24%, transparent)',
+                color: 'var(--brand-600, #4f46e5)',
+              }}
+            >
+              <Layers className="w-4 h-4" />
+            </div>
           </div>
         </div>
       </div>
 
-      {/* ── BARRE DE NAVIGATION INTERNE & FILTRES DE CYCLES ── */}
+      {/* ── BARRE DE NAVIGATION INTERNE (SOUS-ONGLETS PRO) & FILTRES DE CYCLES ── */}
       <div
-        className="p-3 rounded-none border shadow-xs space-y-3 transition-colors"
-        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+        className="md3-card overflow-hidden"
+        style={{ borderColor: 'var(--border-strong, var(--border))' }}
       >
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b" style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}>
           {/* Onglets Principaux */}
-          <div className="flex items-center gap-1.5 p-1 rounded-none bg-slate-500/10 w-full sm:w-auto overflow-x-auto">
+          <div className="flex items-center overflow-x-auto">
             {(isTeacher
               ? [{ id: 'promotions', label: 'Mes Classes Assignées', icon: School }]
               : [
                   { id: 'promotions', label: 'Classes & Promotions', icon: School },
-                  { id: 'cycles', label: 'Structure des Cycles & Options EPST', icon: Layers },
-                  { id: 'passage', label: 'Passage & Délibération Annuelle', icon: RefreshCw },
+                  { id: 'cycles', label: 'Cycles & Options EPST', icon: Layers },
+                  { id: 'passage', label: 'Passage & Délibération', icon: RefreshCw },
                   { id: 'locaux', label: 'Salles & Locaux', icon: Building },
                 ]
             ).map(t => {
@@ -1155,12 +1215,17 @@ export const ClassesPromotionsManager: React.FC<ClassesPromotionsManagerProps> =
               return (
                 <button
                   key={t.id}
+                  type="button"
+                  data-no-radius="true"
                   onClick={() => setActiveTab(t.id as any)}
-                  className={`px-3.5 py-1.5 rounded-none text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-                    isActive
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-500/10'
-                  }`}
+                  className="px-4 py-3 text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap border-b-[2.5px] shrink-0"
+                  style={{
+                    borderBottomColor: isActive ? 'var(--brand-600, #4f46e5)' : 'transparent',
+                    color: isActive ? 'var(--brand-600, #4f46e5)' : 'var(--text-secondary)',
+                    background: isActive
+                      ? 'color-mix(in srgb, var(--brand-600, #4f46e5) 7%, transparent)'
+                      : 'transparent',
+                  }}
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{t.label}</span>

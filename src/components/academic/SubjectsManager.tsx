@@ -29,6 +29,8 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { LocalDatabaseService } from '../../services/localDatabase';
+import { getOptionLabel, normalizeOptionCode } from '../../utils/options';
+import type { AnneeScolaireConfig } from '../../types';
 import type { Discipline, MembrePersonnel, GroupeActiviteMaternelle, ClasseScolaire } from '../../types';
 import { formatClassSelectOptions } from '../../utils/academicContext';
 import { CustomSelect } from '../common/CustomSelect';
@@ -101,6 +103,7 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
   const [subjectsList, setSubjectsList] = useState<Discipline[]>([]);
   const [staffList, setStaffList] = useState<MembrePersonnel[]>([]);
   const [classes, setClasses] = useState<ClasseScolaire[]>([]);
+  const [schoolYears, setSchoolYears] = useState<AnneeScolaireConfig[]>([]);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [currentStaff, setCurrentStaff] = useState<MembrePersonnel | null>(null);
   const [onlyMyCourses, setOnlyMyCourses] = useState<boolean>(false);
@@ -176,14 +179,16 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
     try {
       const user = LocalDatabaseService.getCurrentUser();
       setCurrentUser(user);
-      const [subjects, staff, classList] = await Promise.all([
+      const [subjects, staff, classList, yearsList] = await Promise.all([
         LocalDatabaseService.getSubjects(),
         LocalDatabaseService.getStaff(),
         LocalDatabaseService.getClasses(),
+        LocalDatabaseService.getSchoolYears().catch(() => [] as AnneeScolaireConfig[]),
       ]);
       setSubjectsList(subjects || []);
       setStaffList(staff || []);
       setClasses(classList || []);
+      setSchoolYears(Array.isArray(yearsList) ? yearsList : []);
 
       if (user) {
         const userFullName = (user.nom || '').toLowerCase().trim();
@@ -208,6 +213,46 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
   useEffect(() => {
     loadData();
   }, [activeSchoolYear]);
+
+  // Synchronisation automatique dès qu'une option, classe ou matière est ajoutée
+  useEffect(() => {
+    const onChanged = (e: Event) => {
+      const entity = (e as CustomEvent)?.detail?.entity;
+      if (!entity || entity === 'subjects' || entity === 'schoolYears' || entity === 'classes') {
+        loadData();
+      }
+    };
+    window.addEventListener('ecolisa:data-changed', onChanged);
+    return () => window.removeEventListener('ecolisa:data-changed', onChanged);
+  }, [activeSchoolYear]);
+
+  // Liste dynamique des options (options des années scolaires + classes + matières + référentiel EPST)
+  const dynamicOptionChoices = useMemo(() => {
+    const map = new Map<string, string>();
+    map.set('ALL', 'Toutes les Options / Sections');
+    map.set('TRONC_COMMUN', 'Tronc Commun');
+
+    schoolYears.forEach(y => {
+      (Array.isArray(y?.options) ? y.options : []).forEach(o => {
+        if (o?.code) map.set(o.code, o.nom || getOptionLabel(o.code));
+      });
+    });
+    classes.forEach(c => {
+      if (c?.optionCode && c.optionCode !== 'TRONC_COMMUN' && !map.has(c.optionCode)) {
+        map.set(c.optionCode, getOptionLabel(c.optionCode));
+      }
+    });
+    subjectsList.forEach(s => {
+      if (s?.optionCode && s.optionCode !== 'TRONC_COMMUN' && !map.has(s.optionCode)) {
+        map.set(s.optionCode, getOptionLabel(s.optionCode));
+      }
+    });
+    EPST_SECTIONS_OPTIONS.forEach(o => {
+      if (!map.has(o.value)) map.set(o.value, o.label);
+    });
+
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [schoolYears, classes, subjectsList]);
 
   // Options du personnel enseignant
   const teacherOptions = useMemo(() => {
@@ -254,7 +299,15 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
         }
       }
       if (cycleFilter !== 'ALL' && s.cycleCode && s.cycleCode !== cycleFilter) return false;
-      if (optionFilter !== 'ALL' && s.optionCode && s.optionCode !== optionFilter) return false;
+      if (optionFilter !== 'ALL' && s.optionCode) {
+        const subOpt = s.optionCode.toUpperCase();
+        const filtOpt = optionFilter.toUpperCase();
+        const exactMatch = subOpt === filtOpt;
+        const normMatch =
+          normalizeOptionCode(subOpt) === normalizeOptionCode(filtOpt) &&
+          subOpt !== 'TRONC_COMMUN';
+        if (!exactMatch && !normMatch) return false;
+      }
       if (niveauFilter && s.niveau && s.niveau !== niveauFilter) return false;
       if (teacherFilter !== 'ALL') {
         if (teacherFilter === 'NON_ASSIGNE') {
@@ -751,7 +804,7 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
             <CustomSelect
               value={optionFilter}
               onChange={setOptionFilter}
-              options={EPST_SECTIONS_OPTIONS}
+              options={dynamicOptionChoices}
               placeholder="Section / Option"
               disabled={cycleFilter === 'MATERNELLE' || cycleFilter === 'PRIMAIRE' || cycleFilter === 'SECONDAIRE_CTEB'}
             />
@@ -1159,7 +1212,7 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
                   <CustomSelect
                     value={formData.optionCode}
                     onChange={(v) => setFormData({ ...formData, optionCode: v })}
-                    options={EPST_SECTIONS_OPTIONS.filter((o) => o.value !== 'ALL')}
+                    options={dynamicOptionChoices.filter((o) => o.value !== 'ALL')}
                     disabled={formData.cycleCode === 'MATERNELLE' || formData.cycleCode === 'PRIMAIRE' || formData.cycleCode === 'SECONDAIRE_CTEB'}
                   />
                 </div>

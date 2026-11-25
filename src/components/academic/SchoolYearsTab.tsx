@@ -2358,7 +2358,7 @@ export const SchoolYearsTab: React.FC<SchoolYearsTabProps> = ({ activeSchoolYear
             await loadSelectedYearDetails(selectedYear);
             notify(
               'success',
-              `Option « ${summary.optionNom} » enregistrée : ${summary.promotionsCount} promotion(s), ${summary.classesCreated} classe(s) et ${summary.roomsCreated} nouvelle(s) salle(s) créée(s).`
+              `Option « ${summary.optionNom} » enregistrée : ${summary.promotionsCount} promotion(s), ${summary.classesCreated} classe(s), ${summary.roomsCreated} salle(s) et ${summary.subjectsCreated} cours EPST généré(s).`
             );
           }}
         />

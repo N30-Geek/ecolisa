@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { LocalDatabaseService, emitDataChanged } from '../../services/localDatabase';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
-import { NATIONAL_EPST_OPTIONS } from '../../data/referentielEPST';
+import { NATIONAL_EPST_OPTIONS, getDisciplinesOfficialEPST } from '../../data/referentielEPST';
 import { registerCustomOptionLabel } from '../../utils/options';
 import type {
   AnneeScolaireConfig,
@@ -32,6 +32,7 @@ export interface AddOptionResultSummary {
   promotionsCount: number;
   classesCreated: number;
   roomsCreated: number;
+  subjectsCreated: number;
 }
 
 interface AddOptionToYearModalProps {
@@ -120,6 +121,7 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
   // Étape 2 & 3 : Promotions + Nombre & Choix des salles physiques
   const [promotions, setPromotions] = useState<PromotionConfigItem[]>(() => buildInitialPromotions('HUMANITES'));
   const [customPromoLabel, setCustomPromoLabel] = useState('');
+  const [autoSeedSubjects, setAutoSeedSubjects] = useState<boolean>(true);
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -328,6 +330,7 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
       existingSalles.forEach(s => { if (s?.id) salleById.set(s.id, s); });
 
       const newRoomsToAppend: SalleConfig[] = [];
+      const createdClassIds: string[] = [];
       let roomsCreated = 0;
       let classesCreated = 0;
 
@@ -380,6 +383,7 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
             };
             await LocalDatabaseService.addClass(newClass);
             existingClassNames.add(className.toLowerCase().trim());
+            createdClassIds.push(newClass.id);
             classesCreated++;
           }
         }
@@ -416,6 +420,37 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
         // non bloquant
       }
 
+      // 3c. Génération automatique des cours officiels EPST pour cette option dans Gestion des Matières
+      let subjectsCreated = 0;
+      if (autoSeedSubjects) {
+        try {
+          const existingSubjects = await LocalDatabaseService.getSubjects().catch(() => []);
+          const existingKeys = new Set(
+            (existingSubjects || []).map(
+              s => `${(s.optionCode || '').toUpperCase()}|${(s.cycleCode || '').toUpperCase()}|${(s.nom || '').toLowerCase().trim()}`
+            )
+          );
+          const officialDisciplines = getDisciplinesOfficialEPST(cycleCode, normalizedCode);
+          for (let i = 0; i < officialDisciplines.length; i++) {
+            const disc = officialDisciplines[i];
+            const key = `${normalizedCode.toUpperCase()}|${cycleCode.toUpperCase()}|${(disc.nom || '').toLowerCase().trim()}`;
+            if (existingKeys.has(key)) continue;
+            await LocalDatabaseService.addSubject({
+              ...disc,
+              id: `sub_${normalizedCode.toLowerCase()}_${Date.now()}_${i}`,
+              cycleCode,
+              optionCode: normalizedCode,
+              classeIds: createdClassIds,
+              volumeHoraire: disc.volumeHoraire || (disc.coefficient ? disc.coefficient * 2 : 2),
+            });
+            existingKeys.add(key);
+            subjectsCreated++;
+          }
+        } catch {
+          // non bloquant
+        }
+      }
+
       // 4. Journal d'audit
       try {
         const curUser = LocalDatabaseService.getCurrentUser();
@@ -434,6 +469,7 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
             promotions: selectedPromotions.map(p => `${p.label} (${p.roomCount} salle(s))`),
             classesCreated,
             roomsCreated,
+            subjectsCreated,
           },
         });
       } catch {
@@ -442,6 +478,7 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
 
       emitDataChanged('schoolYears');
       emitDataChanged('classes');
+      emitDataChanged('subjects');
 
       onSaved({
         optionNom: trimmedNom,
@@ -449,6 +486,7 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
         promotionsCount: selectedPromotions.length,
         classesCreated,
         roomsCreated,
+        subjectsCreated,
       });
       onClose();
     } catch (err: any) {
@@ -986,6 +1024,34 @@ export const AddOptionToYearModal: React.FC<AddOptionToYearModalProps> = ({
                   </div>
                 ))}
               </div>
+
+              {/* Option génération automatique des cours EPST */}
+              <label
+                className="flex items-start gap-3 p-3.5 border cursor-pointer transition-all"
+                style={{
+                  borderRadius: 'var(--radius-md, 8px)',
+                  borderColor: autoSeedSubjects ? 'var(--brand-600, #4f46e5)' : 'var(--border)',
+                  background: autoSeedSubjects
+                    ? 'color-mix(in srgb, var(--brand-600, #4f46e5) 7%, transparent)'
+                    : 'var(--bg-sunken)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={autoSeedSubjects}
+                  onChange={e => setAutoSeedSubjects(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 shrink-0"
+                  style={{ accentColor: 'var(--brand-600, #4f46e5)' }}
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-black" style={{ color: 'var(--text-primary)' }}>
+                    Générer automatiquement les cours officiels EPST pour cette option
+                  </p>
+                  <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                    Ajoute immédiatement les matières correspondantes dans la Gestion des Matières et les associe aux promotions créées.
+                  </p>
+                </div>
+              </label>
             </div>
           )}
         </div>
