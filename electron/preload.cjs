@@ -240,4 +240,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Sauvegarde de fichier (export PDF, etc.)
   saveFile: (opts) => ipcRenderer.invoke('save-file', opts),
+
+  // Serveur Réseau Local (Ecolisa Mobile APK)
+  getLanInfo:        () => ipcRenderer.invoke('lan-get-info'),
+  disconnectLanAll:  () => ipcRenderer.invoke('lan-disconnect-all'),
 });

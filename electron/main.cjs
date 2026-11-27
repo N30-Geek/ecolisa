@@ -32,6 +32,8 @@ function verifyPassword(password, storedHash) {
 let mainWindow;
 let db = null;
 let currentDbPath = null;
+let lanServer = null;
+const { startLanServer, DEFAULT_LAN_PORT } = require('./lanServer.cjs');
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  MIGRATION MATERNELLE OFFICIELLE EPST (IGE/PS.001)
@@ -4476,6 +4478,21 @@ if (!gotTheLock) {
     initDatabase();
     console.log('[ECOLISA] initDatabase() OK - Enregistrement des handlers IPC...');
     registerIpcHandlers();
+    // Démarrage automatique du serveur Réseau Local sécurisé pour Ecolisa Mobile (APK)
+    ipcMain.handle('lan-get-info', () => {
+      return lanServer ? lanServer.getInfo() : { running: false, port: DEFAULT_LAN_PORT, primaryUrl: '', ips: [], activeSessionsCount: 0, activeSessions: [], startedAt: null, lastError: 'Non démarré' };
+    });
+    ipcMain.handle('lan-disconnect-all', () => {
+      if (lanServer) lanServer.disconnectAll();
+      return { ok: true };
+    });
+    const mobileDistDir = path.join(__dirname, '..', 'dist-mobile');
+    lanServer = startLanServer({
+      getDb: () => db,
+      verifyPassword,
+      port: DEFAULT_LAN_PORT,
+      mobileDistDir,
+    });
     console.log('[ECOLISA] registerIpcHandlers() OK - Creation de la fenetre...');
     createWindow();
     console.log('[ECOLISA] createWindow() termine avec succes!');
@@ -4491,6 +4508,10 @@ if (!gotTheLock) {
     try {
       fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), '[DEBUG] window-all-closed fired!\n');
     } catch (e) {}
+    if (lanServer) {
+      try { lanServer.stop(); } catch (e) {}
+      lanServer = null;
+    }
     if (db) {
       try {
         db.close();

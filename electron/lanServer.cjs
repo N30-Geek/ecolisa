@@ -1,0 +1,1220 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// ECOLISA LAN SERVER — Serveur Réseau Local Sécurisé pour Ecolisa Mobile (APK)
+// Port par défaut : 47821 (écoute 0.0.0.0 — Wi-Fi local ou Point d'accès Android)
+// Zero dépendance externe : Node http + crypto + os + fs + path uniquement
+// ═══════════════════════════════════════════════════════════════════════════════
+'use strict';
+
+const http = require('http');
+const crypto = require('crypto');
+const os = require('os');
+const fs = require('fs');
+const path = require('path');
+
+const DEFAULT_LAN_PORT = 47821;
+const SESSION_TTL_MS = 30 * 60 * 1000; // 30 minutes d'inactivité max
+const MAX_BODY_BYTES = 1024 * 1024; // 1 Mo max par requête
+const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
+const RATE_LIMIT_MAX_FAILS = 5;
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+};
+
+const PROMOTER_ROLES = new Set([
+  'PROMOTEUR_ADMIN',
+  'PREFET_DIRECTEUR',
+  'DIRECTEUR_ECOLE',
+  'DIRECTEUR_ETUDES',
+  'DIRECTEUR_DISCIPLINE',
+]);
+
+const TEACHER_ROLES = new Set([
+  'ENSEIGNANT',
+  'TITULAIRE',
+  'PROMOTEUR_ADMIN',
+  'PREFET_DIRECTEUR',
+  'DIRECTEUR_ECOLE',
+  'DIRECTEUR_ETUDES',
+]);
+
+const FINANCE_ROLES = new Set([
+  'COMPTABLE',
+  'INTENDANT',
+  'SECRETAIRE',
+  'PROMOTEUR_ADMIN',
+  'PREFET_DIRECTEUR',
+  'DIRECTEUR_ECOLE',
+]);
+
+function safeJsonParse(str, fallback = {}) {
+  if (!str) return fallback;
+  if (typeof str === 'object') return str;
+  try {
+    return JSON.parse(str);
+  } catch {
+    return fallback;
+  }
+}
+
+function getLocalIPv4Addresses() {
+  const interfaces = os.networkInterfaces();
+  const ips = [];
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name] || []) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        ips.push({
+          address: iface.address,
+          interface: name,
+          isHotspot:
+            iface.address.startsWith('192.168.43.') ||
+            iface.address.startsWith('192.168.137.') ||
+            iface.address.startsWith('172.20.10.'),
+        });
+      }
+    }
+  }
+  // Prioriser Wi-Fi / Hotspot LAN classique (192.168.* puis 10.* puis 172.*)
+  ips.sort((a, b) => {
+    const score = (ip) => {
+      if (ip.isHotspot) return 0;
+      if (ip.address.startsWith('192.168.')) return 1;
+      if (ip.address.startsWith('10.')) return 2;
+      return 3;
+    };
+    return score(a) - score(b);
+  });
+  return ips;
+}
+
+function getClientIp(req) {
+  const raw = req.socket?.remoteAddress || 'unknown';
+  return raw.replace(/^::ffff:/, '');
+}
+
+function setCorsHeaders(req, res) {
+  const origin = req.headers.origin || '*';
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Ecolisa-Device');
+  res.setHeader('Access-Control-Max-Age', '600');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Cache-Control', 'no-store');
+}
+
+function sendJson(req, res, statusCode, payload) {
+  setCorsHeaders(req, res);
+  res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(payload));
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let total = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > MAX_BODY_BYTES) {
+        reject(new Error('PAYLOAD_TOO_LARGE'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (chunks.length === 0) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(new Error('INVALID_JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function writeAudit(db, { userId, userNom, userRole, action, module, entite, entiteId, details, ip }) {
+  if (!db) return;
+  try {
+    const id = `aud_lan_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    db.prepare(`
+      INSERT INTO audit_log (id, user_id, user_nom, user_role, action, module, entite, entite_id, details_json, ip_info, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now','localtime'))
+    `).run(
+      id,
+      userId || null,
+      userNom || 'Mobile LAN',
+      userRole || null,
+      action,
+      module || 'MOBILE_LAN',
+      entite || null,
+      entiteId || null,
+      JSON.stringify(details || {}),
+      ip || null
+    );
+  } catch (err) {
+    console.warn('[ECOLISA LAN] Audit write error:', err.message);
+  }
+}
+
+function readAppConfigJson(db, key, fallback = null) {
+  if (!db) return fallback;
+  try {
+    const row = db.prepare('SELECT value FROM app_config WHERE key = ?').get(key);
+    return row ? safeJsonParse(row.value, fallback) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobileDistDir = null }) {
+  // Secret éphémère régénéré à chaque démarrage du PC : impose une ré-authentification propre
+  const hmacSecret = crypto.randomBytes(32);
+
+  // Sessions actives en mémoire : tokenHash -> { user, createdAt, lastSeen, ip, deviceName }
+  const activeSessions = new Map();
+
+  // Rate limiting anti brute-force par IP : ip -> { count, resetAt }
+  const failedAttempts = new Map();
+
+  let isListening = false;
+  let startedAt = null;
+  let lastError = null;
+
+  function pruneExpiredSessions() {
+    const now = Date.now();
+    for (const [key, sess] of activeSessions.entries()) {
+      if (now - sess.lastSeen > SESSION_TTL_MS) {
+        activeSessions.delete(key);
+      }
+    }
+    for (const [ip, rec] of failedAttempts.entries()) {
+      if (now > rec.resetAt) failedAttempts.delete(ip);
+    }
+  }
+
+  const pruneTimer = setInterval(pruneExpiredSessions, 60 * 1000);
+  if (pruneTimer.unref) pruneTimer.unref();
+
+  function signToken(sessionId) {
+    const sig = crypto.createHmac('sha256', hmacSecret).update(sessionId).digest('hex');
+    return `${sessionId}.${sig}`;
+  }
+
+  function verifyAndGetSession(req) {
+    const authHeader = req.headers.authorization || '';
+    if (!authHeader.startsWith('Bearer ')) return null;
+    const rawToken = authHeader.slice(7).trim();
+    const parts = rawToken.split('.');
+    if (parts.length !== 2) return null;
+    const [sessionId, sig] = parts;
+    const expectedSig = crypto.createHmac('sha256', hmacSecret).update(sessionId).digest('hex');
+    const a = Buffer.from(sig, 'utf8');
+    const b = Buffer.from(expectedSig, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+
+    const sess = activeSessions.get(sessionId);
+    if (!sess) return null;
+    if (Date.now() - sess.lastSeen > SESSION_TTL_MS) {
+      activeSessions.delete(sessionId);
+      return null;
+    }
+    sess.lastSeen = Date.now();
+    return { sessionId, ...sess };
+  }
+
+  function isRateLimited(ip) {
+    const rec = failedAttempts.get(ip);
+    if (!rec) return false;
+    if (Date.now() > rec.resetAt) {
+      failedAttempts.delete(ip);
+      return false;
+    }
+    return rec.count >= RATE_LIMIT_MAX_FAILS;
+  }
+
+  function recordFailedAttempt(ip) {
+    const now = Date.now();
+    const rec = failedAttempts.get(ip);
+    if (!rec || now > rec.resetAt) {
+      failedAttempts.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    } else {
+      rec.count += 1;
+    }
+  }
+
+  function getActiveYear(db) {
+    if (!db) return null;
+    try {
+      return (
+        db.prepare("SELECT * FROM school_years WHERE statut = 'EN_COURS' LIMIT 1").get() ||
+        db.prepare('SELECT * FROM school_years ORDER BY debut DESC LIMIT 1').get() ||
+        null
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  function getSchoolSummary(db) {
+    const cfg = readAppConfigJson(db, 'school_config', {}) || {};
+    const activeYear = getActiveYear(db);
+    return {
+      schoolName: cfg.schoolName || cfg.nom || 'Ecolisa',
+      schoolCode: cfg.schoolCode || cfg.code || '',
+      devise: cfg.currency || cfg.devise || 'USD',
+      tauxChangeCdf: Number(cfg.tauxChangeCdf || cfg.exchangeRate || 2850),
+      activeSchoolYear: activeYear ? { id: activeYear.id, nom: activeYear.nom } : null,
+      accentColor: cfg.accentColor || '#4f46e5',
+    };
+  }
+
+  function serveStaticMobile(req, res, pathname) {
+    if (!mobileDistDir || !fs.existsSync(mobileDistDir)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Ecolisa LAN API active. Interface mobile non compilee (executez npm run build:mobile).');
+      return;
+    }
+    let relPath = pathname === '/' ? '/mobile.html' : pathname;
+    if (relPath === '/index.html') relPath = '/mobile.html';
+    const safePath = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
+    let fullPath = path.join(mobileDistDir, safePath);
+    if (!fullPath.startsWith(path.resolve(mobileDistDir))) {
+      res.writeHead(403);
+      res.end('Forbidden');
+      return;
+    }
+    if (!fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+      fullPath = path.join(mobileDistDir, 'mobile.html');
+      if (!fs.existsSync(fullPath)) {
+        fullPath = path.join(mobileDistDir, 'index.html');
+      }
+    }
+    if (!fs.existsSync(fullPath)) {
+      res.writeHead(404);
+      res.end('Not found');
+      return;
+    }
+    const ext = path.extname(fullPath).toLowerCase();
+    res.writeHead(200, {
+      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+    });
+    fs.createReadStream(fullPath).pipe(res);
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const ip = getClientIp(req);
+    const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    const pathname = urlObj.pathname;
+
+    if (req.method === 'OPTIONS') {
+      setCorsHeaders(req, res);
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    // Fichiers statiques du client mobile (hors /api/lan/*)
+    if (!pathname.startsWith('/api/lan/')) {
+      return serveStaticMobile(req, res, pathname);
+    }
+
+    const db = getDb ? getDb() : null;
+    if (!db) {
+      return sendJson(req, res, 503, { ok: false, error: 'Base de données centrale non prête.' });
+    }
+
+    try {
+      // ── 1. DÉCOUVERTE AUTOMATIQUE LAN (PUBLIC, ZERO DONNÉE SENSIBLE) ───────
+      if (req.method === 'GET' && pathname === '/api/lan/discover') {
+        const summary = getSchoolSummary(db);
+        const ips = getLocalIPv4Addresses();
+        return sendJson(req, res, 200, {
+          ok: true,
+          app: 'ECOLISA',
+          version: '1.0.0',
+          port,
+          hostname: os.hostname(),
+          schoolName: summary.schoolName,
+          activeSchoolYear: summary.activeSchoolYear,
+          devise: summary.devise,
+          accentColor: summary.accentColor,
+          ips: ips.map((x) => x.address),
+          requiresAuth: true,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      // ── 2. AUTHENTIFICATION OBLIGATOIRE À CHAQUE CONNEXION / RECONNEXION ───
+      if (req.method === 'POST' && pathname === '/api/lan/auth/login') {
+        if (isRateLimited(ip)) {
+          return sendJson(req, res, 429, {
+            ok: false,
+            error: 'Trop de tentatives échouées. Veuillez patienter 5 minutes.',
+          });
+        }
+
+        const body = await readJsonBody(req);
+        const identifier = String(body.identifier || body.email || '').trim().toLowerCase();
+        const secret = String(body.password || body.pin || '').trim();
+        const deviceName = String(body.deviceName || req.headers['x-ecolisa-device'] || 'Appareil Mobile').slice(0, 80);
+
+        if (!identifier || !secret) {
+          return sendJson(req, res, 400, {
+            ok: false,
+            error: 'Identifiant et mot de passe (ou PIN) requis.',
+          });
+        }
+
+        const users = db.prepare('SELECT * FROM users').all();
+        const user = users.find((u) => {
+          const email = (u.email || '').toLowerCase();
+          const nom = (u.nom || '').toLowerCase();
+          const full = `${u.prenom || ''} ${u.nom || ''}`.trim().toLowerCase();
+          const phone = (u.telephone || '').replace(/\s+/g, '');
+          return (
+            email === identifier ||
+            nom === identifier ||
+            full === identifier ||
+            (phone && phone === identifier.replace(/\s+/g, ''))
+          );
+        });
+
+        if (!user) {
+          recordFailedAttempt(ip);
+          writeAudit(db, {
+            userNom: identifier,
+            action: 'ECHEC_CONNEXION',
+            module: 'MOBILE_LAN',
+            details: { raison: 'Compte introuvable', deviceName },
+            ip,
+          });
+          return sendJson(req, res, 401, { ok: false, error: 'Identifiants invalides.' });
+        }
+
+        if (user.statut === 'SUSPENDU' || user.statut === 'INACTIF') {
+          writeAudit(db, {
+            userId: user.id,
+            userNom: `${user.prenom || ''} ${user.nom || ''}`.trim(),
+            userRole: user.role,
+            action: 'ECHEC_CONNEXION',
+            module: 'MOBILE_LAN',
+            details: { raison: `Compte ${user.statut}`, deviceName },
+            ip,
+          });
+          return sendJson(req, res, 403, {
+            ok: false,
+            error: 'Ce compte est suspendu ou désactivé. Contactez la direction.',
+          });
+        }
+
+        let valid = false;
+        if (user.password_hash && typeof verifyPassword === 'function') {
+          valid = verifyPassword(secret, user.password_hash);
+        }
+        if (!valid && user.pin_code && String(user.pin_code) === secret) {
+          valid = true;
+        }
+
+        if (!valid) {
+          recordFailedAttempt(ip);
+          writeAudit(db, {
+            userId: user.id,
+            userNom: `${user.prenom || ''} ${user.nom || ''}`.trim(),
+            userRole: user.role,
+            action: 'ECHEC_CONNEXION',
+            module: 'MOBILE_LAN',
+            details: { raison: 'Mot de passe ou PIN incorrect', deviceName },
+            ip,
+          });
+          return sendJson(req, res, 401, { ok: false, error: 'Mot de passe ou PIN incorrect.' });
+        }
+
+        // Succès : créer une session éphémère signée HMAC
+        failedAttempts.delete(ip);
+        const sessionId = crypto.randomBytes(24).toString('hex');
+        const token = signToken(sessionId);
+
+        const safeUser = {
+          id: user.id,
+          email: user.email,
+          nom: user.nom,
+          prenom: user.prenom || '',
+          role: user.role,
+          telephone: user.telephone || '',
+        };
+
+        activeSessions.set(sessionId, {
+          user: safeUser,
+          createdAt: Date.now(),
+          lastSeen: Date.now(),
+          ip,
+          deviceName,
+        });
+
+        try {
+          db.prepare("UPDATE users SET derniere_connexion = datetime('now','localtime') WHERE id = ?").run(user.id);
+        } catch {}
+
+        writeAudit(db, {
+          userId: user.id,
+          userNom: `${user.prenom || ''} ${user.nom || ''}`.trim() || user.nom,
+          userRole: user.role,
+          action: 'CONNEXION',
+          module: 'MOBILE_LAN',
+          entite: 'SessionMobile',
+          entiteId: sessionId.slice(0, 12),
+          details: { deviceName, canal: 'LAN_MOBILE' },
+          ip,
+        });
+
+        const summary = getSchoolSummary(db);
+        return sendJson(req, res, 200, {
+          ok: true,
+          token,
+          expiresInMs: SESSION_TTL_MS,
+          user: safeUser,
+          school: summary,
+        });
+      }
+
+      // ── MIDDLEWARE AUTH POUR TOUTES LES AUTRES ROUTES ──────────────────────
+      const session = verifyAndGetSession(req);
+      if (!session) {
+        return sendJson(req, res, 401, {
+          ok: false,
+          code: 'AUTH_REQUIRED',
+          error: 'Session expirée ou non authentifiée. Veuillez vous reconnecter.',
+        });
+      }
+
+      const { user } = session;
+      const userDisplayName = `${user.prenom || ''} ${user.nom || ''}`.trim() || user.nom;
+
+      // ── 3. DÉCONNEXION ─────────────────────────────────────────────────────
+      if (req.method === 'POST' && pathname === '/api/lan/auth/logout') {
+        activeSessions.delete(session.sessionId);
+        writeAudit(db, {
+          userId: user.id,
+          userNom: userDisplayName,
+          userRole: user.role,
+          action: 'DECONNEXION',
+          module: 'MOBILE_LAN',
+          details: { deviceName: session.deviceName },
+          ip,
+        });
+        return sendJson(req, res, 200, { ok: true });
+      }
+
+      // ── 4. VERIFICATION SESSION ACTIVE ─────────────────────────────────────
+      if (req.method === 'GET' && pathname === '/api/lan/me') {
+        return sendJson(req, res, 200, {
+          ok: true,
+          user,
+          school: getSchoolSummary(db),
+        });
+      }
+
+      // ── 5. DASHBOARD PROMOTEUR / DIRECTION ─────────────────────────────────
+      if (req.method === 'GET' && pathname === '/api/lan/promoter/dashboard') {
+        if (!PROMOTER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès réservé à la Direction / Promoteur.' });
+        }
+
+        const activeYear = getActiveYear(db);
+        const yearId = activeYear?.id || null;
+        const today = new Date().toISOString().slice(0, 10);
+        const monthPrefix = today.slice(0, 7);
+
+        const eleves = yearId
+          ? db.prepare("SELECT id, class_id, sexe, statut, data_json FROM eleves WHERE school_year_id = ?").all(yearId)
+          : db.prepare("SELECT id, class_id, sexe, statut, data_json FROM eleves").all();
+
+        const activeEleves = eleves.filter((e) => (e.statut || 'ACTIF') === 'ACTIF');
+        const classes = yearId
+          ? db.prepare('SELECT id, nom, cycle_id, option_code FROM classes WHERE school_year_id = ?').all(yearId)
+          : db.prepare('SELECT id, nom, cycle_id, option_code FROM classes').all();
+
+        const classMap = new Map(classes.map((c) => [c.id, c]));
+
+        const invoices = yearId
+          ? db.prepare('SELECT id, eleve_id, montant_total, montant_paye, statut, data_json FROM invoices WHERE school_year_id = ?').all(yearId)
+          : db.prepare('SELECT id, eleve_id, montant_total, montant_paye, statut, data_json FROM invoices').all();
+
+        const payments = db.prepare('SELECT id, eleve_id, montant, methode, date_paiement, recu_numero, encaisse_par, data_json FROM payments ORDER BY date_paiement DESC LIMIT 300').all();
+
+        const expenses = db.prepare('SELECT id, montant, devise, date_depense FROM expenses').all();
+
+        let totalExpected = 0;
+        let totalCollected = 0;
+        let unpaidCount = 0;
+        const cycleFinance = {};
+
+        const eleveCycleMap = new Map();
+        for (const e of activeEleves) {
+          const cls = classMap.get(e.class_id);
+          const cycle = (cls?.cycle_id || 'AUTRE').toUpperCase();
+          eleveCycleMap.set(e.id, cycle);
+          if (!cycleFinance[cycle]) {
+            cycleFinance[cycle] = { cycle, eleves: 0, attendu: 0, encaisse: 0, reste: 0 };
+          }
+          cycleFinance[cycle].eleves += 1;
+        }
+
+        for (const inv of invoices) {
+          const tot = Number(inv.montant_total || 0);
+          const paid = Number(inv.montant_paye || 0);
+          totalExpected += tot;
+          totalCollected += paid;
+          if (tot > paid) unpaidCount += 1;
+          const cycle = eleveCycleMap.get(inv.eleve_id) || 'AUTRE';
+          if (!cycleFinance[cycle]) {
+            cycleFinance[cycle] = { cycle, eleves: 0, attendu: 0, encaisse: 0, reste: 0 };
+          }
+          cycleFinance[cycle].attendu += tot;
+          cycleFinance[cycle].encaisse += paid;
+          cycleFinance[cycle].reste += Math.max(0, tot - paid);
+        }
+
+        const todayRevenue = payments
+          .filter((p) => String(p.date_paiement || '').startsWith(today))
+          .reduce((s, p) => s + Number(p.montant || 0), 0);
+
+        const monthRevenue = payments
+          .filter((p) => String(p.date_paiement || '').startsWith(monthPrefix))
+          .reduce((s, p) => s + Number(p.montant || 0), 0);
+
+        const monthExpenses = expenses
+          .filter((ex) => String(ex.date_depense || '').startsWith(monthPrefix))
+          .reduce((s, ex) => s + Number(ex.montant || 0), 0);
+
+        // Assiduité du jour
+        const todayPresences = db.prepare('SELECT statut FROM presences WHERE date_jour = ?').all(today);
+        const presentCount = todayPresences.filter((p) => p.statut === 'PRESENT' || p.statut === 'RETARD').length;
+        const attendanceRate = todayPresences.length > 0
+          ? Math.round((presentCount / todayPresences.length) * 100)
+          : null;
+
+        // Derniers journaux d'audit
+        const recentAudit = db.prepare(`
+          SELECT id, user_nom, user_role, action, module, entite, details_json, created_at
+          FROM audit_log
+          ORDER BY created_at DESC
+          LIMIT 25
+        `).all().map((a) => ({
+          ...a,
+          details: safeJsonParse(a.details_json, {}),
+        }));
+
+        // Demandes d'approbation de modification de cotes en attente
+        const unlockRequests = (readAppConfigJson(db, 'grade_unlock_requests', []) || [])
+          .filter((r) => r && r.status === 'PENDING');
+
+        const recoveryRate = totalExpected > 0 ? Math.round((totalCollected / totalExpected) * 100) : 0;
+
+        return sendJson(req, res, 200, {
+          ok: true,
+          school: getSchoolSummary(db),
+          kpis: {
+            totalStudents: activeEleves.length,
+            boys: activeEleves.filter((e) => e.sexe === 'M').length,
+            girls: activeEleves.filter((e) => e.sexe === 'F').length,
+            totalClasses: classes.length,
+            totalExpected,
+            totalCollected,
+            totalRemaining: Math.max(0, totalExpected - totalCollected),
+            recoveryRate,
+            unpaidInvoices: unpaidCount,
+            todayRevenue,
+            monthRevenue,
+            monthExpenses,
+            attendanceRate,
+            todayPresenceCount: todayPresences.length,
+          },
+          cycleBreakdown: Object.values(cycleFinance),
+          pendingUnlockRequests: unlockRequests,
+          recentPayments: payments.slice(0, 12),
+          recentAudit,
+        });
+      }
+
+      // ── 5b. APPROBATION / REJET MODIFICATION DE COTE PAR DIRECTION ─────────
+      if (req.method === 'POST' && pathname === '/api/lan/promoter/unlock-decision') {
+        if (!PROMOTER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+        const body = await readJsonBody(req);
+        const requestId = String(body.requestId || '');
+        const decision = body.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED';
+        const note = String(body.note || '').trim();
+
+        const requests = readAppConfigJson(db, 'grade_unlock_requests', []) || [];
+        const idx = requests.findIndex((r) => r && r.id === requestId);
+        if (idx === -1) {
+          return sendJson(req, res, 404, { ok: false, error: 'Demande introuvable.' });
+        }
+
+        const reqItem = requests[idx];
+        requests[idx] = {
+          ...reqItem,
+          status: decision,
+          reviewedBy: userDisplayName,
+          reviewedByRole: user.role,
+          reviewedAt: new Date().toISOString(),
+          reviewNote: note || undefined,
+        };
+
+        // Si approuvé et qu'un brouillon (draftScore) est attaché, appliquer la cote en SQLite
+        if (decision === 'APPROVED' && reqItem.draftScore !== undefined && reqItem.coteId) {
+          const existing = db.prepare('SELECT * FROM cotes WHERE id = ?').get(reqItem.coteId);
+          if (existing) {
+            const parsed = safeJsonParse(existing.data_json, {});
+            parsed.score = Number(reqItem.draftScore);
+            parsed.approvedBy = userDisplayName;
+            parsed.approvedAt = new Date().toISOString();
+            db.prepare('UPDATE cotes SET score = ?, data_json = ? WHERE id = ?').run(
+              Number(reqItem.draftScore),
+              JSON.stringify(parsed),
+              reqItem.coteId
+            );
+          }
+        }
+
+        db.prepare(`
+          INSERT INTO app_config (key, value) VALUES ('grade_unlock_requests', ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value
+        `).run(JSON.stringify(requests));
+
+        writeAudit(db, {
+          userId: user.id,
+          userNom: userDisplayName,
+          userRole: user.role,
+          action: decision === 'APPROVED' ? 'APPROBATION_COTE' : 'REJET_COTE',
+          module: 'MOBILE_LAN',
+          entite: 'GradeUnlockRequest',
+          entiteId: requestId,
+          details: { decision, note, eleve: reqItem.studentName, matiere: reqItem.subjectName },
+          ip,
+        });
+
+        return sendJson(req, res, 200, { ok: true, request: requests[idx] });
+      }
+
+      // ── 6. CONTEXTE ENSEIGNANT (CLASSES, MATIÈRES, ÉLÈVES, COTES, PRÉSENCES)
+      if (req.method === 'GET' && pathname === '/api/lan/teacher/context') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès réservé aux enseignants.' });
+        }
+
+        const activeYear = getActiveYear(db);
+        const yearId = activeYear?.id || null;
+        const today = urlObj.searchParams.get('date') || new Date().toISOString().slice(0, 10);
+        const classId = urlObj.searchParams.get('classId') || '';
+
+        const classes = yearId
+          ? db.prepare('SELECT id, nom, cycle_id, option_code, salle, professeur_titulaire FROM classes WHERE school_year_id = ? ORDER BY nom ASC').all(yearId)
+          : db.prepare('SELECT id, nom, cycle_id, option_code, salle, professeur_titulaire FROM classes ORDER BY nom ASC').all();
+
+        const subjects = db.prepare('SELECT id, code, nom, coefficient, max_score, categorie, data_json FROM subjects ORDER BY nom ASC').all()
+          .map((s) => {
+            const d = safeJsonParse(s.data_json, {});
+            return {
+              id: s.id,
+              code: s.code,
+              nom: s.nom,
+              coefficient: s.coefficient || 1,
+              maxScore: s.max_score || 20,
+              cycleCode: d.cycleCode || '',
+              optionCode: d.optionCode || '',
+            };
+          });
+
+        let students = [];
+        let todayPresences = [];
+        let existingCotes = [];
+
+        if (classId) {
+          students = db.prepare(`
+            SELECT id, registration_number, prenom, nom, postnom, sexe, statut
+            FROM eleves
+            WHERE class_id = ? AND (statut IS NULL OR statut = 'ACTIF')
+            ORDER BY nom ASC, prenom ASC
+          `).all(classId);
+
+          todayPresences = db.prepare(`
+            SELECT id, eleve_id, statut, motif, heure_arrivee
+            FROM presences
+            WHERE classe_id = ? AND date_jour = ?
+          `).all(classId, today);
+
+          existingCotes = db.prepare(`
+            SELECT id, eleve_id, matiere_id, periode, type, score, max_score, date_cote
+            FROM cotes
+            WHERE classe_id = ?
+          `).all(classId);
+        }
+
+        return sendJson(req, res, 200, {
+          ok: true,
+          activeSchoolYear: activeYear ? { id: activeYear.id, nom: activeYear.nom } : null,
+          today,
+          classes,
+          subjects,
+          students,
+          todayPresences,
+          existingCotes,
+        });
+      }
+
+      // ── 6b. ENREGISTRER LES PRÉSENCES (ASSIDUITÉ MOBILE) ───────────────────
+      if (req.method === 'POST' && pathname === '/api/lan/teacher/presences') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+
+        const body = await readJsonBody(req);
+        const classId = String(body.classId || '');
+        const dateJour = String(body.date || new Date().toISOString().slice(0, 10));
+        const items = Array.isArray(body.items) ? body.items : [];
+
+        if (!classId || items.length === 0) {
+          return sendJson(req, res, 400, { ok: false, error: 'Classe et liste des présences requises.' });
+        }
+
+        const activeYear = getActiveYear(db);
+        const upsertStmt = db.prepare(`
+          INSERT INTO presences (id, eleve_id, annee_scolaire_id, classe_id, date_jour, session, heure_arrivee, statut, motif, pointe_par, data_json)
+          VALUES (?, ?, ?, ?, ?, 'JOURNEE', ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            statut = excluded.statut,
+            motif = excluded.motif,
+            pointe_par = excluded.pointe_par,
+            data_json = excluded.data_json
+        `);
+
+        const nowTime = new Date().toTimeString().slice(0, 5);
+        const tx = db.transaction(() => {
+          for (const item of items) {
+            if (!item.eleveId) continue;
+            const id = `pres_${item.eleveId}_${dateJour}`;
+            const statut = ['PRESENT', 'ABSENT', 'RETARD', 'EXCUSE'].includes(item.statut)
+              ? item.statut
+              : 'PRESENT';
+            upsertStmt.run(
+              id,
+              item.eleveId,
+              activeYear?.id || null,
+              classId,
+              dateJour,
+              nowTime,
+              statut,
+              item.motif || null,
+              userDisplayName,
+              JSON.stringify({ source: 'MOBILE_LAN', pointeParId: user.id, updatedAt: new Date().toISOString() })
+            );
+          }
+        });
+        tx();
+
+        const presents = items.filter((i) => i.statut === 'PRESENT').length;
+        const absents = items.filter((i) => i.statut === 'ABSENT').length;
+
+        writeAudit(db, {
+          userId: user.id,
+          userNom: userDisplayName,
+          userRole: user.role,
+          action: 'POINTAGE_ASSIDUITE',
+          module: 'ASSIDUITE',
+          entite: 'PresencesClasse',
+          entiteId: classId,
+          details: { dateJour, total: items.length, presents, absents, canal: 'MOBILE_LAN' },
+          ip,
+        });
+
+        return sendJson(req, res, 200, { ok: true, saved: items.length, presents, absents });
+      }
+
+      // ── 6c. ENREGISTRER LES COTES (SAISIE RAPIDE ENSEIGNANT) ───────────────
+      if (req.method === 'POST' && pathname === '/api/lan/teacher/grades') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+
+        const body = await readJsonBody(req);
+        const classId = String(body.classId || '');
+        const matiereId = String(body.matiereId || '');
+        const periode = String(body.periode || '1ERE_PERIODE');
+        const type = String(body.type || 'INTERROGATION');
+        const maxScore = Number(body.maxScore || 20);
+        const entries = Array.isArray(body.entries) ? body.entries : [];
+
+        if (!classId || !matiereId || entries.length === 0) {
+          return sendJson(req, res, 400, { ok: false, error: 'Classe, matière et notes requises.' });
+        }
+
+        const today = new Date().toISOString().slice(0, 10);
+        const findExisting = db.prepare(`
+          SELECT id, score FROM cotes
+          WHERE eleve_id = ? AND matiere_id = ? AND classe_id = ? AND periode = ? AND type = ?
+          LIMIT 1
+        `);
+        const insertCote = db.prepare(`
+          INSERT INTO cotes (id, eleve_id, matiere_id, classe_id, periode, type, score, max_score, date_cote, data_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        const updateCote = db.prepare(`
+          UPDATE cotes SET score = ?, max_score = ?, date_cote = ?, data_json = ? WHERE id = ?
+        `);
+
+        let savedCount = 0;
+        let lockedSkipped = 0;
+        const canModifyExisting = PROMOTER_ROLES.has(user.role);
+
+        const tx = db.transaction(() => {
+          for (const entry of entries) {
+            if (!entry.eleveId || entry.score === '' || entry.score === null || entry.score === undefined) continue;
+            const numScore = Number(entry.score);
+            if (Number.isNaN(numScore) || numScore < 0 || numScore > maxScore) continue;
+
+            const existing = findExisting.get(entry.eleveId, matiereId, classId, periode, type);
+            if (existing) {
+              if (!canModifyExisting && Number(existing.score) !== numScore) {
+                // Une cote déjà enregistrée ne peut pas être modifiée sans approbation par un enseignant
+                lockedSkipped += 1;
+                continue;
+              }
+              if (Number(existing.score) !== numScore) {
+                updateCote.run(
+                  numScore,
+                  maxScore,
+                  today,
+                  JSON.stringify({ source: 'MOBILE_LAN', updatedBy: userDisplayName, updatedAt: new Date().toISOString() }),
+                  existing.id
+                );
+                savedCount += 1;
+              }
+            } else {
+              const id = `cote_mob_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+              insertCote.run(
+                id,
+                entry.eleveId,
+                matiereId,
+                classId,
+                periode,
+                type,
+                numScore,
+                maxScore,
+                today,
+                JSON.stringify({ source: 'MOBILE_LAN', createdBy: userDisplayName, createdAt: new Date().toISOString() })
+              );
+              savedCount += 1;
+            }
+          }
+        });
+        tx();
+
+        writeAudit(db, {
+          userId: user.id,
+          userNom: userDisplayName,
+          userRole: user.role,
+          action: 'SAISIE_COTES',
+          module: 'COTATION',
+          entite: 'CotesClasse',
+          entiteId: classId,
+          details: { matiereId, periode, type, savedCount, lockedSkipped, canal: 'MOBILE_LAN' },
+          ip,
+        });
+
+        return sendJson(req, res, 200, {
+          ok: true,
+          savedCount,
+          lockedSkipped,
+        });
+      }
+
+      // ── 7. FINANCE MOBILE LÉGÈRE (COMPTABLE / INTENDANT / SECRÉTAIRE) ──────
+      if (req.method === 'GET' && pathname === '/api/lan/finance/overview') {
+        if (!FINANCE_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès réservé à la comptabilité / caisse.' });
+        }
+
+        const q = String(urlObj.searchParams.get('q') || '').trim().toLowerCase();
+        const activeYear = getActiveYear(db);
+        const yearId = activeYear?.id || null;
+        const today = new Date().toISOString().slice(0, 10);
+
+        const classes = db.prepare('SELECT id, nom, cycle_id FROM classes').all();
+        const classMap = new Map(classes.map((c) => [c.id, c]));
+
+        const eleves = yearId
+          ? db.prepare("SELECT id, registration_number, prenom, nom, postnom, class_id, statut FROM eleves WHERE school_year_id = ?").all(yearId)
+          : db.prepare("SELECT id, registration_number, prenom, nom, postnom, class_id, statut FROM eleves").all();
+
+        const invoices = yearId
+          ? db.prepare('SELECT id, eleve_id, montant_total, montant_paye, statut, date_echeance FROM invoices WHERE school_year_id = ?').all(yearId)
+          : db.prepare('SELECT id, eleve_id, montant_total, montant_paye, statut, date_echeance FROM invoices').all();
+
+        const invByEleve = new Map();
+        for (const inv of invoices) {
+          const list = invByEleve.get(inv.eleve_id) || [];
+          list.push(inv);
+          invByEleve.set(inv.eleve_id, list);
+        }
+
+        const todayPayments = db.prepare(`
+          SELECT id, invoice_id, eleve_id, montant, methode, date_paiement, recu_numero, encaisse_par, data_json
+          FROM payments
+          WHERE date_paiement LIKE ?
+          ORDER BY date_paiement DESC
+          LIMIT 50
+        `).all(`${today}%`);
+
+        const todayTotal = todayPayments.reduce((s, p) => s + Number(p.montant || 0), 0);
+
+        // Filtrer les élèves (recherche rapide nom/matricule)
+        let matchedStudents = eleves.map((e) => {
+          const cls = classMap.get(e.class_id);
+          const list = invByEleve.get(e.id) || [];
+          const totalDu = list.reduce((s, i) => s + Number(i.montant_total || 0), 0);
+          const totalPaye = list.reduce((s, i) => s + Number(i.montant_paye || 0), 0);
+          const solde = Math.max(0, totalDu - totalPaye);
+          const openInvoice = list.find((i) => Number(i.montant_total || 0) > Number(i.montant_paye || 0)) || list[0] || null;
+          return {
+            id: e.id,
+            matricule: e.registration_number || '',
+            nomComplet: `${e.nom} ${e.postnom || ''} ${e.prenom}`.replace(/\s+/g, ' ').trim(),
+            classe: cls?.nom || 'Non affecté',
+            cycle: cls?.cycle_id || '',
+            totalDu,
+            totalPaye,
+            solde,
+            openInvoiceId: openInvoice?.id || null,
+          };
+        });
+
+        if (q) {
+          matchedStudents = matchedStudents.filter(
+            (s) =>
+              s.nomComplet.toLowerCase().includes(q) ||
+              s.matricule.toLowerCase().includes(q) ||
+              s.classe.toLowerCase().includes(q)
+          );
+        } else {
+          // Par défaut, afficher les élèves avec solde restant en priorité
+          matchedStudents.sort((a, b) => b.solde - a.solde);
+        }
+
+        return sendJson(req, res, 200, {
+          ok: true,
+          school: getSchoolSummary(db),
+          today,
+          todayTotal,
+          todayCount: todayPayments.length,
+          todayPayments: todayPayments.slice(0, 15).map((p) => {
+            const d = safeJsonParse(p.data_json, {});
+            return {
+              id: p.id,
+              eleveId: p.eleve_id,
+              eleveNom: d.eleveNom || '',
+              montant: Number(p.montant || 0),
+              methode: p.methode || 'CASH',
+              recuNumero: p.recu_numero || '',
+              datePaiement: p.date_paiement,
+              encaissePar: p.encaisse_par || '',
+            };
+          }),
+          students: matchedStudents.slice(0, 40),
+        });
+      }
+
+      // ── 7b. ENCAISSER UN PAIEMENT DEPUIS MOBILE (USD / CDF) ────────────────
+      if (req.method === 'POST' && pathname === '/api/lan/finance/pay') {
+        if (!FINANCE_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+
+        const body = await readJsonBody(req);
+        const eleveId = String(body.eleveId || '');
+        const invoiceId = body.invoiceId ? String(body.invoiceId) : null;
+        const montantSaisi = Number(body.montant || 0);
+        const deviseSaisie = String(body.devise || 'USD').toUpperCase();
+        const methode = String(body.methode || 'CASH').toUpperCase();
+        const note = String(body.note || '').trim();
+
+        if (!eleveId || Number.isNaN(montantSaisi) || montantSaisi <= 0) {
+          return sendJson(req, res, 400, { ok: false, error: 'Élève et montant valide requis.' });
+        }
+
+        const eleve = db.prepare('SELECT id, nom, postnom, prenom FROM eleves WHERE id = ?').get(eleveId);
+        if (!eleve) {
+          return sendJson(req, res, 404, { ok: false, error: 'Élève introuvable.' });
+        }
+
+        const summary = getSchoolSummary(db);
+        const taux = summary.tauxChangeCdf || 2850;
+        // Convertir en devise de base (USD par défaut)
+        let montantBase = montantSaisi;
+        if (deviseSaisie === 'CDF' && summary.devise === 'USD') {
+          montantBase = Math.round((montantSaisi / taux) * 100) / 100;
+        } else if (deviseSaisie === 'USD' && summary.devise === 'CDF') {
+          montantBase = Math.round(montantSaisi * taux);
+        }
+
+        const activeYear = getActiveYear(db);
+        const nowIso = new Date().toISOString();
+        const recuNumero = `REC-MOB-${Date.now().toString().slice(-6)}`;
+        const paymentId = `pay_mob_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+        const eleveNom = `${eleve.nom} ${eleve.postnom || ''} ${eleve.prenom}`.replace(/\s+/g, ' ').trim();
+
+        let targetInvoice = invoiceId
+          ? db.prepare('SELECT * FROM invoices WHERE id = ?').get(invoiceId)
+          : db.prepare("SELECT * FROM invoices WHERE eleve_id = ? AND statut != 'PAYEE' ORDER BY date_echeance ASC LIMIT 1").get(eleveId);
+
+        const tx = db.transaction(() => {
+          db.prepare(`
+            INSERT INTO payments (id, invoice_id, eleve_id, montant, methode, date_paiement, recu_numero, encaisse_par, data_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).run(
+            paymentId,
+            targetInvoice?.id || null,
+            eleveId,
+            montantBase,
+            methode,
+            nowIso,
+            recuNumero,
+            userDisplayName,
+            JSON.stringify({
+              source: 'MOBILE_LAN',
+              eleveNom,
+              montantSaisi,
+              deviseSaisie,
+              tauxChangeCdf: taux,
+              note,
+              schoolYearId: activeYear?.id || null,
+            })
+          );
+
+          if (targetInvoice) {
+            const newPaid = Math.round((Number(targetInvoice.montant_paye || 0) + montantBase) * 100) / 100;
+            const total = Number(targetInvoice.montant_total || 0);
+            const newStatut = newPaid >= total && total > 0 ? 'PAYEE' : 'PARTIEL';
+            db.prepare('UPDATE invoices SET montant_paye = ?, statut = ? WHERE id = ?').run(
+              newPaid,
+              newStatut,
+              targetInvoice.id
+            );
+          }
+        });
+        tx();
+
+        writeAudit(db, {
+          userId: user.id,
+          userNom: userDisplayName,
+          userRole: user.role,
+          action: 'PAIEMENT_MOBILE',
+          module: 'FINANCE',
+          entite: 'Payment',
+          entiteId: paymentId,
+          details: { eleveNom, montantBase, montantSaisi, deviseSaisie, methode, recuNumero, canal: 'MOBILE_LAN' },
+          ip,
+        });
+
+        return sendJson(req, res, 200, {
+          ok: true,
+          receipt: {
+            id: paymentId,
+            recuNumero,
+            eleveNom,
+            montantBase,
+            deviseBase: summary.devise,
+            montantSaisi,
+            deviseSaisie,
+            methode,
+            datePaiement: nowIso,
+            encaissePar: userDisplayName,
+          },
+        });
+      }
+
+      return sendJson(req, res, 404, { ok: false, error: 'Route LAN introuvable.' });
+    } catch (err) {
+      if (err.message === 'PAYLOAD_TOO_LARGE') {
+        return sendJson(req, res, 413, { ok: false, error: 'Requête trop volumineuse.' });
+      }
+      if (err.message === 'INVALID_JSON') {
+        return sendJson(req, res, 400, { ok: false, error: 'Corps JSON invalide.' });
+      }
+      console.error('[ECOLISA LAN] Error:', err);
+      return sendJson(req, res, 500, { ok: false, error: 'Erreur interne du serveur LAN.' });
+    }
+  });
+
+  server.on('error', (err) => {
+    lastError = err.message;
+    isListening = false;
+    console.warn(`[ECOLISA LAN] Impossible de démarrer sur le port ${port}:`, err.message);
+  });
+
+  server.listen(port, '0.0.0.0', () => {
+    isListening = true;
+    startedAt = new Date().toISOString();
+    const ips = getLocalIPv4Addresses();
+    const primary = ips[0]?.address || '127.0.0.1';
+    console.log(`[ECOLISA LAN] Serveur mobile actif sur http://${primary}:${port} (${ips.length} interface(s) détectée(s))`);
+  });
+
+  return {
+    server,
+    getInfo: () => {
+      pruneExpiredSessions();
+      const ips = getLocalIPv4Addresses();
+      const primaryIp = ips[0]?.address || '127.0.0.1';
+      return {
+        running: isListening,
+        port,
+        primaryUrl: `http://${primaryIp}:${port}`,
+        ips,
+        activeSessionsCount: activeSessions.size,
+        activeSessions: Array.from(activeSessions.values()).map((s) => ({
+          userNom: `${s.user.prenom || ''} ${s.user.nom || ''}`.trim() || s.user.nom,
+          userRole: s.user.role,
+          ip: s.ip,
+          deviceName: s.deviceName,
+          lastSeen: new Date(s.lastSeen).toISOString(),
+        })),
+        startedAt,
+        lastError,
+      };
+    },
+    disconnectAll: () => {
+      activeSessions.clear();
+    },
+    stop: () => {
+      clearInterval(pruneTimer);
+      activeSessions.clear();
+      try {
+        server.close();
+      } catch {}
+    },
+  };
+}
+
+module.exports = {
+  DEFAULT_LAN_PORT,
+  startLanServer,
+  getLocalIPv4Addresses,
+};

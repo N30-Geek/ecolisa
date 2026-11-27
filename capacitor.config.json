@@ -1,0 +1,13 @@
+{
+  "appId": "cd.ecolisa.mobile",
+  "appName": "Ecolisa Mobile",
+  "webDir": "dist-mobile",
+  "bundledWebRuntime": false,
+  "server": {
+    "cleartext": true,
+    "androidScheme": "http"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
