@@ -697,133 +697,562 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
           className="p-5 xl:p-6 rounded-none border space-y-6 min-h-[60vh] min-w-0"
           style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
         >
-        {/* ONGLET 1 : PROFIL & STATUT JURIDIQUE */}
+        {/* ONGLET 1 : PROFIL & IDENTITÉ COMPLÈTE DE L'ÉTABLISSEMENT */}
         {activeTab === 'school' && (
-          <div className="space-y-4 animate-fade-in">
-            <h3 className="text-xs font-black uppercase text-indigo-400 tracking-wider">
-              Identité Administrative & Statut Juridique EPST
-            </h3>
+          <div className="space-y-5 animate-fade-in">
+            {/* En-tête de complétude du dossier établissement */}
+            {(() => {
+              const trackedFields = [
+                config.schoolName, config.sigle, config.secopeCode, config.schoolCode,
+                config.arreteAgrement, config.province, config.subDivision, config.city,
+                config.address, config.phone, config.email, config.motto,
+                config.promoterName, config.prefetName || config.directeurName,
+                config.nif || config.idNat, config.bankAccount || config.mobileMoneyNumber,
+              ];
+              const filled = trackedFields.filter(v => String(v || '').trim().length > 0).length;
+              const pct = Math.round((filled / trackedFields.length) * 100);
+              return (
+                <div
+                  className="p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  style={{
+                    background: 'var(--bg-sunken)',
+                    borderColor: 'var(--border-strong, var(--border))',
+                    borderRadius: 'var(--radius-md, 8px)',
+                  }}
+                >
+                  <div>
+                    <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--brand-600, #4f46e5)' }}>
+                      Fiche Signalétique & Identité Complète de l'Établissement
+                    </h3>
+                    <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                      Ces informations alimentent automatiquement vos bulletins, PV officiels, factures, reçus et certificats scolaires.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="w-28 h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{ width: `${pct}%`, background: 'var(--brand-600, #4f46e5)' }}
+                      />
+                    </div>
+                    <span className="text-xs font-black font-mono" style={{ color: 'var(--brand-600, #4f46e5)' }}>
+                      {pct}%
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-              <div className="sm:col-span-8 space-y-1.5">
-                <label className="text-xs font-bold uppercase text-slate-400 tracking-wider">
-                  Nom Officiel de l'École
-                </label>
-                <input
-                  type="text"
-                  value={config.schoolName}
-                  onChange={(e) => setConfig({ ...config, schoolName: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-lg border font-bold text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-                  style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-                />
+            {/* BLOC 1 : IDENTITÉ ADMINISTRATIVE & AGRÉMENT EPST */}
+            <div
+              className="p-4 border space-y-4"
+              style={{ borderColor: 'var(--border)', borderRadius: 'var(--radius-md, 8px)' }}
+            >
+              <h4 className="text-[11px] font-black uppercase tracking-wider pb-2 border-b" style={{ color: 'var(--text-primary)', borderColor: 'var(--border)' }}>
+                1. Identité Officielle & Agrément EPST
+              </h4>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+                <div className="sm:col-span-7 space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Nom Officiel de l'Établissement *
+                  </label>
+                  <input
+                    type="text"
+                    value={config.schoolName}
+                    onChange={(e) => setConfig({ ...config, schoolName: e.target.value })}
+                    placeholder="ex : Complexe Scolaire Zelda Tech"
+                    className="input w-full font-bold"
+                  />
+                </div>
+
+                <div className="sm:col-span-3 space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Sigle / Abréviation
+                  </label>
+                  <input
+                    type="text"
+                    value={config.sigle || ''}
+                    onChange={(e) => setConfig({ ...config, sigle: e.target.value })}
+                    placeholder="ex : C.S. ZELDA"
+                    className="input w-full font-mono uppercase font-bold"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Année Création
+                  </label>
+                  <input
+                    type="text"
+                    value={config.foundedYear || ''}
+                    onChange={(e) => setConfig({ ...config, foundedYear: e.target.value })}
+                    placeholder="ex : 2015"
+                    className="input w-full font-mono font-bold"
+                  />
+                </div>
               </div>
 
-              <div className="sm:col-span-4 space-y-1.5">
-                <label className="text-xs font-bold uppercase text-slate-400 tracking-wider">
-                  Code SECOPE / EPST
-                </label>
-                <input
-                  type="text"
-                  value={config.secopeCode}
-                  onChange={(e) => setConfig({ ...config, secopeCode: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-lg border font-mono font-bold text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-                  style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Code SECOPE / EPST
+                  </label>
+                  <input
+                    type="text"
+                    value={config.secopeCode}
+                    onChange={(e) => setConfig({ ...config, secopeCode: e.target.value })}
+                    placeholder="ex : SECOPE-99201-KIN"
+                    className="input w-full font-mono font-bold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Code Matricule École (E-EPST)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.schoolCode || ''}
+                    onChange={(e) => setConfig({ ...config, schoolCode: e.target.value })}
+                    placeholder="ex : 10425-KIN-01"
+                    className="input w-full font-mono font-bold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Devise de l'École
+                  </label>
+                  <input
+                    type="text"
+                    value={config.motto || ''}
+                    onChange={(e) => setConfig({ ...config, motto: e.target.value })}
+                    placeholder="ex : Discipline · Travail · Excellence"
+                    className="input w-full italic font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Type d'Établissement
+                  </label>
+                  <CustomSelect
+                    variant="boxed"
+                    size="sm"
+                    options={SCHOOL_TYPE_OPTIONS}
+                    value={config.schoolType || 'POLYVALENT'}
+                    onChange={(val) => setConfig({ ...config, schoolType: val })}
+                    className="w-full"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Statut Juridique
+                  </label>
+                  <CustomSelect
+                    variant="boxed"
+                    size="sm"
+                    options={SCHOOL_STATUS_OPTIONS}
+                    value={config.schoolStatus || 'PRIVE_AGREE'}
+                    onChange={(val) => setConfig({ ...config, schoolStatus: val })}
+                    className="w-full"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Régime d'Enseignement
+                  </label>
+                  <CustomSelect
+                    variant="boxed"
+                    size="sm"
+                    options={REGIME_TEACHING_OPTIONS}
+                    value={config.regime || 'EXTERNE'}
+                    onChange={(val) => setConfig({ ...config, regime: val })}
+                    className="w-full"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Réseau / Coordination
+                  </label>
+                  <CustomSelect
+                    variant="boxed"
+                    size="sm"
+                    options={[
+                      { value: 'PRIVE_AGREE', label: 'École Privée Agréée' },
+                      { value: 'NON_CONVENTIONNE', label: 'Officiel (Non Conventionné)' },
+                      { value: 'CATHOLIQUE', label: 'Conventionné Catholique' },
+                      { value: 'PROTESTANT', label: 'Conventionné Protestant' },
+                      { value: 'KIMBANGUISTE', label: 'Conventionné Kimbanguiste' },
+                      { value: 'ISLAMIQUE', label: 'Conventionné Islamique' },
+                      { value: 'SALUTISTE', label: 'Conventionné Salutiste' },
+                      { value: 'AUTRE', label: 'Autre Réseau' },
+                    ]}
+                    value={config.network || 'PRIVE_AGREE'}
+                    onChange={(val) => setConfig({ ...config, network: val })}
+                    className="w-full"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+                <div className="sm:col-span-8 space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    N° Arrêté d'Agrément MINEPST
+                  </label>
+                  <input
+                    type="text"
+                    value={config.arreteAgrement || ''}
+                    onChange={(e) => setConfig({ ...config, arreteAgrement: e.target.value })}
+                    placeholder="Arrêté MINEPST/CABMIN/N°0451/2022"
+                    className="input w-full font-bold"
+                  />
+                </div>
+
+                <div className="sm:col-span-4 space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Date de l'Arrêté d'Agrément
+                  </label>
+                  <input
+                    type="date"
+                    value={config.arreteDate || ''}
+                    onChange={(e) => setConfig({ ...config, arreteDate: e.target.value })}
+                    className="input w-full font-mono"
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold uppercase text-slate-400 tracking-wider">
-                  Type d'Établissement
-                </label>
-                <CustomSelect
-                  options={SCHOOL_TYPE_OPTIONS}
-                  value={config.schoolType || 'POLYVALENT'}
-                  onChange={(val) => setConfig({ ...config, schoolType: val })}
-                  className="w-full"
-                />
+            {/* BLOC 2 : LOCALISATION & RATTACHEMENT ADMINISTRATIF */}
+            <div
+              className="p-4 border space-y-4"
+              style={{ borderColor: 'var(--border)', borderRadius: 'var(--radius-md, 8px)' }}
+            >
+              <h4 className="text-[11px] font-black uppercase tracking-wider pb-2 border-b" style={{ color: 'var(--text-primary)', borderColor: 'var(--border)' }}>
+                2. Localisation & Rattachement Administratif (PROVED / Sous-PROVED)
+              </h4>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Province Éducative (PROVED)
+                  </label>
+                  <CustomSelect
+                    variant="boxed"
+                    size="sm"
+                    options={PROVINCE_OPTIONS}
+                    value={config.province}
+                    onChange={(val) => setConfig({ ...config, province: val })}
+                    className="w-full"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Sous-Division (Sous-PROVED)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.subDivision || ''}
+                    onChange={(e) => setConfig({ ...config, subDivision: e.target.value })}
+                    placeholder="ex : Kinshasa / Gombe"
+                    className="input w-full font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Ville / Territoire
+                  </label>
+                  <input
+                    type="text"
+                    value={config.city || ''}
+                    onChange={(e) => setConfig({ ...config, city: e.target.value })}
+                    placeholder="ex : Kinshasa, Lubumbashi, Goma..."
+                    className="input w-full font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Commune / Secteur
+                  </label>
+                  <input
+                    type="text"
+                    value={config.commune || ''}
+                    onChange={(e) => setConfig({ ...config, commune: e.target.value })}
+                    placeholder="ex : Ngaliema, Limete..."
+                    className="input w-full font-semibold"
+                  />
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold uppercase text-slate-400 tracking-wider">
-                  Statut Juridique / Régime
-                </label>
-                <CustomSelect
-                  options={SCHOOL_STATUS_OPTIONS}
-                  value={config.schoolStatus || 'PRIVE_AGREE'}
-                  onChange={(val) => setConfig({ ...config, schoolStatus: val })}
-                  className="w-full"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+                <div className="sm:col-span-9 space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Adresse Physique Complète (Avenue, N°, Quartier)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.address || ''}
+                    onChange={(e) => setConfig({ ...config, address: e.target.value })}
+                    placeholder="ex : N° 24, Avenue de la Libération, Quartier Basoko"
+                    className="input w-full font-semibold"
+                  />
+                </div>
+
+                <div className="sm:col-span-3 space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Boîte Postale (B.P.)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.poBox || ''}
+                    onChange={(e) => setConfig({ ...config, poBox: e.target.value })}
+                    placeholder="ex : B.P. 1420 Kinshasa I"
+                    className="input w-full font-mono"
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold uppercase text-slate-400 tracking-wider">
-                  Régime d'Enseignement
-                </label>
-                <CustomSelect
-                  options={REGIME_TEACHING_OPTIONS}
-                  value={config.regime || 'EXTERNE'}
-                  onChange={(val) => setConfig({ ...config, regime: val })}
-                  className="w-full"
-                />
-              </div>
+            {/* BLOC 3 : COORDONNÉES & COMMUNICATION */}
+            <div
+              className="p-4 border space-y-4"
+              style={{ borderColor: 'var(--border)', borderRadius: 'var(--radius-md, 8px)' }}
+            >
+              <h4 className="text-[11px] font-black uppercase tracking-wider pb-2 border-b" style={{ color: 'var(--text-primary)', borderColor: 'var(--border)' }}>
+                3. Coordonnées & Communication Officielle
+              </h4>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold uppercase text-slate-400 tracking-wider">
-                  N° Arrêté d'Agrément MINEPST
-                </label>
-                <input
-                  type="text"
-                  value={config.arreteAgrement || ''}
-                  onChange={(e) => setConfig({ ...config, arreteAgrement: e.target.value })}
-                  placeholder="Arrêté MINEPST/N°0451/2022"
-                  className="w-full px-3.5 py-2 rounded-lg border font-bold text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-                  style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Téléphone Principal
+                  </label>
+                  <input
+                    type="tel"
+                    value={config.phone || ''}
+                    onChange={(e) => setConfig({ ...config, phone: e.target.value })}
+                    placeholder="+243 81 000 0000"
+                    className="input w-full font-mono font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Téléphone Secondaire / WhatsApp
+                  </label>
+                  <input
+                    type="tel"
+                    value={config.phoneSecondary || ''}
+                    onChange={(e) => setConfig({ ...config, phoneSecondary: e.target.value })}
+                    placeholder="+243 99 000 0000"
+                    className="input w-full font-mono font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Adresse Email Officielle
+                  </label>
+                  <input
+                    type="email"
+                    value={config.email || ''}
+                    onChange={(e) => setConfig({ ...config, email: e.target.value })}
+                    placeholder="direction@ecole.cd"
+                    className="input w-full font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Site Web / Portail
+                  </label>
+                  <input
+                    type="url"
+                    value={config.website || ''}
+                    onChange={(e) => setConfig({ ...config, website: e.target.value })}
+                    placeholder="https://www.ecole.cd"
+                    className="input w-full font-semibold"
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold uppercase text-slate-400 tracking-wider">
-                  Province Éducative RDC
-                </label>
-                <CustomSelect
-                  options={PROVINCE_OPTIONS}
-                  value={config.province}
-                  onChange={(val) => setConfig({ ...config, province: val })}
-                  className="w-full"
-                />
-              </div>
+            {/* BLOC 4 : DIRECTION & SIGNATAIRES OFFICIELS */}
+            <div
+              className="p-4 border space-y-4"
+              style={{ borderColor: 'var(--border)', borderRadius: 'var(--radius-md, 8px)' }}
+            >
+              <h4 className="text-[11px] font-black uppercase tracking-wider pb-2 border-b" style={{ color: 'var(--text-primary)', borderColor: 'var(--border)' }}>
+                4. Direction & Signataires Officiels (Bulletins, PV, Attestations)
+              </h4>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold uppercase text-slate-400 tracking-wider">
-                  Sous-Division / Commune
-                </label>
-                <input
-                  type="text"
-                  value={config.subDivision}
-                  onChange={(e) => setConfig({ ...config, subDivision: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-lg border font-bold text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-                  style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Promoteur / Représentant Légal
+                  </label>
+                  <input
+                    type="text"
+                    value={config.promoterName || ''}
+                    onChange={(e) => setConfig({ ...config, promoterName: e.target.value })}
+                    placeholder="Nom complet du Promoteur"
+                    className="input w-full font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Préfet des Études (Secondaire)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.prefetName || ''}
+                    onChange={(e) => setConfig({ ...config, prefetName: e.target.value })}
+                    placeholder="Nom complet du Préfet"
+                    className="input w-full font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Directeur d'École (Mat. / Primaire)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.directeurName || ''}
+                    onChange={(e) => setConfig({ ...config, directeurName: e.target.value })}
+                    placeholder="Nom complet du Directeur"
+                    className="input w-full font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Directeur des Études
+                  </label>
+                  <input
+                    type="text"
+                    value={config.directeurEtudesName || ''}
+                    onChange={(e) => setConfig({ ...config, directeurEtudesName: e.target.value })}
+                    placeholder="Nom du Directeur des Études"
+                    className="input w-full font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Comptable / Intendant Général
+                  </label>
+                  <input
+                    type="text"
+                    value={config.comptableName || ''}
+                    onChange={(e) => setConfig({ ...config, comptableName: e.target.value })}
+                    placeholder="Nom du Comptable"
+                    className="input w-full font-semibold"
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase text-slate-400 tracking-wider">
-                Adresse Physique Complète
-              </label>
-              <input
-                type="text"
-                value={config.address}
-                onChange={(e) => setConfig({ ...config, address: e.target.value })}
-                className="w-full px-3.5 py-2 rounded-lg border font-bold text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-                style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-              />
+            {/* BLOC 5 : IDENTIFICATION FISCALE, BANCAIRE & MOBILE MONEY */}
+            <div
+              className="p-4 border space-y-4"
+              style={{ borderColor: 'var(--border)', borderRadius: 'var(--radius-md, 8px)' }}
+            >
+              <h4 className="text-[11px] font-black uppercase tracking-wider pb-2 border-b" style={{ color: 'var(--text-primary)', borderColor: 'var(--border)' }}>
+                5. Identification Fiscale, Bancaire & Paiement (Factures & Reçus)
+              </h4>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    N° Impôt / NIF (DGI)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.nif || ''}
+                    onChange={(e) => setConfig({ ...config, nif: e.target.value })}
+                    placeholder="ex : A0912345X"
+                    className="input w-full font-mono uppercase"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    ID. NAT (Identification Nationale)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.idNat || ''}
+                    onChange={(e) => setConfig({ ...config, idNat: e.target.value })}
+                    placeholder="ex : 01-K6500-N12345P"
+                    className="input w-full font-mono uppercase"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    N° RCCM (si applicable)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.rccm || ''}
+                    onChange={(e) => setConfig({ ...config, rccm: e.target.value })}
+                    placeholder="ex : CD/KIN/RCCM/22-B-00123"
+                    className="input w-full font-mono uppercase"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Banque Partenaire
+                  </label>
+                  <input
+                    type="text"
+                    value={config.bankName || ''}
+                    onChange={(e) => setConfig({ ...config, bankName: e.target.value })}
+                    placeholder="ex : Rawbank, Equity BCDC, TMB..."
+                    className="input w-full font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    N° Compte Bancaire / RIB
+                  </label>
+                  <input
+                    type="text"
+                    value={config.bankAccount || ''}
+                    onChange={(e) => setConfig({ ...config, bankAccount: e.target.value })}
+                    placeholder="ex : 05100-01001234567-89 USD"
+                    className="input w-full font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Compte Mobile Money (M-Pesa / Airtel / Orange)
+                  </label>
+                  <input
+                    type="text"
+                    value={config.mobileMoneyNumber || ''}
+                    onChange={(e) => setConfig({ ...config, mobileMoneyNumber: e.target.value })}
+                    placeholder="ex : M-Pesa +243 81 000 0000"
+                    className="input w-full font-mono"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         )}

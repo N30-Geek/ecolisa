@@ -125,18 +125,40 @@ export interface NumberFormatConfig {
 
 export interface SchoolConfig {
   schoolName: string;
+  sigle?: string;
+  foundedYear?: string;
   secopeCode: string;
+  schoolCode?: string;
   schoolType: string;
   schoolStatus: string;
+  network?: string;
   regime: string;
   arreteAgrement: string;
+  arreteDate?: string;
   province: string;
   subDivision: string;
+  city?: string;
+  commune?: string;
+  poBox?: string;
   address: string;
   phone: string;
+  phoneSecondary?: string;
   email: string;
+  website?: string;
   motto: string;
   logoUrl: string;
+  // Direction & Gouvernance (signataires officiels)
+  prefetName?: string;
+  directeurName?: string;
+  directeurEtudesName?: string;
+  comptableName?: string;
+  // Identification fiscale & bancaire (factures / reçus)
+  nif?: string;
+  idNat?: string;
+  rccm?: string;
+  bankName?: string;
+  bankAccount?: string;
+  mobileMoneyNumber?: string;
   selectedCycles: string[];
   selectedOptions: string[];
   customOptions?: { code: string; label: string; cite: string; category: string }[];
