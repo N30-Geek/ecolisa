@@ -55,7 +55,7 @@ import {
   formatSubjectSelectOptions,
   isTeacherAllowedForSubject,
 } from '../../utils/academicContext';
-import { getGradeAccess, TEACHING_ROLES, SUPERVISOR_ROLES, GradeUnlockRequest } from '../../utils/gradePermissions';
+import { getGradeAccess, TEACHING_ROLES, SUPERVISOR_ROLES, GradeUnlockRequest, ProposedGradeChange } from '../../utils/gradePermissions';
 import { showToast } from '../common/ToastNotification';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { getOptionLabel } from '../../utils/options';
@@ -304,12 +304,66 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
 
   // Protection des cotes enregistrées : mode correction avec motif obligatoire + demandes d'autorisation aux supérieurs
   const [correctionMode, setCorrectionMode] = useState(false);
+  const [draftProposalMode, setDraftProposalMode] = useState(false);
   const [correctionMotif, setCorrectionMotif] = useState('');
   const [motifModalOpen, setMotifModalOpen] = useState(false);
   const [motifModalMode, setMotifModalMode] = useState<'DIRECT_CORRECTION' | 'REQUEST_AUTHORIZATION'>('DIRECT_CORRECTION');
   const [motifDraft, setMotifDraft] = useState('');
   const [unlockRequests, setUnlockRequests] = useState<GradeUnlockRequest[]>([]);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const { config: schoolConfig } = useSchoolConfig();
+
+  const draftStorageKey = useMemo(
+    () => (selectedClassId && selectedSubjectId && selectedSubjectId !== 'ALL'
+      ? `ecolisa_grade_draft_${selectedClassId}_${selectedSubjectId}`
+      : null),
+    [selectedClassId, selectedSubjectId]
+  );
+
+  const persistDraftSnapshot = (
+    key: string | null,
+    nextScores: Record<string, Record<string, number>>,
+    nextEditedScores: Set<string>,
+    nextRemarks: Record<string, string>,
+    nextEditedRemarks: Set<string>
+  ) => {
+    if (!key || typeof window === 'undefined' || !window.localStorage) return;
+    if (nextEditedScores.size === 0 && nextEditedRemarks.size === 0) {
+      window.localStorage.removeItem(key);
+      setDraftSavedAt(null);
+      return;
+    }
+    try {
+      const scoreEntries: Record<string, number | null> = {};
+      nextEditedScores.forEach(cellKey => {
+        const [pCode, stId] = cellKey.split(':');
+        const v = nextScores[pCode]?.[stId];
+        scoreEntries[cellKey] = v === undefined ? null : v;
+      });
+      const remarkEntries: Record<string, string> = {};
+      nextEditedRemarks.forEach(stId => {
+        remarkEntries[stId] = nextRemarks[stId] || '';
+      });
+      const savedIso = new Date().toISOString();
+      window.localStorage.setItem(
+        key,
+        JSON.stringify({ scores: scoreEntries, remarks: remarkEntries, savedAt: savedIso })
+      );
+      setDraftSavedAt(new Date(savedIso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    } catch {
+      // ignore quota errors
+    }
+  };
+
+  const clearCurrentDraft = () => {
+    if (draftStorageKey && typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(draftStorageKey);
+    }
+    setDraftSavedAt(null);
+    setEditedScoreCells(new Set());
+    setEditedRemarkStudents(new Set());
+    setDraftProposalMode(false);
+  };
 
   // Raccourci Échap pour quitter le plein écran
   useEffect(() => {
@@ -662,9 +716,55 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
         }
       });
     });
+    // Restauration automatique du brouillon persistant (si l'utilisateur avait saisi des notes sans cliquer sur Enregistrer)
+    const restoredEditedScores = new Set<string>();
+    const restoredEditedRemarks = new Set<string>();
+    let restoredTime: string | null = null;
+    if (draftStorageKey && typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const rawDraft = window.localStorage.getItem(draftStorageKey);
+        if (rawDraft) {
+          const parsed = JSON.parse(rawDraft);
+          if (parsed?.scores && typeof parsed.scores === 'object') {
+            Object.entries(parsed.scores).forEach(([cellKey, val]) => {
+              const [pCode, stId] = cellKey.split(':');
+              if (!pCode || !stId || !activePeriodCodes.includes(pCode)) return;
+              if (!byPeriod[pCode]) byPeriod[pCode] = {};
+              if (val === null || val === undefined) {
+                delete byPeriod[pCode][stId];
+              } else if (typeof val === 'number' && !Number.isNaN(val)) {
+                byPeriod[pCode][stId] = val;
+              }
+              restoredEditedScores.add(cellKey);
+            });
+          }
+          if (parsed?.remarks && typeof parsed.remarks === 'object') {
+            Object.entries(parsed.remarks).forEach(([stId, txt]) => {
+              if (typeof txt === 'string') {
+                hydratedRemarks[stId] = txt;
+                restoredEditedRemarks.add(stId);
+              }
+            });
+          }
+          if (parsed?.savedAt && (restoredEditedScores.size > 0 || restoredEditedRemarks.size > 0)) {
+            restoredTime = new Date(parsed.savedAt).toLocaleTimeString('fr-FR', {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+            });
+          }
+        }
+      } catch {
+        // ignore corrupted draft
+      }
+    }
+
     setScoresByPeriod(byPeriod);
     setRemarksMap(hydratedRemarks);
-  }, [selectedClassId, selectedSubjectId, allCotes, activePeriodCodes, classStudents, currentSubject]);
+    setEditedScoreCells(restoredEditedScores);
+    setEditedRemarkStudents(restoredEditedRemarks);
+    setDraftSavedAt(restoredTime);
+  }, [selectedClassId, selectedSubjectId, allCotes, activePeriodCodes, classStudents, currentSubject, draftStorageKey]);
 
   // FILTRAGE PAR RECHERCHE ET PAGINATION
   const filteredStudents = useMemo(() => {
@@ -810,12 +910,53 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
   };
 
   const handleDecideUnlockRequest = async (reqId: string, decision: 'AUTORISEE' | 'REFUSEE') => {
+    const targetReq = unlockRequests.find(r => r.id === reqId);
     const deciderName = currentStaff
       ? `${currentStaff.prenom || ''} ${currentStaff.nom || ''}`.trim()
       : currentUser?.nom || 'Direction';
+    const now = new Date().toISOString();
+
+    let appliedChangesCount = 0;
+    let finalStatut: GradeUnlockRequest['statut'] = decision;
+
+    // Si la demande approuvée contient des cotes modifiées en brouillon par l'enseignant,
+    // on les applique directement dans SQLite avec historique complet !
+    if (decision === 'AUTORISEE' && targetReq?.proposedChanges && targetReq.proposedChanges.length > 0) {
+      for (const ch of targetReq.proposedChanges) {
+        try {
+          const existing = allCotes.find(c => c.id === ch.coteId);
+          const historyEntry = {
+            date: now,
+            parId: currentStaff?.id || currentUser?.id,
+            parNom: `${targetReq.teacherNom} (approuvé par ${deciderName})`,
+            ancien: ch.oldScore,
+            nouveau: ch.newScore,
+            motif: targetReq.motif,
+          };
+          await LocalDatabaseService.updateCote(ch.coteId, {
+            score: ch.newScore,
+            maxScore: ch.maxScore,
+            modifieLe: now,
+            modifieParNom: `${targetReq.teacherNom} / ${deciderName}`,
+            correctionMotif: targetReq.motif,
+            historique: [...(existing?.historique || []), historyEntry],
+          });
+          appliedChangesCount++;
+        } catch {
+          // continue les autres cotes
+        }
+      }
+      if (appliedChangesCount > 0) {
+        finalStatut = 'CONSOMMEE';
+        if (typeof window !== 'undefined' && window.localStorage) {
+          window.localStorage.removeItem(`ecolisa_grade_draft_${targetReq.classeId}_${targetReq.matiereId}`);
+        }
+      }
+    }
+
     const nextList = unlockRequests.map(r =>
       r.id === reqId
-        ? { ...r, statut: decision, decidedByNom: deciderName, decidedAt: new Date().toISOString() }
+        ? { ...r, statut: finalStatut, decidedByNom: deciderName, decidedAt: now }
         : r
     );
     await saveUnlockRequestsList(nextList);
@@ -827,13 +968,22 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
       module: 'PEDAGOGIE',
       entite: 'GradeUnlockRequest',
       entiteId: reqId,
-      details: { decision, deciderName, requestId: reqId },
+      details: { decision, finalStatut, deciderName, requestId: reqId, appliedChangesCount },
     });
+
+    if (appliedChangesCount > 0) {
+      await loadData();
+    }
+
     showToast(
-      decision === 'AUTORISEE' ? 'Autorisation accordée' : 'Demande refusée',
       decision === 'AUTORISEE'
-        ? "L'enseignant est maintenant autorisé à corriger les cotes de cette fiche."
-        : "La demande de modification a été refusée.",
+        ? (appliedChangesCount > 0 ? 'Modifications approuvées et appliquées' : 'Autorisation accordée')
+        : 'Demande refusée',
+      decision === 'AUTORISEE'
+        ? (appliedChangesCount > 0
+            ? `${appliedChangesCount} cote(s) modifiée(s) en brouillon ont été validées et enregistrées officiellement.`
+            : "L'enseignant est maintenant autorisé à corriger les cotes de cette fiche.")
+        : "La demande de modification a été refusée. Les cotes officielles restent inchangées.",
       decision === 'AUTORISEE' ? 'success' : 'warning'
     );
   };
@@ -864,35 +1014,70 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
     if (gradeAccess.level === 'READ' || gradeAccess.level === 'NONE') return 'readonly';
     const isSaved = savedCotesByKey.has(key);
     if (isSaved) {
-      return correctionMode && gradeAccess.canCorrectSaved ? 'editable' : 'locked';
+      if (correctionMode && gradeAccess.canCorrectSaved) return 'editable';
+      if (draftProposalMode && isTeacherRole && isSubjectOwner) return 'editable';
+      return 'locked';
     }
     if (!isPeriodOpen(periodCode)) return 'closed';
     return gradeAccess.canEnterNew ? 'editable' : 'readonly';
   };
 
+  // Liste des modifications en brouillon portant sur des cotes déjà enregistrées (soumises à approbation)
+  const pendingDraftProposedChanges = useMemo<ProposedGradeChange[]>(() => {
+    const changes: ProposedGradeChange[] = [];
+    editedScoreCells.forEach(cellKey => {
+      const existing = savedCotesByKey.get(cellKey);
+      if (!existing) return;
+      const [periodCode, eleveId] = cellKey.split(':');
+      const nextVal = scoresByPeriod[periodCode]?.[eleveId];
+      if (nextVal === undefined || nextVal === existing.score) return;
+      const st = classStudents.find(e => e.id === eleveId);
+      const eleveNom = st ? `${st.prenom} ${st.nom}`.trim() : eleveId;
+      changes.push({
+        coteId: existing.id,
+        periodCode,
+        eleveId,
+        eleveNom,
+        oldScore: existing.score,
+        newScore: nextVal,
+        maxScore: maxScoreForPeriod(periodCode),
+      });
+    });
+    return changes;
+  }, [editedScoreCells, savedCotesByKey, scoresByPeriod, classStudents]);
+
+  // Sauvegarde automatique instantanée dans le brouillon persistant dès la moindre saisie
+  useEffect(() => {
+    if (!draftStorageKey) return;
+    if (editedScoreCells.size === 0 && editedRemarkStudents.size === 0) return;
+    const timer = window.setTimeout(() => {
+      persistDraftSnapshot(draftStorageKey, scoresByPeriod, editedScoreCells, remarksMap, editedRemarkStudents);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [draftStorageKey, scoresByPeriod, editedScoreCells, remarksMap, editedRemarkStudents]);
+
   const hasUnsavedChanges = editedScoreCells.size > 0 || editedRemarkStudents.size > 0;
 
-  // Garde-fou : prévenir la perte de saisies non enregistrées lors d'un changement de contexte
-  const confirmDiscardChanges = () => {
-    if (!hasUnsavedChanges) return true;
-    return window.confirm('Des cotes ont été saisies mais pas encore enregistrées.\n\nVoulez-vous abandonner ces modifications ?');
-  };
+  // Changement de contexte fluide : le brouillon est automatiquement sauvegardé avant de basculer
   const guardedSetClassId = (v: string) => {
-    if (v === selectedClassId || !confirmDiscardChanges()) return;
-    setEditedScoreCells(new Set());
-    setEditedRemarkStudents(new Set());
+    if (v === selectedClassId) return;
+    if (hasUnsavedChanges) {
+      persistDraftSnapshot(draftStorageKey, scoresByPeriod, editedScoreCells, remarksMap, editedRemarkStudents);
+    }
     setSelectedClassId(v);
   };
   const guardedSetSubjectId = (v: string) => {
-    if (v === selectedSubjectId || !confirmDiscardChanges()) return;
-    setEditedScoreCells(new Set());
-    setEditedRemarkStudents(new Set());
+    if (v === selectedSubjectId) return;
+    if (hasUnsavedChanges) {
+      persistDraftSnapshot(draftStorageKey, scoresByPeriod, editedScoreCells, remarksMap, editedRemarkStudents);
+    }
     setSelectedSubjectId(v);
   };
 
   // Quitter le mode correction quand le contexte change
   useEffect(() => {
     setCorrectionMode(false);
+    setDraftProposalMode(false);
     setCorrectionMotif('');
   }, [selectedClassId, selectedSubjectId]);
 
@@ -940,11 +1125,17 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
         motif,
         statut: 'EN_ATTENTE',
         createdAt: new Date().toISOString(),
+        proposedChanges: pendingDraftProposedChanges.length > 0 ? pendingDraftProposedChanges : undefined,
       };
       const filtered = unlockRequests.filter(
         r => !(r.classeId === selectedClassId && r.matiereId === selectedSubjectId && r.statut === 'EN_ATTENTE')
       );
       await saveUnlockRequestsList([newReq, ...filtered]);
+      // Conserver le brouillon en attente d'approbation
+      if (hasUnsavedChanges) {
+        persistDraftSnapshot(draftStorageKey, scoresByPeriod, editedScoreCells, remarksMap, editedRemarkStudents);
+      }
+      setDraftProposalMode(false);
       await LocalDatabaseService.addAuditEntry({
         userId: currentUser?.id,
         userNom: teacherName,
@@ -959,12 +1150,15 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
           matiereId: selectedSubjectId,
           matiereNom: currentSubject?.nom,
           motif,
+          proposedChangesCount: pendingDraftProposedChanges.length,
         },
       });
       setMotifModalOpen(false);
       showToast(
         'Demande envoyée à la Direction',
-        'Votre demande d’autorisation de modification a été transmise au Directeur des Études / Préfet.',
+        pendingDraftProposedChanges.length > 0
+          ? `${pendingDraftProposedChanges.length} modification(s) enregistrée(s) en brouillon et soumise(s) pour approbation.`
+          : 'Votre demande d’autorisation de modification a été transmise au Directeur des Études / Préfet.',
         'info'
       );
       return;
@@ -1157,15 +1351,19 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
         deleted ? `${deleted} suppression(s)` : '',
       ].filter(Boolean);
       if (skippedLocked) {
-        showToast('Cotes protégées ignorées', `${skippedLocked} cote(s) verrouillée(s) n'ont pas été modifiées. Une autorisation de la Direction est requise.`, 'warning', 5000);
+        showToast('Cotes protégées conservées en brouillon', `${skippedLocked} modification(s) de cote(s) déjà enregistrée(s) restent dans votre brouillon en attente d'approbation de la Direction.`, 'warning', 5500);
+      } else {
+        clearCurrentDraft();
       }
       showToast(
         nextStatus === 'SOUMIS' ? 'Fiche soumise' : 'Cotes enregistrées et verrouillées',
         parts.length ? parts.join(' · ') : 'Aucune modification à enregistrer.',
         'success'
       );
-      setEditedScoreCells(new Set());
-      setEditedRemarkStudents(new Set());
+      if (!skippedLocked) {
+        setEditedScoreCells(new Set());
+        setEditedRemarkStudents(new Set());
+      }
       await loadData();
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
@@ -1329,12 +1527,29 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
             <div className="space-y-1">
               {allPendingUnlockRequests.map(req => (
                 <div key={req.id} className="flex flex-wrap items-center justify-between gap-2 p-2 rounded border bg-white/70 dark:bg-slate-900/60" style={{ borderColor: 'var(--border)' }}>
-                  <div className="min-w-0">
-                    <span className="font-bold text-slate-900 dark:text-white">{req.teacherNom}</span>
-                    <span className="mx-1.5 text-slate-400">·</span>
-                    <span className="font-bold text-indigo-600 dark:text-indigo-400">{req.matiereNom} ({req.classeNom})</span>
-                    <span className="mx-1.5 text-slate-400">·</span>
-                    <span className="italic text-slate-600 dark:text-slate-300">Motif : « {req.motif} »</span>
+                  <div className="min-w-0 space-y-1">
+                    <div>
+                      <span className="font-bold text-slate-900 dark:text-white">{req.teacherNom}</span>
+                      <span className="mx-1.5 text-slate-400">·</span>
+                      <span className="font-bold" style={{ color: 'var(--brand-600, #4f46e5)' }}>{req.matiereNom} ({req.classeNom})</span>
+                      <span className="mx-1.5 text-slate-400">·</span>
+                      <span className="italic text-slate-600 dark:text-slate-300">Motif : « {req.motif} »</span>
+                    </div>
+                    {req.proposedChanges && req.proposedChanges.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {req.proposedChanges.map((ch, idx) => (
+                          <span
+                            key={`${ch.coteId}_${idx}`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/30"
+                          >
+                            <span>{ch.eleveNom} ({ch.periodCode}) :</span>
+                            <span className="line-through opacity-70">{ch.oldScore}</span>
+                            <span>→</span>
+                            <span className="text-emerald-700 dark:text-emerald-300 font-black">{ch.newScore}/{ch.maxScore}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -1353,7 +1568,7 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
                       onClick={() => handleDecideUnlockRequest(req.id, 'AUTORISEE')}
                       className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black cursor-pointer flex items-center gap-1"
                     >
-                      <Unlock className="w-3 h-3" /> Autoriser la modification
+                      <Unlock className="w-3 h-3" /> {req.proposedChanges?.length ? 'Approuver & Appliquer' : 'Autoriser la modification'}
                     </button>
                     <button
                       type="button"
@@ -1390,7 +1605,25 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
             <span className="inline-flex items-center gap-3 text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 border bg-slate-100 dark:bg-slate-800" style={{ borderColor: 'var(--border)' }} />{savedCount} enregistrée(s)</span>
               {editedScoreCells.size > 0 && (
-                <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400"><span className="w-2.5 h-2.5 border border-amber-400 bg-amber-50 dark:bg-amber-950/40" />{editedScoreCells.size} non enregistrée(s)</span>
+                <span className="inline-flex items-center gap-1.5 font-bold text-amber-600 dark:text-amber-400">
+                  <span className="w-2.5 h-2.5 border border-amber-400 bg-amber-50 dark:bg-amber-950/40" />
+                  <span>
+                    {editedScoreCells.size} en brouillon{draftSavedAt ? ` (auto-sauvé à ${draftSavedAt})` : ''}
+                  </span>
+                </span>
+              )}
+              {draftSavedAt && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearCurrentDraft();
+                    loadData();
+                  }}
+                  className="text-[10px] underline text-slate-500 hover:text-rose-600 cursor-pointer"
+                  title="Annuler les notes en brouillon et recharger les cotes officielles"
+                >
+                  Effacer brouillon
+                </button>
               )}
               {autoCellKeys.size > 0 && (
                 <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 border bg-sky-50 dark:bg-sky-950/40" style={{ borderColor: 'var(--border)' }} />{autoCellKeys.size} calculée(s)</span>
@@ -1404,17 +1637,47 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
               pendingUnlockRequest ? (
                 <span className="px-2.5 py-1 border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-bold flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5" />
-                  Autorisation de modification en attente (Direction)
+                  {pendingUnlockRequest.proposedChanges?.length
+                    ? `${pendingUnlockRequest.proposedChanges.length} modif(s) en brouillon en attente d'approbation`
+                    : 'Autorisation de modification en attente (Direction)'}
                 </span>
+              ) : draftProposalMode ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={requestCorrectionMode}
+                    disabled={pendingDraftProposedChanges.length === 0}
+                    className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-black flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ShieldAlert className="w-3.5 h-3.5" />
+                    Soumettre ({pendingDraftProposedChanges.length}) pour approbation
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraftProposalMode(false)}
+                    className="px-2 py-1 border font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-500/10 cursor-pointer"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    Terminer
+                  </button>
+                </div>
               ) : (
                 <button
                   type="button"
-                  onClick={requestCorrectionMode}
+                  onClick={() => {
+                    setDraftProposalMode(true);
+                    showToast(
+                      'Mode brouillon de modification activé',
+                      'Modifiez les cotes souhaitées dans le tableau (elles restent en brouillon), puis cliquez sur « Soumettre pour approbation ».',
+                      'info',
+                      5000
+                    );
+                  }}
                   className="px-2.5 py-1 border font-bold flex items-center gap-1.5 cursor-pointer transition-colors hover:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/40"
-                  title="Une cote enregistrée ne peut plus être modifiée sans l'autorisation de vos supérieurs"
+                  title="Modifiez les cotes en brouillon puis soumettez-les pour approbation à la Direction"
                 >
                   <Lock className="w-3.5 h-3.5" />
-                  Demander autorisation de modification (Direction)
+                  Modifier en brouillon (Approbation Direction)
                 </button>
               )
             )}

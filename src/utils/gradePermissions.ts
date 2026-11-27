@@ -39,6 +39,16 @@ const EDITABLE_STATUSES: (StatutCote | undefined)[] = [undefined, 'BROUILLON', '
 
 export const isEditableWorkflow = (status?: StatutCote) => EDITABLE_STATUSES.includes(status);
 
+export interface ProposedGradeChange {
+  coteId: string;
+  periodCode: string;
+  eleveId: string;
+  eleveNom: string;
+  oldScore: number;
+  newScore: number;
+  maxScore: number;
+}
+
 export interface GradeUnlockRequest {
   id: string;
   classeId: string;
@@ -52,6 +62,8 @@ export interface GradeUnlockRequest {
   createdAt: string;
   decidedByNom?: string;
   decidedAt?: string;
+  /** Modifications proposées en brouillon par l'enseignant, appliquées automatiquement dès approbation */
+  proposedChanges?: ProposedGradeChange[];
 }
 
 export function getGradeAccess(params: {
