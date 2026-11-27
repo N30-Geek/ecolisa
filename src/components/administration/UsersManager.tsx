@@ -16,7 +16,7 @@ const uuid = () => (window as any).crypto?.randomUUID?.() ?? `${Date.now()}-${Ma
 export const SYSTEM_ROLES: { value: RôleSystème; label: string; desc: string; badgeCls: string; icon: React.ElementType }[] = [
   { value: 'PROMOTEUR_ADMIN',      label: 'Promoteur / Admin',     desc: 'Configuration système et accès total',      badgeCls: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20',  icon: ShieldCheck },
   { value: 'PREFET_DIRECTEUR',     label: 'Préfet des Études',     desc: 'Supervision pédagogique secondaire',        badgeCls: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20', icon: Building },
-  { value: 'DIRECTEUR_ECOLE',      label: 'Directeur d’école',     desc: 'Direction du cycle maternel / primaire',    badgeCls: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20', icon: Building },
+  { value: 'DIRECTEUR_ECOLE',      label: 'Directeur d’école',     desc: 'Direction Maternelle / Primaire / Secondaire', badgeCls: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20', icon: Building },
   { value: 'DIRECTEUR_ETUDES',     label: 'Directeur des Études',  desc: 'Programmes, horaires et cotes',             badgeCls: 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20', icon: GraduationCap },
   { value: 'DIRECTEUR_DISCIPLINE', label: 'Directeur Discipline',  desc: 'Présences, sanctions & discipline',         badgeCls: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20', icon: AlertCircle },
   { value: 'COMPTABLE',            label: 'Comptable',             desc: 'Caisse, frais, factures & paie',            badgeCls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20', icon: Briefcase },
@@ -84,7 +84,7 @@ export const UsersManager: React.FC = () => {
     const total = users.length;
     const actifs = users.filter(u => (u.statut || 'ACTIF') === 'ACTIF').length;
     const suspendus = users.filter(u => u.statut === 'SUSPENDU').length;
-    const adminDir = users.filter(u => ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ETUDES', 'DIRECTEUR_DISCIPLINE'].includes(u.role)).length;
+    const adminDir = users.filter(u => ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES', 'DIRECTEUR_DISCIPLINE'].includes(u.role)).length;
     const enseignants = users.filter(u => ['ENSEIGNANT', 'TITULAIRE', 'CENSEUR'].includes(u.role)).length;
     const finance = users.filter(u => ['COMPTABLE', 'INTENDANT', 'SECRETAIRE'].includes(u.role)).length;
     return { total, actifs, suspendus, adminDir, enseignants, finance };
@@ -663,6 +663,55 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
               />
             </Field>
           </div>
+
+          {/* Périmètre multi-cycles attribué au compte */}
+          {!isAdminRole(form.role) && (
+            <Field
+              label="Cycles autorisés (Périmètre d'accès)"
+              description="Laisser vide = accès à tous les cycles autorisés par le rôle"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { code: 'MATERNELLE', label: 'Maternelle' },
+                  { code: 'PRIMAIRE', label: 'Primaire' },
+                  { code: 'SECONDAIRE_CTEB', label: 'Secondaire (7e/8e CTEB)' },
+                  { code: 'HUMANITES', label: 'Humanités' },
+                ].map(cyc => {
+                  const currentCycles = Array.isArray((form as any).cyclesAssignes)
+                    ? ((form as any).cyclesAssignes as string[])
+                    : [];
+                  const checked = currentCycles.includes(cyc.code);
+                  return (
+                    <label
+                      key={cyc.code}
+                      className="flex items-center gap-2 px-3 py-2 border text-xs font-semibold cursor-pointer transition-colors"
+                      style={{
+                        borderRadius: 'var(--radius-md, 8px)',
+                        borderColor: checked ? 'var(--brand-600, #4f46e5)' : 'var(--border)',
+                        background: checked
+                          ? 'color-mix(in srgb, var(--brand-600, #4f46e5) 8%, transparent)'
+                          : 'var(--bg-sunken)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          const next = checked
+                            ? currentCycles.filter(c => c !== cyc.code)
+                            : [...currentCycles, cyc.code];
+                          setForm({ ...form, cyclesAssignes: next } as any);
+                        }}
+                        style={{ accentColor: 'var(--brand-600, #4f46e5)' }}
+                      />
+                      <span className="truncate">{cyc.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </Field>
+          )}
 
           <Field label={`Mot de passe ${user ? '(optionnel)' : '*'}`}>
             <div className="relative flex items-center">

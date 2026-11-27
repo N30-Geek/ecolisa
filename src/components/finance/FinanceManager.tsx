@@ -19,6 +19,7 @@ import { useSearchTarget } from '../../hooks/useSearchTarget';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { hasTabAccess } from '../../utils/permissions';
 import { RôleSystème } from '../../types';
+import { CycleFinanceBreakdownCard, type FinanceCycleKey } from './CycleFinanceBreakdownCard';
 
 // ─── Dynamic Code-Splitting / Lazy-Loaded Tabs ──────────────────────────────
 const InvoiceTab = lazy(() => import('./InvoiceTab').then(m => ({ default: m.InvoiceTab })));
@@ -228,6 +229,7 @@ const FinanceTabBar: React.FC<{
 
 export const FinanceManager: React.FC<FinanceManagerProps> = ({ activeSubTab = 'invoices', activeSchoolYear }) => {
   const [localTab, setLocalTab] = useState(activeSubTab);
+  const [selectedFinanceCycle, setSelectedFinanceCycle] = useState<FinanceCycleKey>('ALL');
   const [quickAction, setQuickAction] = useState<'invoice' | 'expense' | 'fee' | 'payment' | null>(null);
   const [payFeesOpen, setPayFeesOpen] = useState(false);
   const { target } = useSearchTarget();
@@ -381,6 +383,13 @@ export const FinanceManager: React.FC<FinanceManagerProps> = ({ activeSubTab = '
           })}
         </div>
       </div>
+
+      {/* ═══ VENTILATION & COMPTABILISATION SÉPARÉE PAR CYCLE ═══ */}
+      <CycleFinanceBreakdownCard
+        activeSchoolYear={activeSchoolYear}
+        selectedCycle={selectedFinanceCycle}
+        onSelectCycle={setSelectedFinanceCycle}
+      />
 
       {/* ═══ BARRE D'ONGLETS FINANCIÈRE COMPACTE PAR CATÉGORIE ═══ */}
       <FinanceTabBar

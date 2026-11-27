@@ -49,10 +49,19 @@ export const setUserDisplayCurrencyCache = (code: string | null) => {
   _userDisplayCurrencyCache = code;
 };
 
-const normalize = (code?: string) => (code || '').toUpperCase().trim();
+const normalize = (code?: string) => {
+  const clean = (code || '').toUpperCase().trim();
+  if (!clean) return '';
+  if (clean === 'FC' || clean === 'F.C' || clean === 'F.C.' || clean === 'CDF' || clean === 'FRANC' || clean === 'FRANCS') return 'CDF';
+  if (clean === '$' || clean === 'US$' || clean === '$US' || clean === 'USD') return 'USD';
+  if (clean === '€' || clean === 'EUR' || clean === 'EURO') return 'EUR';
+  if (clean === '£' || clean === 'GBP') return 'GBP';
+  return clean;
+};
 
 export const getCurrency = (code: string, currencies: Currency[] = DEFAULT_CURRENCIES): Currency | undefined => {
-  return currencies.find((c) => c.code === normalize(code));
+  const norm = normalize(code);
+  return currencies.find((c) => normalize(c.code) === norm || normalize(c.symbol) === norm);
 };
 
 export const getReferenceCurrency = (currencies: Currency[] = DEFAULT_CURRENCIES): Currency => {
@@ -206,11 +215,25 @@ export const getCurrencyConfig = (): {
     const parsed: Partial<SchoolConfig> = _schoolConfigCache || {};
     const userDisplay = _userDisplayCurrencyCache;
 
-    const currencies = parsed.currencies?.length
-      ? parsed.currencies
+    const baseCurrencies = parsed.currencies?.length
+      ? parsed.currencies.map(c => ({ ...c }))
       : parsed.currency
-        ? [getCurrency(parsed.currency) || DEFAULT_CURRENCIES[0], DEFAULT_CURRENCIES[1]].filter(Boolean) as Currency[]
-        : DEFAULT_CURRENCIES;
+        ? [getCurrency(parsed.currency) || DEFAULT_CURRENCIES[0], DEFAULT_CURRENCIES[1]].filter(Boolean).map(c => ({ ...c })) as Currency[]
+        : DEFAULT_CURRENCIES.map(c => ({ ...c }));
+
+    // Synchronise le taux CDF si exchangeRate est défini dans la config école (évite les écarts USD/CDF)
+    const configuredRate = Number(parsed.exchangeRate);
+    const currencies = baseCurrencies.map(c => {
+      if (
+        normalize(c.code) === 'CDF' &&
+        Number.isFinite(configuredRate) &&
+        configuredRate > 0 &&
+        (!c.rateToReference || c.rateToReference === DEFAULT_EXCHANGE_RATE)
+      ) {
+        return { ...c, rateToReference: configuredRate };
+      }
+      return c;
+    });
 
     const referenceCurrency = parsed.referenceCurrency || getReferenceCurrency(currencies).code;
     const displayCurrency = userDisplay || parsed.displayCurrency || referenceCurrency;

@@ -84,6 +84,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [isPrinting, setIsPrinting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isDoubleCopy, setIsDoubleCopy] = useState(false);
+  const [isCompactPaper, setIsCompactPaper] = useState(true); // Mode Éco-Papier activé par défaut (économise ~55% de papier thermique)
   const [zoom, setZoom] = useState<number>(1.3); // Zoom confortable par défaut à 130%
   const [invoicePayments, setInvoicePayments] = useState<TransactionPaiement[]>(
     invoice && payment?.invoiceId === invoice.id ? [payment] : []
@@ -327,7 +328,82 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     });
   };
 
-  const TicketContent = ({ copy }: { copy?: 'etablissement' | 'parent' }) => (
+  const TicketContent = ({ copy }: { copy?: 'etablissement' | 'parent' }) => {
+    // ── MODE ÉCO-PAPIER COMPACT (~55% de papier thermique économisé) ──
+    if (isCompactPaper) {
+      return (
+        <div
+          className="receipt-ticket quittance-sheet document-sheet-sans bg-white text-black"
+          style={{
+            width: '100%',
+            maxWidth: '76mm',
+            margin: '0 auto',
+            fontFamily: 'Calibri, Arial, "Helvetica Neue", "Segoe UI", sans-serif',
+            fontSize: '10.5px',
+            lineHeight: '1.25',
+            color: '#000000',
+            padding: '0mm 1mm 0.5mm 1mm',
+          }}
+        >
+          {/* En-tête ultra-compact 2 lignes */}
+          <div style={{ textAlign: 'center', borderBottom: '1.5px solid #000', paddingBottom: '3px', marginBottom: '4px' }}>
+            <div style={{ fontSize: '12px', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+              {schoolName}
+            </div>
+            {schoolPhone && (
+              <div style={{ fontSize: '9px', fontWeight: 700 }}>{schoolPhone}</div>
+            )}
+          </div>
+
+          {/* Titre + N° + Date sur 2 lignes */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', fontWeight: 900, marginBottom: '3px' }}>
+            <span>{isSolde ? 'QUITTANCE' : 'REÇU ACOMPTE'}{copy ? ` (${copy === 'etablissement' ? 'ÉCOLE' : 'PARENT'})` : ''}</span>
+            <span>{payment.numeroRecu}</span>
+          </div>
+          <div style={{ fontSize: '9px', fontWeight: 700, marginBottom: '4px', borderBottom: '1px dashed #000', paddingBottom: '3px' }}>
+            Date : {dateFmt} · {METHOD_LABELS[payment.moyenPaiement] || payment.moyenPaiement}
+          </div>
+
+          {/* Élève + Classe + Motif condensés */}
+          <div style={{ marginBottom: '4px', borderBottom: '1px dashed #000', paddingBottom: '3px', fontSize: '10.5px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ fontWeight: 700 }}>Élève :</span>
+              <span style={{ fontWeight: 900, textAlign: 'right' }}>{payment.nomEleve}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9.5px' }}>
+              <span>{invoice?.nomClasse || '—'}</span>
+              <span>{payment.registrationNumber || ''}</span>
+            </div>
+            <div style={{ fontSize: '9.5px', fontWeight: 700, marginTop: '2px' }}>
+              Motif : {mainAllocationLabel}
+            </div>
+          </div>
+
+          {/* Montant perçu + Reste à payer en un bloc ultra-compact */}
+          <div style={{ border: '1.5px solid #000', padding: '4px 6px', marginBottom: '4px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '10.5px', fontWeight: 900 }}>PAYÉ :</span>
+              <span style={{ fontSize: '15px', fontWeight: 900 }}>{amountFmt}</span>
+            </div>
+            {invoice && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9.5px', fontWeight: 800, borderTop: '1px dashed #000', marginTop: '2px', paddingTop: '2px' }}>
+                <span>RESTE À PAYER :</span>
+                <span>{fmt(Math.max(0, remaining), currency)}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Code-barres fin + signature 1 ligne */}
+          <Barcode128 value={payment.numeroRecu} height={20} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '8.5px', fontWeight: 700, borderTop: '1px dashed #000', paddingTop: '3px', marginTop: '3px' }}>
+            <span>Caissier : {payment.nomCaissier || 'Caisse'}</span>
+            <span>Visa / Cachet</span>
+          </div>
+        </div>
+      );
+    }
+
+    return (
     <div
       className="receipt-ticket quittance-sheet document-sheet-sans bg-white text-black"
       style={{
@@ -545,7 +621,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         <div style={{ fontSize: '8px', fontWeight: 700, color: '#000000' }}>ÉCOLISA — SYSTÈME DE GESTION ADMINISTRATIVE & FINANCIÈRE</div>
       </div>
     </div>
-  );
+    );
+  };
 
   return createPortal(
     <>
@@ -582,6 +659,26 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            {/* BASCULE MODE ÉCO-PAPIER / COMPLET */}
+            <div className="md3-segmented-btn">
+              <button
+                type="button"
+                onClick={() => setIsCompactPaper(true)}
+                className={isCompactPaper ? 'active' : ''}
+                title="Format court optimisé pour économiser le papier thermique"
+              >
+                Éco-Papier
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsCompactPaper(false)}
+                className={!isCompactPaper ? 'active' : ''}
+                title="Format complet détaillé"
+              >
+                Détaillé
+              </button>
+            </div>
+
             {/* CONTRÔLE DU ZOOM */}
             <div
               className="flex items-center rounded-none border p-0.5 shadow-xs"

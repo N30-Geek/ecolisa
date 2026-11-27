@@ -11,15 +11,22 @@ import { LocalDatabaseService } from '../../services/localDatabase';
 import type { AuditLogEntry } from '../../types';
 
 const ACTION_CONFIG: Record<string, { icon: React.ElementType; color: string; bg: string; label: string }> = {
-  CONNEXION:     { icon: LogIn,     color: 'text-emerald-600', bg: 'bg-emerald-500/10',  label: 'Connexion' },
-  DECONNEXION:   { icon: LogOut,    color: 'text-slate-500',   bg: 'bg-slate-500/10',    label: 'Déconnexion' },
-  CREATION:      { icon: Plus,      color: 'text-indigo-600',  bg: 'bg-indigo-500/10',   label: 'Création' },
-  MODIFICATION:  { icon: Pencil,    color: 'text-amber-600',   bg: 'bg-amber-500/10',    label: 'Modification' },
-  SUPPRESSION:   { icon: Trash2,    color: 'text-rose-600',    bg: 'bg-rose-500/10',     label: 'Suppression' },
-  PAIEMENT:      { icon: CreditCard,color: 'text-violet-600',  bg: 'bg-violet-500/10',   label: 'Paiement' },
-  EXPORT:        { icon: Download,  color: 'text-cyan-600',    bg: 'bg-cyan-500/10',     label: 'Export' },
-  IMPRESSION:    { icon: Printer,   color: 'text-blue-600',    bg: 'bg-blue-500/10',     label: 'Impression' },
-  CONSULTATION:  { icon: Eye,       color: 'text-sky-600',     bg: 'bg-sky-500/10',      label: 'Consultation' },
+  CONNEXION:                        { icon: LogIn,      color: 'text-emerald-600', bg: 'bg-emerald-500/10',  label: 'Connexion' },
+  DECONNEXION:                      { icon: LogOut,     color: 'text-slate-500',   bg: 'bg-slate-500/10',    label: 'Déconnexion' },
+  CREATION:                         { icon: Plus,       color: 'text-indigo-600',  bg: 'bg-indigo-500/10',   label: 'Création' },
+  MODIFICATION:                     { icon: Pencil,     color: 'text-amber-600',   bg: 'bg-amber-500/10',    label: 'Modification' },
+  SUPPRESSION:                      { icon: Trash2,     color: 'text-rose-600',    bg: 'bg-rose-500/10',     label: 'Suppression' },
+  PAIEMENT:                         { icon: CreditCard, color: 'text-violet-600',  bg: 'bg-violet-500/10',   label: 'Paiement' },
+  SAISIE_NOTES:                     { icon: FileText,   color: 'text-sky-600',     bg: 'bg-sky-500/10',      label: 'Saisie Cotes' },
+  MODIFICATION_NOTES:               { icon: Pencil,     color: 'text-amber-600',   bg: 'bg-amber-500/10',    label: 'Modif. Cotes' },
+  SOUMISSION_NOTES:                 { icon: UserCheck,  color: 'text-indigo-600',  bg: 'bg-indigo-500/10',   label: 'Soumission Cotes' },
+  DEMANDE_DEVERROUILLAGE_NOTES:     { icon: Shield,     color: 'text-amber-600',   bg: 'bg-amber-500/10',    label: 'Demande Modif. Cotes' },
+  APPROBATION_DEVERROUILLAGE_NOTES: { icon: UserCheck,  color: 'text-emerald-600', bg: 'bg-emerald-500/10',  label: 'Approbation Cotes' },
+  REFUS_DEVERROUILLAGE_NOTES:       { icon: Trash2,     color: 'text-rose-600',    bg: 'bg-rose-500/10',     label: 'Refus Modif. Cotes' },
+  ASSIDUITE:                        { icon: Users,      color: 'text-teal-600',    bg: 'bg-teal-500/10',     label: 'Assiduité / Présence' },
+  EXPORT:                           { icon: Download,   color: 'text-cyan-600',    bg: 'bg-cyan-500/10',     label: 'Export' },
+  IMPRESSION:                       { icon: Printer,    color: 'text-blue-600',    bg: 'bg-blue-500/10',     label: 'Impression' },
+  CONSULTATION:                     { icon: Eye,        color: 'text-sky-600',     bg: 'bg-sky-500/10',      label: 'Consultation' },
 };
 
 const MODULE_COLORS: Record<string, string> = {
@@ -30,6 +37,8 @@ const MODULE_COLORS: Record<string, string> = {
   CLASSES:    'text-cyan-600 bg-cyan-500/10',
   PERSONNEL:  'text-amber-600 bg-amber-500/10',
   ACADEMIQUE: 'text-sky-600 bg-sky-500/10',
+  PEDAGOGIE:  'text-indigo-600 bg-indigo-500/10',
+  ASSIDUITE:  'text-teal-600 bg-teal-500/10',
   SYSTEME:    'text-slate-600 bg-slate-500/10',
 };
 
@@ -209,6 +218,33 @@ export const AuditLogViewer: React.FC = () => {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Raccourcis thématiques d'audit (Cotes, Assiduité, Finances, Sécurité) */}
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {[
+          { label: 'Tout', module: 'ALL', action: 'ALL' },
+          { label: 'Cotes & Modifications', module: 'PEDAGOGIE', action: 'ALL' },
+          { label: 'Assiduité & Présences', module: 'ASSIDUITE', action: 'ALL' },
+          { label: 'Finances & Paiements', module: 'FINANCE', action: 'ALL' },
+          { label: 'Connexions & Comptes', module: 'SYSTEME', action: 'ALL' },
+          { label: 'Utilisateurs & Droits', module: 'USERS', action: 'ALL' },
+        ].map(preset => {
+          const active = moduleFilter === preset.module && actionFilter === preset.action;
+          return (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => {
+                setModuleFilter(preset.module);
+                setActionFilter(preset.action);
+              }}
+              className={active ? 'btn-primary !py-1 !px-2.5 text-[11px]' : 'btn-secondary !py-1 !px-2.5 text-[11px]'}
+            >
+              {preset.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Filtres */}

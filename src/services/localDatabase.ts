@@ -902,10 +902,22 @@ export class LocalDatabaseService {
       try {
         const u = await api()!.verifyCredentials(cleanId, cleanPwd);
         if (u) {
-          return {
+          const normalizedUser = {
             ...u,
             role: normalizeRole(u.role),
+            derniereConnexion: new Date().toISOString(),
           };
+          this.addAuditEntry({
+            userId: normalizedUser.id,
+            userNom: `${normalizedUser.prenom || ''} ${normalizedUser.nom || ''}`.trim() || normalizedUser.email,
+            userRole: normalizedUser.role,
+            action: 'CONNEXION',
+            module: 'SYSTEME',
+            entite: 'Session',
+            entiteId: normalizedUser.id,
+            details: { methode: 'IPC_SQLITE', identifiant: cleanId },
+          }).catch(() => {});
+          return normalizedUser;
         }
       } catch (e) {
         console.warn('[DB SQLite] verifyCredentials IPC error:', e);
@@ -946,11 +958,22 @@ export class LocalDatabaseService {
     if (isMatch) {
       const nowIso = new Date().toISOString();
       memUpdate<UserAccount>('users', matchedUser.id, { derniereConnexion: nowIso });
-      return {
+      const normalizedUser = {
         ...matchedUser,
         role: normalizeRole(matchedUser.role),
         derniereConnexion: nowIso,
       };
+      this.addAuditEntry({
+        userId: normalizedUser.id,
+        userNom: `${normalizedUser.prenom || ''} ${normalizedUser.nom || ''}`.trim() || normalizedUser.email,
+        userRole: normalizedUser.role,
+        action: 'CONNEXION',
+        module: 'SYSTEME',
+        entite: 'Session',
+        entiteId: normalizedUser.id,
+        details: { methode: 'WEB_MOBILE_LOCAL', identifiant: cleanId },
+      }).catch(() => {});
+      return normalizedUser;
     }
 
     return null;
@@ -2525,14 +2548,25 @@ export class LocalDatabaseService {
     });
   }
 
-  public static async addPresence(presence: Presence): Promise<Presence | null> {
+  public static async addPresence(presence: Presence, skipAudit = false): Promise<Presence | null> {
     const p: Presence = {
       ...presence,
       id: presence.id || uuid(),
       session: presence.session || 'JOURNEE',
     };
     const fromDb = await safeElectronCall<Presence | null>(() => api()?.addPresence(p));
-    return memAdd('presences', fromDb || p);
+    const stored = memAdd('presences', fromDb || p);
+    if (!skipAudit) {
+      this.logAction('ASSIDUITE', 'ASSIDUITE', 'Presence', stored.id, {
+        eleveId: stored.eleveId,
+        classeId: stored.classeId,
+        dateJour: stored.dateJour,
+        statut: stored.statut,
+        session: stored.session,
+        motif: (stored as any).motif,
+      });
+    }
+    return stored;
   }
 
   public static async bulkAddPresences(presences: Presence[]): Promise<Presence[]> {
@@ -2542,16 +2576,32 @@ export class LocalDatabaseService {
       id: p.id || uuid(),
       session: p.session || 'JOURNEE',
     }));
+    const summarizeAndLog = (items: Presence[]) => {
+      const counts: Record<string, number> = {};
+      items.forEach(it => {
+        const st = it.statut || 'PRESENT';
+        counts[st] = (counts[st] || 0) + 1;
+      });
+      this.logAction('ASSIDUITE', 'ASSIDUITE', 'Appel / Présences', items[0]?.classeId || 'LOT', {
+        totalEleves: items.length,
+        dateJour: items[0]?.dateJour,
+        session: items[0]?.session || 'JOURNEE',
+        repartition: counts,
+      });
+    };
+
     const fromDb = await safeElectronCall<Presence[] | null>(() => api()?.addPresence(prepared as any));
     if (Array.isArray(fromDb) && fromDb.length > 0) {
       fromDb.forEach((item) => memAdd('presences', item));
+      summarizeAndLog(fromDb);
       return fromDb;
     }
     const results: Presence[] = [];
     for (const p of prepared) {
-      const r = await this.addPresence(p);
+      const r = await this.addPresence(p, true);
       if (r) results.push(r);
     }
+    if (results.length > 0) summarizeAndLog(results);
     return results;
   }
 
