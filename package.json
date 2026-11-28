@@ -12,11 +12,16 @@
     "vite": "vite",
     "build": "tsc && vite build",
     "build:mobile": "vite build --config vite.mobile.config.ts",
+    "mobile:sync": "npm run build:mobile && npx cap sync android",
+    "mobile:open": "npx cap open android",
     "lint": "tsc --noEmit",
     "preview": "vite preview",
     "electron:build": "tsc && vite build && electron-builder"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
     "better-sqlite3": "^13.0.2",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
