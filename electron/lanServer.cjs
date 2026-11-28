@@ -1662,13 +1662,13 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
         const body = await readJsonBody(req);
         const classId = String(body.classId || '');
-        const matiereId = String(body.matiereId || '');
+        const defaultMatiereId = String(body.matiereId || '');
         const defaultPeriode = String(body.periode || 'P1');
         const defaultMax = Number(body.maxScore || 20);
         const entries = Array.isArray(body.entries) ? body.entries : [];
 
-        if (!classId || !matiereId || entries.length === 0) {
-          return sendJson(req, res, 400, { ok: false, error: 'Classe, matière et notes requises.' });
+        if (!classId || entries.length === 0) {
+          return sendJson(req, res, 400, { ok: false, error: 'Classe et notes requises.' });
         }
 
         const scope = resolveTeacherScope(db, user);
@@ -1697,14 +1697,15 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
         const tx = db.transaction(() => {
           for (const entry of entries) {
-            if (!entry.eleveId || entry.score === '' || entry.score === null || entry.score === undefined) continue;
+            const entryMatiereId = String(entry.matiereId || defaultMatiereId);
+            if (!entry.eleveId || !entryMatiereId || entry.score === '' || entry.score === null || entry.score === undefined) continue;
             const periode = String(entry.periode || defaultPeriode).toUpperCase();
             const maxScore = Number(entry.maxScore || defaultMax);
             const type = periode.startsWith('EX') ? 'EXAMEN' : 'INTERROGATION';
             const numScore = Number(entry.score);
             if (Number.isNaN(numScore) || numScore < 0 || numScore > maxScore) continue;
 
-            const existing = findExisting.get(entry.eleveId, matiereId, periode);
+            const existing = findExisting.get(entry.eleveId, entryMatiereId, periode);
             if (existing) {
               if (!canModifyExisting && Number(existing.score) !== numScore) {
                 // PROTECTION STRICTE : cote déjà enregistrée verrouillée pour l'enseignant
@@ -1736,7 +1737,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
               insertCote.run(
                 id,
                 entry.eleveId,
-                matiereId,
+                entryMatiereId,
                 classId,
                 periode,
                 type,
@@ -1759,7 +1760,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           module: 'COTATION',
           entite: 'CotesClasse',
           entiteId: classId,
-          details: { matiereId, savedCount, lockedSkipped, canal: 'MOBILE_LAN' },
+          details: { matiereId: defaultMatiereId || 'MULTI', savedCount, lockedSkipped, canal: 'MOBILE_LAN' },
           ip,
         });
 

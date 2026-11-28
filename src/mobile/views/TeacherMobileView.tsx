@@ -23,6 +23,10 @@ import {
   Mail,
   Phone,
   MoveHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { lanRequest } from '../lanClient';
 import { MobileSelect, MobileSelectOption } from '../components/MobileSelect';
@@ -217,6 +221,8 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   const [selectedClassId, setSelectedClassId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [semesterView, setSemesterView] = useState<'ALL' | 'S1' | 'S2'>('ALL');
+  const [gradeEntryMode, setGradeEntryMode] = useState<'BY_SUBJECT' | 'BY_STUDENT'>('BY_SUBJECT');
+  const [compactNames, setCompactNames] = useState(false);
   const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10));
 
   // Présences réalistes
@@ -265,8 +271,8 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   const isDirection = ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES', 'CENSEUR'].includes(userRole);
 
   const draftStorageKey = useMemo(
-    () => `ecolisa_epst_grid_draft_${selectedClassId}_${selectedSubjectId}`,
-    [selectedClassId, selectedSubjectId]
+    () => `ecolisa_epst_grid_v2_draft_${selectedClassId}`,
+    [selectedClassId]
   );
 
   const loadContext = useCallback(async (clsId = selectedClassId) => {
@@ -362,26 +368,31 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     return allPeriods.filter((p) => (semesterView === 'S1' ? p.sem === 1 : p.sem === 2));
   }, [allPeriods, isMaternelle, semesterView]);
 
-  // Map des cotes enregistrées en SQLite : `${eleveId}::${periodCode}` -> CoteItem
+  // Map complète des cotes enregistrées en SQLite : `${eleveId}::${matiereId}::${periodCode}` -> CoteItem
   const savedGridMap = useMemo(() => {
     const map: Record<string, CoteItem> = {};
     for (const c of allCotes) {
-      if (c.matiere_id !== selectedSubjectId) continue;
+      if (!c.matiere_id) continue;
       const pCode = normalizePeriodCode(c.periode);
-      map[`${c.eleve_id}::${pCode}`] = c;
+      map[`${c.eleve_id}::${c.matiere_id}::${pCode}`] = c;
     }
     return map;
-  }, [allCotes, selectedSubjectId]);
+  }, [allCotes]);
 
-  const getMaxForPeriod = (p: PeriodDef) => (p.isExam ? examMax : baseMax);
+  const getMaxForPeriod = (p: PeriodDef, subj?: TeacherSubject | null) => {
+    const s = subj || currentSubject;
+    const bm = s?.maxScore || 20;
+    const em = s?.maxExamen || bm * 2;
+    return p.isExam ? em : bm;
+  };
 
-  const handleCellEdit = (eleveId: string, period: PeriodDef, raw: string) => {
+  const handleCellEdit = (eleveId: string, matiereId: string, period: PeriodDef, raw: string, subj?: TeacherSubject | null) => {
     const clean = raw.replace(/\s/g, '').replace(',', '.');
     if (clean !== '' && !/^\d{0,3}(\.\d{0,2})?$/.test(clean)) return;
-    const max = getMaxForPeriod(period);
+    const max = getMaxForPeriod(period, subj);
     if (clean !== '' && Number(clean) > max) return;
 
-    const key = `${eleveId}::${period.code}`;
+    const key = `${eleveId}::${matiereId}::${period.code}`;
     const saved = savedGridMap[key];
 
     if (saved && !isDirection) {
@@ -476,10 +487,10 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     return { present, absent, retard, excuse, total: students.length };
   }, [students, presenceMap]);
 
-  // Calcul des totaux d'une ligne élève (comme Desktop GradesManager)
-  const computeStudentRowTotals = (eleveId: string) => {
+  // Calcul des totaux d'une ligne (eleveId + matiereId)
+  const computeRowTotals = (eleveId: string, matiereId: string, subj?: TeacherSubject | null) => {
     const getVal = (pCode: string): number | null => {
-      const key = `${eleveId}::${pCode}`;
+      const key = `${eleveId}::${matiereId}::${pCode}`;
       if (correctionDrafts[key] !== undefined) return Number(correctionDrafts[key]);
       if (newCellDrafts[key] !== undefined && newCellDrafts[key] !== '') return Number(newCellDrafts[key]);
       if (savedGridMap[key]) return Number(savedGridMap[key].score);
@@ -490,7 +501,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     for (const p of allPeriods) {
       const v = getVal(p.code);
       if (v !== null && !Number.isNaN(v)) {
-        const mx = getMaxForPeriod(p);
+        const mx = getMaxForPeriod(p, subj);
         total += v;
         totalMax += mx;
         if (p.sem === 1) { s1 += v; s1Max += mx; }
@@ -530,20 +541,22 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   };
 
   const handleSaveNewGrades = async () => {
-    if (!selectedClassId || !selectedSubjectId || pendingNewCount === 0) return;
+    if (!selectedClassId || pendingNewCount === 0) return;
     setSaving(true);
     setFeedback(null);
     try {
       const entries = Object.entries(newCellDrafts)
         .filter(([, v]) => v !== '' && !Number.isNaN(Number(v)))
         .map(([key, v]) => {
-          const [eleveId, periode] = key.split('::');
+          const [eleveId, matiereId, periode] = key.split('::');
+          const subjObj = subjects.find((s) => s.id === matiereId);
           const pDef = allPeriods.find((p) => p.code === periode);
           return {
             eleveId,
+            matiereId,
             periode,
             score: Number(v),
-            maxScore: pDef ? getMaxForPeriod(pDef) : baseMax,
+            maxScore: pDef ? getMaxForPeriod(pDef, subjObj) : (subjObj?.maxScore || 20),
           };
         });
 
@@ -586,19 +599,20 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     try {
       const proposedChanges = Object.entries(correctionDrafts)
         .map(([key, newVal]) => {
-          const [eleveId, periodCode] = key.split('::');
+          const [eleveId, matiereId, periodCode] = key.split('::');
           const saved = savedGridMap[key];
           const st = students.find((s) => s.id === eleveId);
+          const subjObj = subjects.find((s) => s.id === matiereId);
           const pDef = allPeriods.find((p) => p.code === periodCode);
           if (!saved) return null;
           return {
             coteId: saved.id,
             periodCode,
             eleveId,
-            eleveNom: st ? `${st.nom} ${st.prenom}`.trim() : 'Élève',
+            eleveNom: st ? `${st.nom} ${st.prenom}${subjObj ? ` · ${subjObj.nom}` : ''}`.trim() : 'Élève',
             oldScore: Number(saved.score),
             newScore: Number(newVal),
-            maxScore: pDef ? getMaxForPeriod(pDef) : baseMax,
+            maxScore: pDef ? getMaxForPeriod(pDef, subjObj) : (subjObj?.maxScore || 20),
           };
         })
         .filter(Boolean);
@@ -998,36 +1012,139 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
         </div>
       )}
 
-      {/* 3. GRILLE DE POINTS EPST (IDENTIQUE À L'APPLICATION PRINCIPALE) */}
+      {/* 3. GRILLE DE POINTS EPST (PAR MATIÈRE OU PAR ÉLÈVE · SCROLL 2D + NOMS REPLIABLES) */}
       {activeSection === 'grades' && (
         <div className="space-y-2.5">
-          {/* Sélecteur compact Matière + Filtre Semestre */}
-          <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
-            <MobileSelect
-              label="Cours / Matière"
-              value={selectedSubjectId}
-              options={subjectOptions}
-              onChange={setSelectedSubjectId}
-              placeholder="Choisir une matière..."
-              compact
-              icon={<BookOpen className="w-3.5 h-3.5" />}
-            />
+          {/* Barre de contrôle : Mode Par Matière / Par Élève + Sélecteur + Semestre */}
+          <div className="eco-card p-3 space-y-2.5">
+            {/* Switcher Par Matière / Par Élève */}
+            <div className="flex items-center justify-between gap-2">
+              <div
+                className="inline-flex rounded-lg p-0.5 border"
+                style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setGradeEntryMode('BY_SUBJECT')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
+                    gradeEntryMode === 'BY_SUBJECT'
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  Par Matière
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGradeEntryMode('BY_STUDENT')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
+                    gradeEntryMode === 'BY_STUDENT'
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  Par Élève (Toutes matières)
+                </button>
+              </div>
+
+              {/* Replier / Déplier la colonne des noms */}
+              <button
+                type="button"
+                onClick={() => setCompactNames((c) => !c)}
+                className="px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition shrink-0"
+                style={{
+                  backgroundColor: compactNames ? 'rgba(99,102,241,0.12)' : 'var(--bg-sunken)',
+                  borderColor: compactNames ? 'rgba(99,102,241,0.35)' : 'var(--border)',
+                  color: compactNames ? '#4f46e5' : 'var(--text-secondary)',
+                }}
+                title={compactNames ? 'Déplier la colonne des noms' : 'Replier la colonne des noms'}
+              >
+                {compactNames ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
+                <span>{compactNames ? 'Déplier' : 'Replier'}</span>
+              </button>
+            </div>
+
+            {/* Sélecteur selon le mode actif */}
+            {gradeEntryMode === 'BY_SUBJECT' ? (
+              <MobileSelect
+                label="Cours / Matière"
+                value={selectedSubjectId}
+                options={subjectOptions}
+                onChange={setSelectedSubjectId}
+                placeholder="Choisir une matière..."
+                compact
+                icon={<BookOpen className="w-3.5 h-3.5" />}
+              />
+            ) : (
+              <div className="space-y-1">
+                <span
+                  className="block text-[10px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Élève sélectionné ({students.findIndex((s) => s.id === selectedStudentId) + 1}/{students.length})
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={students.length <= 1}
+                    onClick={() => {
+                      const idx = students.findIndex((s) => s.id === selectedStudentId);
+                      const prevIdx = idx <= 0 ? students.length - 1 : idx - 1;
+                      if (students[prevIdx]) setSelectedStudentId(students[prevIdx].id);
+                    }}
+                    className="p-2 rounded-lg border shrink-0 disabled:opacity-40"
+                    style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                    aria-label="Élève précédent"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <div className="flex-1 min-w-0">
+                    <MobileSelect
+                      value={selectedStudentId}
+                      options={studentOptions}
+                      onChange={setSelectedStudentId}
+                      placeholder="Choisir un élève..."
+                      searchable
+                      compact
+                      icon={<Users className="w-3.5 h-3.5" />}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={students.length <= 1}
+                    onClick={() => {
+                      const idx = students.findIndex((s) => s.id === selectedStudentId);
+                      const nextIdx = idx < 0 || idx >= students.length - 1 ? 0 : idx + 1;
+                      if (students[nextIdx]) setSelectedStudentId(students[nextIdx].id);
+                    }}
+                    className="p-2 rounded-lg border shrink-0 disabled:opacity-40"
+                    style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                    aria-label="Élève suivant"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               {!isMaternelle ? (
-                <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5">
+                <div
+                  className="inline-flex rounded-lg p-0.5 border"
+                  style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+                >
                   {(
                     [
+                      { id: 'ALL', label: 'Grille complète' },
                       { id: 'S1', label: '1er Sem.' },
                       { id: 'S2', label: '2ème Sem.' },
-                      { id: 'ALL', label: 'Grille complète' },
                     ] as const
                   ).map((tab) => (
                     <button
                       key={tab.id}
                       type="button"
                       onClick={() => setSemesterView(tab.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                      className={`px-2 py-1 rounded-md text-[10px] font-bold transition ${
                         semesterView === tab.id
                           ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
                           : 'text-slate-500 dark:text-slate-400'
@@ -1049,195 +1166,339 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                     setCorrectionMode((m) => !m);
                     if (correctionMode) setCorrectionDrafts({});
                   }}
-                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 border transition ${
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 border transition ${
                     correctionMode
                       ? 'bg-amber-500 text-white border-amber-500'
-                      : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                      : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
                   }`}
                 >
-                  {correctionMode ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                  <span>{correctionMode ? 'Quitter brouillon modif.' : 'Proposer modif.'}</span>
+                  {correctionMode ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                  <span>{correctionMode ? 'Quitter modif.' : 'Proposer modif.'}</span>
                 </button>
               )}
             </div>
 
             {/* Bandeau de protection explicite */}
             <div
-              className={`px-2.5 py-2 rounded-xl text-[10px] font-medium flex items-center gap-2 ${
+              className={`px-2.5 py-1.5 rounded-lg text-[10px] font-medium flex items-center gap-2 ${
                 correctionMode
-                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                  : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300'
+                  ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/30'
+                  : 'eco-card-sunken'
               }`}
+              style={!correctionMode ? { color: 'var(--text-secondary)' } : undefined}
             >
-              <Lock className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+              <Lock className="w-3 h-3 shrink-0 text-amber-600" />
               <span>
                 {correctionMode
-                  ? 'Mode brouillon de correction actif : modifiez une cote verrouillée puis soumettez-la à la Direction pour approbation.'
-                  : `Barème Période /${baseMax} · Examen /${examMax}. Les cotes déjà enregistrées sont verrouillées (cadenas) et protégées.`}
+                  ? 'Mode brouillon actif : modifiez une cote verrouillée puis soumettez-la à la Direction.'
+                  : gradeEntryMode === 'BY_SUBJECT'
+                  ? `Barème Période /${baseMax} · Examen /${examMax}. Cotes enregistrées verrouillées (cadenas).`
+                  : `Saisie par élève : toutes les matières (${subjects.length}) avec leurs barèmes respectifs.`}
               </span>
             </div>
           </div>
 
-          {/* TABLEAU GRILLE EPST MULTI-COLONNES 100% SCROLLABLE HORIZONTALEMENT */}
+          {/* TABLEAU GRILLE EPST — SCROLL VERTICAL ET HORIZONTAL FLUIDE (pan-x pan-y) */}
           <div className="eco-card overflow-hidden">
-            <div className="px-3 py-1.5 bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
-              <span className="flex items-center gap-1">
-                <MoveHorizontal className="w-3.5 h-3.5" />
-                Glisser horizontalement pour voir toutes les périodes & semestres
+            <div
+              className="px-3 py-1.5 bg-indigo-500/8 border-b flex items-center justify-between text-[10px] font-semibold text-indigo-700 dark:text-indigo-300"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <span className="flex items-center gap-1 truncate">
+                <MoveHorizontal className="w-3.5 h-3.5 shrink-0" />
+                Scroll vertical & horizontal libre
               </span>
-              <span>{students.length} élève(s)</span>
+              <span className="tabular-nums shrink-0">
+                {gradeEntryMode === 'BY_SUBJECT' ? `${students.length} élève(s)` : `${subjects.length} matière(s)`}
+              </span>
             </div>
             <div
-              className="overflow-x-auto touch-pan-x"
-              style={{ WebkitOverflowScrolling: 'touch' }}
+              className="overflow-auto max-h-[65vh]"
+              style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y' }}
             >
-              <table className={`w-full text-xs border-collapse ${!isMaternelle && semesterView === 'ALL' ? 'min-w-[820px]' : 'min-w-[460px]'}`}>
-                <thead>
-                  <tr className="bg-slate-100 dark:bg-slate-800/90 text-[10px] uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
-                    <th className="sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 py-2.5 px-2.5 text-left font-black min-w-[145px] border-r border-slate-200 dark:border-slate-700">
-                      N° · Élève
+              <table
+                className={`w-full text-xs border-collapse tabular-nums ${
+                  !isMaternelle && semesterView === 'ALL'
+                    ? compactNames ? 'min-w-[700px]' : 'min-w-[800px]'
+                    : compactNames ? 'min-w-[390px]' : 'min-w-[460px]'
+                }`}
+              >
+                <thead className="sticky top-0 z-20">
+                  <tr
+                    className="text-[10px] uppercase tracking-wider border-b"
+                    style={{
+                      backgroundColor: 'var(--bg-sunken)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <th
+                      className={`sticky left-0 z-30 py-2 px-2 text-left font-bold border-r ${
+                        compactNames ? 'w-[68px] min-w-[68px] max-w-[68px]' : 'min-w-[140px]'
+                      }`}
+                      style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+                    >
+                      {compactNames
+                        ? (gradeEntryMode === 'BY_SUBJECT' ? 'Él.' : 'Mat.')
+                        : (gradeEntryMode === 'BY_SUBJECT' ? 'N° · Élève' : 'Matière (Barème)')}
                     </th>
                     {visiblePeriods.map((p) => (
                       <React.Fragment key={p.code}>
-                        <th className="py-2 px-1 text-center font-black min-w-[58px]">
+                        <th className="py-2 px-1 text-center font-bold min-w-[56px]">
                           <div>{p.label}</div>
-                          <div className="text-[9px] font-semibold text-slate-400">/{getMaxForPeriod(p)}</div>
+                          {gradeEntryMode === 'BY_SUBJECT' && (
+                            <div className="text-[9px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                              /{getMaxForPeriod(p)}
+                            </div>
+                          )}
                         </th>
                         {!isMaternelle && p.code === 'EX1' && (
-                          <th className="py-2 px-1.5 text-center font-black min-w-[54px] bg-slate-200/70 dark:bg-slate-700/60 text-slate-700 dark:text-slate-200">
+                          <th className="py-2 px-1.5 text-center font-bold min-w-[50px] bg-slate-500/10">
                             <div>S1</div>
-                            <div className="text-[9px] font-semibold text-slate-500">/{baseMax * 2 + examMax}</div>
                           </th>
                         )}
                         {!isMaternelle && p.code === 'EX2' && (
-                          <th className="py-2 px-1.5 text-center font-black min-w-[54px] bg-slate-200/70 dark:bg-slate-700/60 text-slate-700 dark:text-slate-200">
+                          <th className="py-2 px-1.5 text-center font-bold min-w-[50px] bg-slate-500/10">
                             <div>S2</div>
-                            <div className="text-[9px] font-semibold text-slate-500">/{baseMax * 2 + examMax}</div>
                           </th>
                         )}
                       </React.Fragment>
                     ))}
-                    <th className="py-2 px-2 text-center font-black min-w-[60px] bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300">
+                    <th className="py-2 px-2 text-center font-bold min-w-[58px] bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
                       TOT
                     </th>
-                    <th className="py-2 px-1.5 text-center font-black min-w-[46px]">%</th>
-                    <th className="py-2 px-1.5 text-center font-black min-w-[44px]">M.</th>
+                    <th className="py-2 px-1.5 text-center font-bold min-w-[46px]">%</th>
+                    <th className="py-2 px-1.5 text-center font-bold min-w-[42px]">M.</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {students.map((st, idx) => {
-                    const totals = computeStudentRowTotals(st.id);
-                    const mention = totals.pct !== null ? getMention(totals.pct) : null;
+                <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                  {/* MODE 1 : PAR MATIÈRE (LIGNES = ÉLÈVES) */}
+                  {gradeEntryMode === 'BY_SUBJECT' &&
+                    students.map((st, idx) => {
+                      const totals = computeRowTotals(st.id, selectedSubjectId, currentSubject);
+                      const mention = totals.pct !== null ? getMention(totals.pct) : null;
+                      const shortName = `${idx + 1}. ${st.nom.slice(0, 4).toUpperCase()}`;
 
-                    return (
-                      <tr key={st.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                        {/* Colonne Élève fixe à gauche */}
-                        <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 py-2 px-2.5 border-r border-slate-200/80 dark:border-slate-800">
-                          <p className="font-bold text-slate-900 dark:text-white truncate max-w-[140px]">
-                            <span className="text-slate-400 mr-1">{idx + 1}.</span>
-                            {st.nom} {st.prenom}
-                          </p>
-                          <p className="text-[9px] text-slate-400 truncate">{st.registration_number || '—'}</p>
-                        </td>
+                      return (
+                        <tr key={st.id} className="hover:bg-slate-500/5">
+                          <td
+                            className={`sticky left-0 z-10 py-1.5 px-2 border-r ${
+                              compactNames ? 'w-[68px] min-w-[68px] max-w-[68px]' : 'min-w-[140px]'
+                            }`}
+                            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+                          >
+                            {compactNames ? (
+                              <p className="text-[10px] font-bold truncate" style={{ color: 'var(--text-primary)' }} title={`${st.nom} ${st.prenom}`}>
+                                {shortName}
+                              </p>
+                            ) : (
+                              <>
+                                <p className="font-semibold truncate max-w-[138px]" style={{ color: 'var(--text-primary)' }}>
+                                  <span style={{ color: 'var(--text-muted)' }} className="mr-1">{idx + 1}.</span>
+                                  {st.nom} {st.prenom}
+                                </p>
+                                <p className="text-[9px] font-mono truncate" style={{ color: 'var(--text-muted)' }}>
+                                  {st.registration_number || '—'}
+                                </p>
+                              </>
+                            )}
+                          </td>
 
-                        {/* Cellules P1, P2, EX1, [S1], P3, P4, EX2, [S2] */}
-                        {visiblePeriods.map((p) => {
-                          const key = `${st.id}::${p.code}`;
-                          const saved = savedGridMap[key];
-                          const isLocked = Boolean(saved && !isDirection);
-                          const isProposed = correctionDrafts[key] !== undefined;
-                          const displayVal = isProposed
-                            ? correctionDrafts[key]
-                            : newCellDrafts[key] !== undefined
-                            ? newCellDrafts[key]
-                            : saved
-                            ? String(saved.score)
-                            : '';
+                          {visiblePeriods.map((p) => {
+                            const key = `${st.id}::${selectedSubjectId}::${p.code}`;
+                            const saved = savedGridMap[key];
+                            const isLocked = Boolean(saved && !isDirection);
+                            const isProposed = correctionDrafts[key] !== undefined;
+                            const displayVal = isProposed
+                              ? correctionDrafts[key]
+                              : newCellDrafts[key] !== undefined
+                              ? newCellDrafts[key]
+                              : saved
+                              ? String(saved.score)
+                              : '';
 
-                          const max = getMaxForPeriod(p);
-                          const num = displayVal !== '' ? Number(displayVal) : null;
-                          const isFail = num !== null && num < max / 2;
+                            const max = getMaxForPeriod(p, currentSubject);
+                            const num = displayVal !== '' ? Number(displayVal) : null;
+                            const isFail = num !== null && num < max / 2;
 
-                          return (
-                            <React.Fragment key={p.code}>
-                              <td className="py-1.5 px-1 text-center">
-                                <div className="relative inline-flex items-center justify-center">
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    disabled={isLocked && !correctionMode}
-                                    value={displayVal}
-                                    placeholder="—"
-                                    onChange={(e) => handleCellEdit(st.id, p, e.target.value)}
-                                    className={`w-12 h-8 text-center rounded-lg border text-xs font-black focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
-                                      isProposed
-                                        ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-500 text-amber-800 dark:text-amber-200'
-                                        : isLocked
-                                        ? 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-500'
-                                        : newCellDrafts[key] !== undefined
-                                        ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-400 text-indigo-700 dark:text-indigo-200'
-                                        : isFail
-                                        ? 'bg-rose-50/50 border-rose-300 text-rose-600'
-                                        : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white'
-                                    }`}
-                                  />
-                                  {isLocked && !correctionMode && (
-                                    <Lock className="w-2.5 h-2.5 text-slate-400 absolute -top-1 -right-1 bg-white dark:bg-slate-900 rounded-full" />
-                                  )}
-                                </div>
-                              </td>
-                              {!isMaternelle && p.code === 'EX1' && (
-                                <td className="py-2 px-1 text-center font-bold bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-200">
-                                  {totals.s1Max > 0 ? totals.s1 : '—'}
+                            return (
+                              <React.Fragment key={p.code}>
+                                <td className="py-1.5 px-1 text-center">
+                                  <div className="relative inline-flex items-center justify-center">
+                                    <input
+                                      type="text"
+                                      inputMode="decimal"
+                                      disabled={isLocked && !correctionMode}
+                                      value={displayVal}
+                                      placeholder="—"
+                                      onChange={(e) => handleCellEdit(st.id, selectedSubjectId, p, e.target.value, currentSubject)}
+                                      className={`w-12 h-8 text-center rounded-md border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/50 ${
+                                        isProposed
+                                          ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-200'
+                                          : isLocked
+                                          ? 'bg-slate-500/10 border-slate-300/60 dark:border-slate-700 text-slate-500'
+                                          : newCellDrafts[key] !== undefined
+                                          ? 'bg-indigo-500/10 border-indigo-400 text-indigo-700 dark:text-indigo-200'
+                                          : isFail
+                                          ? 'bg-rose-500/10 border-rose-400/60 text-rose-600'
+                                          : 'border-slate-300 dark:border-slate-700'
+                                      }`}
+                                      style={!isProposed && !isLocked && newCellDrafts[key] === undefined && !isFail ? { backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' } : undefined}
+                                    />
+                                    {isLocked && !correctionMode && (
+                                      <Lock className="w-2.5 h-2.5 text-slate-400 absolute -top-1 -right-1 rounded-full" style={{ backgroundColor: 'var(--bg-surface)' }} />
+                                    )}
+                                  </div>
                                 </td>
-                              )}
-                              {!isMaternelle && p.code === 'EX2' && (
-                                <td className="py-2 px-1 text-center font-bold bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-200">
-                                  {totals.s2Max > 0 ? totals.s2 : '—'}
+                                {!isMaternelle && p.code === 'EX1' && (
+                                  <td className="py-1.5 px-1 text-center font-bold bg-slate-500/5" style={{ color: 'var(--text-secondary)' }}>
+                                    {totals.s1Max > 0 ? totals.s1 : '—'}
+                                  </td>
+                                )}
+                                {!isMaternelle && p.code === 'EX2' && (
+                                  <td className="py-1.5 px-1 text-center font-bold bg-slate-500/5" style={{ color: 'var(--text-secondary)' }}>
+                                    {totals.s2Max > 0 ? totals.s2 : '—'}
+                                  </td>
+                                )}
+                              </React.Fragment>
+                            );
+                          })}
+
+                          <td className="py-1.5 px-1.5 text-center font-bold bg-indigo-500/5" style={{ color: 'var(--text-primary)' }}>
+                            {totals.totalMax > 0 ? (
+                              <span>
+                                {totals.total}
+                                <span className="text-[9px] font-normal" style={{ color: 'var(--text-muted)' }}>/{totals.totalMax}</span>
+                              </span>
+                            ) : '—'}
+                          </td>
+                          <td className={`py-1.5 px-1.5 text-center font-bold ${totals.pct === null ? 'text-slate-400' : totals.pct < 50 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                            {totals.pct !== null ? `${totals.pct}%` : '—'}
+                          </td>
+                          <td className="py-1.5 px-1 text-center">
+                            {mention ? (
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${mention.cls}`}>
+                                {mention.code}
+                              </span>
+                            ) : <span className="text-slate-400">—</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
+
+                  {/* MODE 2 : PAR ÉLÈVE (LIGNES = TOUTES LES MATIÈRES DE L'ÉLÈVE) */}
+                  {gradeEntryMode === 'BY_STUDENT' &&
+                    selectedStudentId &&
+                    subjects.map((sub, idx) => {
+                      const totals = computeRowTotals(selectedStudentId, sub.id, sub);
+                      const mention = totals.pct !== null ? getMention(totals.pct) : null;
+                      const shortSub = `${idx + 1}. ${sub.nom.slice(0, 5)}`;
+
+                      return (
+                        <tr key={sub.id} className="hover:bg-slate-500/5">
+                          <td
+                            className={`sticky left-0 z-10 py-1.5 px-2 border-r ${
+                              compactNames ? 'w-[68px] min-w-[68px] max-w-[68px]' : 'min-w-[140px]'
+                            }`}
+                            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+                          >
+                            {compactNames ? (
+                              <p className="text-[10px] font-bold truncate" style={{ color: 'var(--text-primary)' }} title={sub.nom}>
+                                {shortSub}
+                              </p>
+                            ) : (
+                              <>
+                                <p className="font-semibold truncate max-w-[145px]" style={{ color: 'var(--text-primary)' }}>
+                                  {sub.nom}
+                                </p>
+                                <p className="text-[9px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                                  Pér. /{sub.maxScore} · Ex. /{sub.maxExamen || sub.maxScore * 2}
+                                </p>
+                              </>
+                            )}
+                          </td>
+
+                          {visiblePeriods.map((p) => {
+                            const key = `${selectedStudentId}::${sub.id}::${p.code}`;
+                            const saved = savedGridMap[key];
+                            const isLocked = Boolean(saved && !isDirection);
+                            const isProposed = correctionDrafts[key] !== undefined;
+                            const displayVal = isProposed
+                              ? correctionDrafts[key]
+                              : newCellDrafts[key] !== undefined
+                              ? newCellDrafts[key]
+                              : saved
+                              ? String(saved.score)
+                              : '';
+
+                            const max = getMaxForPeriod(p, sub);
+                            const num = displayVal !== '' ? Number(displayVal) : null;
+                            const isFail = num !== null && num < max / 2;
+
+                            return (
+                              <React.Fragment key={p.code}>
+                                <td className="py-1.5 px-1 text-center">
+                                  <div className="relative inline-flex items-center justify-center">
+                                    <input
+                                      type="text"
+                                      inputMode="decimal"
+                                      disabled={isLocked && !correctionMode}
+                                      value={displayVal}
+                                      placeholder={`/${max}`}
+                                      onChange={(e) => handleCellEdit(selectedStudentId, sub.id, p, e.target.value, sub)}
+                                      className={`w-12 h-8 text-center rounded-md border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/50 ${
+                                        isProposed
+                                          ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-200'
+                                          : isLocked
+                                          ? 'bg-slate-500/10 border-slate-300/60 dark:border-slate-700 text-slate-500'
+                                          : newCellDrafts[key] !== undefined
+                                          ? 'bg-indigo-500/10 border-indigo-400 text-indigo-700 dark:text-indigo-200'
+                                          : isFail
+                                          ? 'bg-rose-500/10 border-rose-400/60 text-rose-600'
+                                          : 'border-slate-300 dark:border-slate-700'
+                                      }`}
+                                      style={!isProposed && !isLocked && newCellDrafts[key] === undefined && !isFail ? { backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' } : undefined}
+                                    />
+                                    {isLocked && !correctionMode && (
+                                      <Lock className="w-2.5 h-2.5 text-slate-400 absolute -top-1 -right-1 rounded-full" style={{ backgroundColor: 'var(--bg-surface)' }} />
+                                    )}
+                                  </div>
                                 </td>
-                              )}
-                            </React.Fragment>
-                          );
-                        })}
+                                {!isMaternelle && p.code === 'EX1' && (
+                                  <td className="py-1.5 px-1 text-center font-bold bg-slate-500/5" style={{ color: 'var(--text-secondary)' }}>
+                                    {totals.s1Max > 0 ? totals.s1 : '—'}
+                                  </td>
+                                )}
+                                {!isMaternelle && p.code === 'EX2' && (
+                                  <td className="py-1.5 px-1 text-center font-bold bg-slate-500/5" style={{ color: 'var(--text-secondary)' }}>
+                                    {totals.s2Max > 0 ? totals.s2 : '—'}
+                                  </td>
+                                )}
+                              </React.Fragment>
+                            );
+                          })}
 
-                        {/* Total */}
-                        <td className="py-2 px-1.5 text-center font-black bg-indigo-50/40 dark:bg-indigo-950/20 text-slate-800 dark:text-slate-100">
-                          {totals.totalMax > 0 ? (
-                            <span>
-                              {totals.total}
-                              <span className="text-[9px] text-slate-400 font-semibold">/{totals.totalMax}</span>
-                            </span>
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-
-                        {/* Pourcentage */}
-                        <td
-                          className={`py-2 px-1.5 text-center font-black ${
-                            totals.pct === null
-                              ? 'text-slate-400'
-                              : totals.pct < 50
-                              ? 'text-rose-600'
-                              : 'text-emerald-600'
-                          }`}
-                        >
-                          {totals.pct !== null ? `${totals.pct}%` : '—'}
-                        </td>
-
-                        {/* Mention EPST */}
-                        <td className="py-2 px-1 text-center">
-                          {mention ? (
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-black ${mention.cls}`}>
-                              {mention.code}
-                            </span>
-                          ) : (
-                            <span className="text-slate-300">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                          <td className="py-1.5 px-1.5 text-center font-bold bg-indigo-500/5" style={{ color: 'var(--text-primary)' }}>
+                            {totals.totalMax > 0 ? (
+                              <span>
+                                {totals.total}
+                                <span className="text-[9px] font-normal" style={{ color: 'var(--text-muted)' }}>/{totals.totalMax}</span>
+                              </span>
+                            ) : '—'}
+                          </td>
+                          <td className={`py-1.5 px-1.5 text-center font-bold ${totals.pct === null ? 'text-slate-400' : totals.pct < 50 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                            {totals.pct !== null ? `${totals.pct}%` : '—'}
+                          </td>
+                          <td className="py-1.5 px-1 text-center">
+                            {mention ? (
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${mention.cls}`}>
+                                {mention.code}
+                              </span>
+                            ) : <span className="text-slate-400">—</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
                 </tbody>
               </table>
             </div>
@@ -1618,13 +1879,14 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
 
             <div className="max-h-36 overflow-y-auto space-y-1 bg-amber-50 dark:bg-amber-950/30 p-2.5 rounded-xl border border-amber-200 dark:border-amber-900">
               {Object.entries(correctionDrafts).map(([key, newVal]) => {
-                const [eleveId, periodCode] = key.split('::');
+                const [eleveId, matiereId, periodCode] = key.split('::');
                 const saved = savedGridMap[key];
                 const st = students.find((s) => s.id === eleveId);
+                const subj = subjects.find((s) => s.id === matiereId);
                 return (
                   <div key={key} className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                      {st ? `${st.nom} ${st.prenom}` : 'Élève'} ({periodCode})
+                      {st ? `${st.nom} ${st.prenom}` : 'Élève'} · {subj?.nom || ''} ({periodCode})
                     </span>
                     <span className="font-black text-amber-700 dark:text-amber-300 shrink-0 ml-2">
                       {saved?.score} → {newVal}
