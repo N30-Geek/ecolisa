@@ -56,6 +56,25 @@ interface TeacherClass {
   salle: string;
   professeur_titulaire?: string;
   isTitulaire?: boolean;
+  nombre_eleves?: number;
+}
+
+interface StudentSheetData {
+  classe: { id: string; nom: string; salle?: string };
+  eleve: {
+    id: string;
+    matricule: string;
+    nomComplet: string;
+    sexe: string;
+    dateNaissance: string;
+    lieuNaissance: string;
+    statut: string;
+    nomParent: string;
+    contactParent: string;
+    adresse: string;
+  };
+  attendanceSummary: { total: number; presents: number; absents: number; retards: number; excuses: number };
+  academicSummary: { gradesCount: number; totObtenu: number; totMax: number; avgPct: number | null };
 }
 
 interface TeacherSubject {
@@ -213,12 +232,30 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   const [correctionMotif, setCorrectionMotif] = useState('');
   const [showSubmitCorrectionModal, setShowSubmitCorrectionModal] = useState(false);
 
-  // Bulletins & Documents
+  // Bulletins, Fiche Élève & Documents
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [bulletin, setBulletin] = useState<BulletinData | null>(null);
   const [bulletinLoading, setBulletinLoading] = useState(false);
   const [docsData, setDocsData] = useState<DocumentsData | null>(null);
-  const [showRosterPreview, setShowRosterPreview] = useState(false);
+  const [showRosterPreview, setShowRosterPreview] = useState(true);
+  const [showAttendanceSheet, setShowAttendanceSheet] = useState(false);
+  const [studentSheet, setStudentSheet] = useState<StudentSheetData | null>(null);
+  const [sheetLoading, setSheetLoading] = useState(false);
+
+  const openStudentSheet = async (eleveId: string) => {
+    if (!isTitulaireOfClass || !selectedClassId) return;
+    setSheetLoading(true);
+    try {
+      const res = await lanRequest<StudentSheetData>(
+        `/api/lan/teacher/student-sheet?classId=${encodeURIComponent(selectedClassId)}&eleveId=${encodeURIComponent(eleveId)}`
+      );
+      setStudentSheet(res);
+    } catch (e: any) {
+      setFeedback({ type: 'err', text: e?.message || 'Impossible de charger la fiche élève.' });
+    } finally {
+      setSheetLoading(false);
+    }
+  };
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -700,6 +737,49 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               </span>
             </button>
           )}
+
+          {/* Mes salles / classes affectées directement sur le Tableau de bord */}
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                Mes salles & classes affectées ({classes.length})
+              </p>
+              <span className="text-[10px] text-slate-400">Touchez pour sélectionner</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {classes.map((cls) => {
+                const isActive = cls.id === selectedClassId;
+                return (
+                  <button
+                    key={cls.id}
+                    type="button"
+                    onClick={() => setSelectedClassId(cls.id)}
+                    className={`p-3 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
+                      isActive
+                        ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-500 ring-1 ring-indigo-500/30'
+                        : 'bg-slate-50/70 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-indigo-300'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-slate-900 dark:text-white truncate">{cls.nom}</p>
+                      <p className="text-[10px] text-slate-500 truncate mt-0.5">
+                        {cls.salle || cls.cycle_id || 'Salle'} · {cls.nombre_eleves ?? 0} élève(s)
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-lg text-[9px] font-black shrink-0 ${
+                        cls.isTitulaire
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {cls.isTitulaire ? 'Titulaire' : 'Cours'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
@@ -1308,8 +1388,13 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-left"
             >
               <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-white">Liste nominative & contacts parents</p>
-                <p className="text-[10px] text-slate-500">{docsData?.studentsCount ?? students.length} élève(s) actifs</p>
+                <p className="text-xs font-bold text-slate-900 dark:text-white">
+                  Liste nominative {isTitulaireOfClass ? '& fiches élèves' : 'de la classe'}
+                </p>
+                <p className="text-[10px] text-slate-500">
+                  {docsData?.studentsCount ?? students.length} élève(s) ·{' '}
+                  {isTitulaireOfClass ? 'Touchez un élève pour sa fiche' : 'Consultation nominative uniquement'}
+                </p>
               </div>
               <span className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[10px] font-bold">
                 {showRosterPreview ? 'Masquer' : 'Ouvrir'}
@@ -1319,18 +1404,54 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
             {showRosterPreview && (
               <div className="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto">
                 {(docsData?.studentsList || students).map((s, i) => (
-                  <div key={s.id} className="px-3 py-2 flex items-center justify-between text-xs">
+                  <div
+                    key={s.id}
+                    onClick={() => isTitulaireOfClass && openStudentSheet(s.id)}
+                    className={`px-3 py-2 flex items-center justify-between text-xs ${
+                      isTitulaireOfClass ? 'cursor-pointer hover:bg-indigo-50/50 dark:hover:bg-indigo-950/30' : ''
+                    }`}
+                  >
                     <div className="min-w-0">
                       <p className="font-bold text-slate-900 dark:text-white truncate">
                         {i + 1}. {s.nom} {s.postnom || ''} {s.prenom}
                       </p>
                       <p className="text-[10px] text-slate-500 truncate">
-                        {s.registration_number || '—'} · Parent : {s.nom_parent || '—'}
+                        {s.registration_number || '—'} · {s.sexe}
+                        {isTitulaireOfClass && s.nom_parent ? ` · Parent : ${s.nom_parent}` : ''}
                       </p>
                     </div>
-                    <span className="text-[10px] font-mono text-indigo-600 shrink-0">{s.contact_parent || ''}</span>
+                    {isTitulaireOfClass && (
+                      <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 text-[10px] font-bold shrink-0">
+                        Fiche
+                      </span>
+                    )}
                   </div>
                 ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowAttendanceSheet((v) => !v)}
+              className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-left"
+            >
+              <div>
+                <p className="text-xs font-bold text-slate-900 dark:text-white">Fiche d'assiduité du jour ({today})</p>
+                <p className="text-[10px] text-slate-500">
+                  {attendanceStats.present} présent(s) · {attendanceStats.absent} absent(s) · {attendanceStats.retard} retard(s)
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold">
+                {showAttendanceSheet ? 'Masquer' : 'Voir'}
+              </span>
+            </button>
+
+            {showAttendanceSheet && (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 grid grid-cols-4 gap-2 text-center text-xs">
+                <div><p className="font-black text-emerald-600">{attendanceStats.present}</p><p className="text-[9px] text-slate-500">Présents</p></div>
+                <div><p className="font-black text-rose-600">{attendanceStats.absent}</p><p className="text-[9px] text-slate-500">Absents</p></div>
+                <div><p className="font-black text-amber-600">{attendanceStats.retard}</p><p className="text-[9px] text-slate-500">Retards</p></div>
+                <div><p className="font-black text-sky-600">{attendanceStats.excuse}</p><p className="text-[9px] text-slate-500">Excusés</p></div>
               </div>
             )}
           </div>
@@ -1478,6 +1599,93 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                 )}
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* MODALE FICHE ÉLÈVE PÉDAGOGIQUE (TITULAIRE PRINCIPAL — ZÉRO FINANCE) */}
+      {(studentSheet || sheetLoading) && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setStudentSheet(null)}
+        >
+          <div
+            className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-2xl safe-bottom max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {sheetLoading || !studentSheet ? (
+              <p className="py-8 text-center text-xs text-slate-500">Chargement de la fiche élève...</p>
+            ) : (
+              <>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-black uppercase">
+                      Fiche Élève · {studentSheet.classe.nom}
+                    </span>
+                    <h4 className="text-base font-black text-slate-900 dark:text-white mt-1">
+                      {studentSheet.eleve.nomComplet}
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Matricule : {studentSheet.eleve.matricule} · Sexe : {studentSheet.eleve.sexe}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStudentSheet(null)}
+                    className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase">Naissance</p>
+                    <p className="font-bold text-slate-800 dark:text-slate-100 mt-0.5">
+                      {studentSheet.eleve.dateNaissance}
+                    </p>
+                    <p className="text-[10px] text-slate-500 truncate">{studentSheet.eleve.lieuNaissance}</p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase">Parent / Tuteur</p>
+                    <p className="font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
+                      {studentSheet.eleve.nomParent}
+                    </p>
+                    <p className="text-[10px] font-mono text-indigo-600 truncate">{studentSheet.eleve.contactParent}</p>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase">Adresse</p>
+                  <p className="font-medium text-slate-700 dark:text-slate-200 mt-0.5">{studentSheet.eleve.adresse}</p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900">
+                    <p className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">Assiduité</p>
+                    <p className="text-sm font-black text-emerald-700 dark:text-emerald-300 mt-0.5">
+                      {studentSheet.attendanceSummary.presents} P · {studentSheet.attendanceSummary.absents} A
+                    </p>
+                    <p className="text-[10px] text-emerald-600/80">
+                      {studentSheet.attendanceSummary.retards} retard(s) · {studentSheet.attendanceSummary.total} séances
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900">
+                    <p className="text-[10px] font-bold uppercase text-indigo-700 dark:text-indigo-300">Académique</p>
+                    <p className="text-sm font-black text-indigo-700 dark:text-indigo-300 mt-0.5">
+                      {studentSheet.academicSummary.avgPct !== null ? `${studentSheet.academicSummary.avgPct}%` : '—'}
+                    </p>
+                    <p className="text-[10px] text-indigo-600/80">
+                      {studentSheet.academicSummary.gradesCount} cote(s) enregistrée(s)
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-[10px] text-slate-400 text-center">
+                  Fiche pédagogique uniquement — les informations financières sont masquées.
+                </p>
+              </>
+            )}
           </div>
         </div>
       )}

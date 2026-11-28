@@ -1146,6 +1146,20 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         };
       }
 
+      // Helper pour charger les élèves actifs d'une classe (supporte ACTIF / INSCRIT / REINSCRIT / NULL)
+      function getClassStudents(database, classObj) {
+        if (!classObj) return [];
+        const rows = database.prepare(`
+          SELECT id, registration_number, prenom, nom, postnom, sexe, date_naissance, lieu_naissance,
+                 statut, nom_parent, contact_parent, adresse, data_json
+          FROM eleves
+          WHERE (class_id = ? OR class_id = ?)
+            AND (statut IS NULL OR UPPER(statut) NOT IN ('ARCHIVE', 'RADIE', 'EXCLU', 'ABANDON', 'INACTIF', 'SUPPRIME'))
+          ORDER BY nom ASC, prenom ASC
+        `).all(classObj.id, classObj.nom || classObj.id);
+        return rows;
+      }
+
       // ── 6. CONTEXTE ENSEIGNANT (STRICTEMENT FILTRÉ PAR AFFECTATION / SALLE) ─
       if (req.method === 'GET' && pathname === '/api/lan/teacher/context') {
         if (!TEACHER_ROLES.has(user.role)) {
@@ -1156,23 +1170,43 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         const today = urlObj.searchParams.get('date') || new Date().toISOString().slice(0, 10);
         const classId = urlObj.searchParams.get('classId') || '';
 
-        const effectiveClassId = classId && scope.classes.some((c) => c.id === classId)
+        // Enrichir chaque classe attribuée avec son effectif réel
+        const classesWithCounts = scope.classes.map((c) => {
+          const stRows = getClassStudents(db, c);
+          return { ...c, nombre_eleves: stRows.length };
+        });
+
+        const effectiveClassId = classId && classesWithCounts.some((c) => c.id === classId)
           ? classId
-          : scope.classes[0]?.id || '';
+          : classesWithCounts[0]?.id || '';
 
         let students = [];
         let todayPresences = [];
         let existingCotes = [];
         let subjects = [];
         const isTitulaireOfClass = scope.isDirection || scope.titulaireClassIds.has(effectiveClassId);
+        const activeClass = classesWithCounts.find((c) => c.id === effectiveClassId) || null;
 
-        if (effectiveClassId) {
-          students = db.prepare(`
-            SELECT id, registration_number, prenom, nom, postnom, sexe, statut
-            FROM eleves
-            WHERE class_id = ? AND (statut IS NULL OR statut = 'ACTIF')
-            ORDER BY nom ASC, prenom ASC
-          `).all(effectiveClassId);
+        if (activeClass) {
+          const fullStudents = getClassStudents(db, activeClass);
+          students = fullStudents.map((s) => ({
+            id: s.id,
+            registration_number: s.registration_number || '',
+            prenom: s.prenom || '',
+            nom: s.nom || '',
+            postnom: s.postnom || '',
+            sexe: s.sexe || 'M',
+            statut: s.statut || 'ACTIF',
+            ...(isTitulaireOfClass
+              ? {
+                  date_naissance: s.date_naissance || '',
+                  lieu_naissance: s.lieu_naissance || '',
+                  nom_parent: s.nom_parent || '',
+                  contact_parent: s.contact_parent || '',
+                  adresse: s.adresse || '',
+                }
+              : {}),
+          }));
 
           todayPresences = db.prepare(`
             SELECT id, eleve_id, statut, motif, heure_arrivee
@@ -1187,9 +1221,8 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           `).all(effectiveClassId);
 
           // Filtrage STRICT des matières selon le cycle et l'option de la classe active
-          const activeClass = scope.classes.find((c) => c.id === effectiveClassId);
-          const classCycle = String(activeClass?.cycle_id || '').toUpperCase();
-          const classOption = String(activeClass?.option_code || 'TRONC_COMMUN').toUpperCase();
+          const classCycle = String(activeClass.cycle_id || '').toUpperCase();
+          const classOption = String(activeClass.option_code || 'TRONC_COMMUN').toUpperCase();
 
           subjects = scope.subjects.filter((s) => {
             const sc = String(s.cycleCode || '').toUpperCase();
@@ -1216,9 +1249,10 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           { key: 'grades_create', label: 'Saisie des cotes dans les cellules vides (vos matières)', allowed: true },
           { key: 'grades_unlock', label: 'Proposition de modification en brouillon (cotes verrouillées)', allowed: true },
           { key: 'grades_direct_edit', label: 'Modification directe sans approbation', allowed: scope.isDirection },
+          { key: 'student_sheet', label: 'Fiche élève complète sans données financières (Titulaire principal)', allowed: isTitulaireOfClass },
           { key: 'bulletins', label: 'Consultation des bulletins (Titulaire principal uniquement)', allowed: isTitulaireOfClass },
           { key: 'documents_full', label: 'Dossiers numériques élèves (Titulaire principal uniquement)', allowed: isTitulaireOfClass },
-          { key: 'finance', label: 'Accès Caisse & Comptabilité', allowed: FINANCE_ROLES.has(user.role) },
+          { key: 'finance', label: 'Accès Caisse, Factures & Soldes élèves', allowed: false },
         ];
 
         return sendJson(req, res, 200, {
@@ -1229,7 +1263,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           isTitulaireOfClass,
           selectedClassId: effectiveClassId,
           teacherProfile: scope.teacherProfile,
-          classes: scope.classes,
+          classes: classesWithCounts,
           subjects,
           students,
           todayPresences,
@@ -1237,6 +1271,76 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           pendingUnlocksCount: myPendingUnlocks.length,
           myPendingUnlocks,
           permissions,
+        });
+      }
+
+      // ── 6g. FICHE ÉLÈVE PÉDAGOGIQUE (TITULAIRE PRINCIPAL — ZÉRO FINANCE) ──
+      if (req.method === 'GET' && pathname === '/api/lan/teacher/student-sheet') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+        const classId = urlObj.searchParams.get('classId') || '';
+        const eleveId = urlObj.searchParams.get('eleveId') || '';
+        if (!classId || !eleveId) {
+          return sendJson(req, res, 400, { ok: false, error: 'classId et eleveId requis.' });
+        }
+
+        const scope = resolveTeacherScope(db, user);
+        if (!scope.isDirection && !scope.titulaireClassIds.has(classId)) {
+          return sendJson(req, res, 403, {
+            ok: false,
+            error: 'La fiche complète de l’élève est réservée au titulaire principal de cette salle.',
+          });
+        }
+
+        const cls = db.prepare('SELECT id, nom, cycle_id, option_code, salle FROM classes WHERE id = ?').get(classId);
+        const eleve = db.prepare(`
+          SELECT id, registration_number, prenom, nom, postnom, sexe, date_naissance, lieu_naissance,
+                 statut, nom_parent, contact_parent, adresse
+          FROM eleves
+          WHERE id = ? AND (class_id = ? OR class_id = ?)
+        `).get(eleveId, classId, cls?.nom || classId);
+
+        if (!eleve) {
+          return sendJson(req, res, 404, { ok: false, error: 'Élève introuvable dans cette salle.' });
+        }
+
+        const presRows = db.prepare('SELECT statut FROM presences WHERE eleve_id = ?').all(eleveId);
+        const attendanceSummary = {
+          total: presRows.length,
+          presents: presRows.filter((p) => p.statut === 'PRESENT').length,
+          absents: presRows.filter((p) => p.statut === 'ABSENT').length,
+          retards: presRows.filter((p) => p.statut === 'RETARD').length,
+          excuses: presRows.filter((p) => p.statut === 'EXCUSE').length,
+        };
+
+        const cotes = db.prepare('SELECT matiere_id, periode, score, max_score FROM cotes WHERE eleve_id = ? AND classe_id = ?').all(eleveId, classId);
+        const totObtenu = cotes.reduce((s, c) => s + Number(c.score || 0), 0);
+        const totMax = cotes.reduce((s, c) => s + Number(c.max_score || 20), 0);
+        const avgPct = totMax > 0 ? Math.round((totObtenu / totMax) * 1000) / 10 : null;
+
+        return sendJson(req, res, 200, {
+          ok: true,
+          classe: cls || { id: classId, nom: 'Classe' },
+          eleve: {
+            id: eleve.id,
+            matricule: eleve.registration_number || '—',
+            nomComplet: `${eleve.nom} ${eleve.postnom || ''} ${eleve.prenom}`.replace(/\s+/g, ' ').trim(),
+            sexe: eleve.sexe || 'M',
+            dateNaissance: eleve.date_naissance || '—',
+            lieuNaissance: eleve.lieu_naissance || '—',
+            statut: eleve.statut || 'ACTIF',
+            nomParent: eleve.nom_parent || '—',
+            contactParent: eleve.contact_parent || '—',
+            adresse: eleve.adresse || '—',
+          },
+          attendanceSummary,
+          academicSummary: {
+            gradesCount: cotes.length,
+            totObtenu,
+            totMax,
+            avgPct,
+          },
         });
       }
 
@@ -1341,11 +1445,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         }
 
         const cls = db.prepare('SELECT id, nom, cycle_id, salle FROM classes WHERE id = ?').get(classId);
-        const students = db.prepare(`
-          SELECT id, registration_number, nom, postnom, prenom, sexe, nom_parent, contact_parent
-          FROM eleves WHERE class_id = ? AND (statut IS NULL OR statut = 'ACTIF')
-          ORDER BY nom ASC, prenom ASC
-        `).all(classId);
+        const students = getClassStudents(db, cls || { id: classId, nom: classId });
 
         const isTitulaire = scope.isDirection || scope.titulaireClassIds.has(classId);
         let studentDocs = [];
