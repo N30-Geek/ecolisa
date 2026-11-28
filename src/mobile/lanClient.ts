@@ -6,10 +6,15 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const LAN_PORT = 47821;
+export const LAN_DOMAIN = 'ecolisa.local';
+export const LAN_DOMAIN_URL = `http://${LAN_DOMAIN}:${LAN_PORT}`;
 const SAVED_SERVER_KEY = 'ecolisa_mobile_last_server_url';
 
 export interface DiscoveredServer {
   baseUrl: string;
+  domain: string;
+  domainUrl: string;
+  mdnsActive?: boolean;
   schoolName: string;
   hostname: string;
   activeSchoolYear: { id: string; nom: string } | null;
@@ -111,6 +116,9 @@ export async function probeServer(baseUrl: string, timeoutMs = 1800): Promise<Di
     if (data && data.ok && data.app === 'ECOLISA') {
       return {
         baseUrl: normalized,
+        domain: data.domain || LAN_DOMAIN,
+        domainUrl: data.domainUrl || LAN_DOMAIN_URL,
+        mdnsActive: Boolean(data.mdnsActive),
         schoolName: data.schoolName || 'Ecolisa',
         hostname: data.hostname || 'PC Admin',
         activeSchoolYear: data.activeSchoolYear || null,
@@ -141,6 +149,9 @@ export async function discoverLanServer(manualInput?: string): Promise<Discovere
   }
 
   const candidates = new Set<string>();
+
+  // 0. Priorité absolue : nom de domaine local fixe DNS/mDNS (ecolisa.local)
+  candidates.add(LAN_DOMAIN_URL);
 
   // 1. Si l'app est servie directement par le PC LAN dans un navigateur mobile
   if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {

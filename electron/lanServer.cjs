@@ -6,12 +6,16 @@
 'use strict';
 
 const http = require('http');
+const dgram = require('dgram');
 const crypto = require('crypto');
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
 
 const DEFAULT_LAN_PORT = 47821;
+const MDNS_ADDR = '224.0.0.251';
+const MDNS_PORT = 5353;
+const DEFAULT_DOMAIN = 'ecolisa.local';
 const SESSION_TTL_MS = 30 * 60 * 1000; // 30 minutes d'inactivité max
 const MAX_BODY_BYTES = 1024 * 1024; // 1 Mo max par requête
 const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
@@ -67,6 +71,164 @@ function safeJsonParse(str, fallback = {}) {
   } catch {
     return fallback;
   }
+}
+
+function slugifyDomain(name) {
+  const base = String(name || 'ecolisa')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 28);
+  return base ? `${base}.local` : DEFAULT_DOMAIN;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  RÉPONDEUR mDNS LOCAL (RFC 6762 — UDP 224.0.0.251:5353, zéro dépendance)
+//  Associe dynamiquement ecolisa.local (+ <ecole>.local) à l'IP Wi-Fi active
+// ─────────────────────────────────────────────────────────────────────────────
+function encodeDnsName(name) {
+  const parts = name.replace(/\.$/, '').split('.').filter(Boolean);
+  const bufs = [];
+  for (const p of parts) {
+    const b = Buffer.from(p, 'utf8');
+    bufs.push(Buffer.from([b.length]), b);
+  }
+  bufs.push(Buffer.from([0]));
+  return Buffer.concat(bufs);
+}
+
+function parseDnsQuestionName(msg, offset) {
+  const labels = [];
+  let pos = offset;
+  let safety = 0;
+  while (pos < msg.length && safety < 64) {
+    safety++;
+    const len = msg[pos];
+    if (len === 0) {
+      pos += 1;
+      break;
+    }
+    if ((len & 0xc0) === 0xc0) {
+      pos += 2;
+      break;
+    }
+    pos += 1;
+    labels.push(msg.slice(pos, pos + len).toString('utf8'));
+    pos += len;
+  }
+  return { name: labels.join('.').toLowerCase(), nextOffset: pos };
+}
+
+function buildMdnsAResponse(domainName, ipv4) {
+  const ipBytes = ipv4.split('.').map((n) => Number(n) & 0xff);
+  if (ipBytes.length !== 4) return null;
+  const header = Buffer.alloc(12);
+  header.writeUInt16BE(0, 0);      // ID = 0 for mDNS
+  header.writeUInt16BE(0x8400, 2); // Standard response, authoritative
+  header.writeUInt16BE(0, 4);      // QDCOUNT = 0
+  header.writeUInt16BE(1, 6);      // ANCOUNT = 1
+  header.writeUInt16BE(0, 8);
+  header.writeUInt16BE(0, 10);
+
+  const nameBuf = encodeDnsName(domainName);
+  const tail = Buffer.alloc(14);
+  tail.writeUInt16BE(1, 0);       // TYPE = A
+  tail.writeUInt16BE(0x8001, 2);  // CLASS = IN + cache flush
+  tail.writeUInt32BE(60, 4);      // TTL = 60s (se met à jour vite si changement de Wi-Fi)
+  tail.writeUInt16BE(4, 8);       // RDLENGTH = 4
+  tail[10] = ipBytes[0];
+  tail[11] = ipBytes[1];
+  tail[12] = ipBytes[2];
+  tail[13] = ipBytes[3];
+
+  return Buffer.concat([header, nameBuf, tail]);
+}
+
+function startMdnsResponder(getDomains, getPrimaryIp) {
+  let socket = null;
+  let announceTimer = null;
+  let active = false;
+
+  const announce = () => {
+    if (!socket || !active) return;
+    const ip = getPrimaryIp();
+    if (!ip || ip === '127.0.0.1') return;
+    const domains = getDomains();
+    for (const d of domains) {
+      const pkt = buildMdnsAResponse(d, ip);
+      if (pkt) {
+        try {
+          socket.send(pkt, 0, pkt.length, MDNS_PORT, MDNS_ADDR);
+        } catch {}
+      }
+    }
+  };
+
+  try {
+    socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    socket.on('error', (err) => {
+      console.warn('[ECOLISA mDNS] Avertissement socket UDP:', err.message);
+      active = false;
+    });
+
+    socket.on('message', (msg) => {
+      if (msg.length < 12) return;
+      const flags = msg.readUInt16BE(2);
+      // Ignorer les réponses (bit QR = 1)
+      if ((flags & 0x8000) !== 0) return;
+      const qdCount = msg.readUInt16BE(4);
+      if (qdCount === 0) return;
+
+      const ip = getPrimaryIp();
+      if (!ip || ip === '127.0.0.1') return;
+
+      const allowed = new Set(getDomains().map((d) => d.toLowerCase()));
+      let offset = 12;
+      for (let i = 0; i < qdCount && offset < msg.length; i++) {
+        const { name, nextOffset } = parseDnsQuestionName(msg, offset);
+        offset = nextOffset + 4; // QTYPE (2) + QCLASS (2)
+        if (allowed.has(name)) {
+          const pkt = buildMdnsAResponse(name, ip);
+          if (pkt) {
+            try {
+              socket.send(pkt, 0, pkt.length, MDNS_PORT, MDNS_ADDR);
+            } catch {}
+          }
+        }
+      }
+    });
+
+    socket.bind(MDNS_PORT, () => {
+      try {
+        socket.addMembership(MDNS_ADDR);
+        socket.setMulticastTTL(255);
+        socket.setMulticastLoopback(true);
+        active = true;
+        announce();
+        announceTimer = setInterval(announce, 15000);
+        if (announceTimer.unref) announceTimer.unref();
+        console.log(`[ECOLISA mDNS] Domaine local actif : ${getDomains().join(', ')} -> ${getPrimaryIp()}`);
+      } catch (err) {
+        console.warn('[ECOLISA mDNS] Impossible de rejoindre le groupe multicast:', err.message);
+      }
+    });
+  } catch (err) {
+    console.warn('[ECOLISA mDNS] Initialisation impossible:', err.message);
+  }
+
+  return {
+    isActive: () => active,
+    announceNow: announce,
+    stop: () => {
+      if (announceTimer) clearInterval(announceTimer);
+      try {
+        if (socket) socket.close();
+      } catch {}
+      active = false;
+    },
+  };
 }
 
 function getLocalIPv4Addresses() {
@@ -193,6 +355,18 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
   let isListening = false;
   let startedAt = null;
   let lastError = null;
+
+  const getDomainNames = () => {
+    const db = getDb ? getDb() : null;
+    const summary = getSchoolSummary(db);
+    const schoolSlug = slugifyDomain(summary.schoolName);
+    return schoolSlug === DEFAULT_DOMAIN ? [DEFAULT_DOMAIN] : [DEFAULT_DOMAIN, schoolSlug];
+  };
+
+  const mdns = startMdnsResponder(getDomainNames, () => {
+    const ips = getLocalIPv4Addresses();
+    return ips[0]?.address || '127.0.0.1';
+  });
 
   function pruneExpiredSessions() {
     const now = Date.now();
@@ -343,11 +517,16 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
       if (req.method === 'GET' && pathname === '/api/lan/discover') {
         const summary = getSchoolSummary(db);
         const ips = getLocalIPv4Addresses();
+        const domains = getDomainNames();
         return sendJson(req, res, 200, {
           ok: true,
           app: 'ECOLISA',
           version: '1.0.0',
           port,
+          domain: DEFAULT_DOMAIN,
+          domains,
+          domainUrl: `http://${DEFAULT_DOMAIN}:${port}`,
+          mdnsActive: mdns.isActive(),
           hostname: os.hostname(),
           schoolName: summary.schoolName,
           activeSchoolYear: summary.activeSchoolYear,
@@ -714,7 +893,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         return sendJson(req, res, 200, { ok: true, request: requests[idx] });
       }
 
-      // ── 6. CONTEXTE ENSEIGNANT (CLASSES, MATIÈRES, ÉLÈVES, COTES, PRÉSENCES)
+      // ── 6. CONTEXTE ENSEIGNANT (FILTRÉ PAR AFFECTATION / SALLE) ────────────
       if (req.method === 'GET' && pathname === '/api/lan/teacher/context') {
         if (!TEACHER_ROLES.has(user.role)) {
           return sendJson(req, res, 403, { ok: false, error: 'Accès réservé aux enseignants.' });
@@ -725,11 +904,11 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         const today = urlObj.searchParams.get('date') || new Date().toISOString().slice(0, 10);
         const classId = urlObj.searchParams.get('classId') || '';
 
-        const classes = yearId
+        const allClasses = yearId
           ? db.prepare('SELECT id, nom, cycle_id, option_code, salle, professeur_titulaire FROM classes WHERE school_year_id = ? ORDER BY nom ASC').all(yearId)
           : db.prepare('SELECT id, nom, cycle_id, option_code, salle, professeur_titulaire FROM classes ORDER BY nom ASC').all();
 
-        const subjects = db.prepare('SELECT id, code, nom, coefficient, max_score, categorie, data_json FROM subjects ORDER BY nom ASC').all()
+        const allSubjects = db.prepare('SELECT id, code, nom, coefficient, max_score, categorie, data_json FROM subjects ORDER BY nom ASC').all()
           .map((s) => {
             const d = safeJsonParse(s.data_json, {});
             return {
@@ -743,41 +922,295 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
             };
           });
 
+        // Filtrage strict par affectation pour ENSEIGNANT / TITULAIRE
+        const isDirection = PROMOTER_ROLES.has(user.role);
+        let classes = allClasses;
+        let subjects = allSubjects;
+        let assignedOnly = false;
+
+        if (!isDirection) {
+          const fullNameLower = `${user.prenom || ''} ${user.nom || ''}`.trim().toLowerCase();
+          const lastNameLower = (user.nom || '').trim().toLowerCase();
+
+          // Chercher dans les emplois du temps (schedules) les classes & matières assignées à cet enseignant
+          let assignedClassIds = new Set();
+          let assignedSubjectIds = new Set();
+          try {
+            const schedRows = db.prepare('SELECT class_id, matiere_id, teacher_id FROM schedules').all();
+            for (const row of schedRows) {
+              const tid = String(row.teacher_id || '').toLowerCase();
+              if (tid === String(user.id).toLowerCase() || (fullNameLower && tid.includes(fullNameLower))) {
+                if (row.class_id) assignedClassIds.add(row.class_id);
+                if (row.matiere_id) assignedSubjectIds.add(row.matiere_id);
+              }
+            }
+          } catch {}
+
+          // Ajouter les classes où l'utilisateur est professeur titulaire
+          for (const cls of allClasses) {
+            const tit = String(cls.professeur_titulaire || '').trim().toLowerCase();
+            if (
+              tit &&
+              (tit === String(user.id).toLowerCase() ||
+                (fullNameLower && tit.includes(fullNameLower)) ||
+                (lastNameLower.length >= 3 && tit.includes(lastNameLower)))
+            ) {
+              assignedClassIds.add(cls.id);
+            }
+          }
+
+          if (assignedClassIds.size > 0) {
+            classes = allClasses.filter((c) => assignedClassIds.has(c.id));
+            assignedOnly = true;
+          }
+          if (assignedSubjectIds.size > 0) {
+            subjects = allSubjects.filter((s) => assignedSubjectIds.has(s.id));
+          }
+        }
+
+        const effectiveClassId = classId && classes.some((c) => c.id === classId)
+          ? classId
+          : classes[0]?.id || '';
+
         let students = [];
         let todayPresences = [];
         let existingCotes = [];
+        let pendingUnlocksCount = 0;
 
-        if (classId) {
+        if (effectiveClassId) {
           students = db.prepare(`
             SELECT id, registration_number, prenom, nom, postnom, sexe, statut
             FROM eleves
             WHERE class_id = ? AND (statut IS NULL OR statut = 'ACTIF')
             ORDER BY nom ASC, prenom ASC
-          `).all(classId);
+          `).all(effectiveClassId);
 
           todayPresences = db.prepare(`
             SELECT id, eleve_id, statut, motif, heure_arrivee
             FROM presences
             WHERE classe_id = ? AND date_jour = ?
-          `).all(classId, today);
+          `).all(effectiveClassId, today);
 
           existingCotes = db.prepare(`
             SELECT id, eleve_id, matiere_id, periode, type, score, max_score, date_cote
             FROM cotes
             WHERE classe_id = ?
-          `).all(classId);
+          `).all(effectiveClassId);
+
+          // Filtrer les matières pertinentes au cycle de la classe si pas déjà filtrées par emploi du temps
+          const activeClass = classes.find((c) => c.id === effectiveClassId);
+          if (activeClass?.cycle_id && subjects.length === allSubjects.length) {
+            const cycleCode = String(activeClass.cycle_id).toUpperCase();
+            const cycleSubjects = subjects.filter(
+              (s) => !s.cycleCode || s.cycleCode.toUpperCase() === cycleCode
+            );
+            if (cycleSubjects.length > 0) subjects = cycleSubjects;
+          }
         }
+
+        const allUnlockReqs = readAppConfigJson(db, 'grade_unlock_requests', []) || [];
+        pendingUnlocksCount = allUnlockReqs.filter(
+          (r) => r && r.status === 'PENDING' && r.requestedById === user.id
+        ).length;
+
+        const permissions = [
+          { key: 'attendance', label: 'Registre de présence (Appel)', allowed: true },
+          { key: 'grades_create', label: 'Saisie des cotes (périodes & examens)', allowed: true },
+          { key: 'grades_unlock', label: 'Demande de modification de cote verrouillée', allowed: true },
+          { key: 'grades_direct_edit', label: 'Modification directe sans approbation', allowed: isDirection },
+          { key: 'bulletins', label: 'Consultation des bulletins de la classe', allowed: true },
+          { key: 'documents', label: 'Accès aux documents & fiches de la classe', allowed: true },
+          { key: 'finance', label: 'Accès Caisse & Comptabilité', allowed: FINANCE_ROLES.has(user.role) },
+        ];
 
         return sendJson(req, res, 200, {
           ok: true,
           activeSchoolYear: activeYear ? { id: activeYear.id, nom: activeYear.nom } : null,
           today,
+          assignedOnly,
+          selectedClassId: effectiveClassId,
           classes,
           subjects,
           students,
           todayPresences,
           existingCotes,
+          pendingUnlocksCount,
+          permissions,
         });
+      }
+
+      // ── 6d. BULLETIN D'UN ÉLÈVE (ENSEIGNANT / DIRECTION) ───────────────────
+      if (req.method === 'GET' && pathname === '/api/lan/teacher/bulletin') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+        const classId = urlObj.searchParams.get('classId') || '';
+        const eleveId = urlObj.searchParams.get('eleveId') || '';
+        if (!classId || !eleveId) {
+          return sendJson(req, res, 400, { ok: false, error: 'classId et eleveId requis.' });
+        }
+
+        const eleve = db.prepare('SELECT id, registration_number, nom, postnom, prenom, sexe, class_id FROM eleves WHERE id = ?').get(eleveId);
+        if (!eleve) return sendJson(req, res, 404, { ok: false, error: 'Élève introuvable.' });
+
+        const cls = db.prepare('SELECT id, nom, cycle_id, option_code, salle FROM classes WHERE id = ?').get(classId);
+        const cotes = db.prepare('SELECT matiere_id, periode, type, score, max_score FROM cotes WHERE eleve_id = ? AND classe_id = ?').all(eleveId, classId);
+        const subjects = db.prepare('SELECT id, code, nom, max_score, coefficient, data_json FROM subjects ORDER BY nom ASC').all();
+        const subjMap = new Map(subjects.map((s) => [s.id, s]));
+
+        // Agréger par matière
+        const bySubject = new Map();
+        for (const c of cotes) {
+          const sub = subjMap.get(c.matiere_id);
+          const key = c.matiere_id || 'autre';
+          if (!bySubject.has(key)) {
+            bySubject.set(key, {
+              matiereId: key,
+              nom: sub?.nom || 'Matière',
+              code: sub?.code || '',
+              p1: null,
+              p2: null,
+              ex1: null,
+              p3: null,
+              p4: null,
+              ex2: null,
+              totalObtenu: 0,
+              totalMax: 0,
+            });
+          }
+          const row = bySubject.get(key);
+          const sc = Number(c.score || 0);
+          const mx = Number(c.max_score || sub?.max_score || 20);
+          row.totalObtenu += sc;
+          row.totalMax += mx;
+          if (c.periode === '1ERE_PERIODE') row.p1 = sc;
+          else if (c.periode === '2EME_PERIODE') row.p2 = sc;
+          else if (c.periode === 'EXAMEN_S1') row.ex1 = sc;
+          else if (c.periode === '3EME_PERIODE') row.p3 = sc;
+          else if (c.periode === '4EME_PERIODE') row.p4 = sc;
+          else if (c.periode === 'EXAMEN_S2') row.ex2 = sc;
+        }
+
+        const lines = Array.from(bySubject.values());
+        const grandTotal = lines.reduce((s, l) => s + l.totalObtenu, 0);
+        const grandMax = lines.reduce((s, l) => s + l.totalMax, 0);
+        const percentage = grandMax > 0 ? Math.round((grandTotal / grandMax) * 1000) / 10 : 0;
+        const mention =
+          percentage >= 80 ? 'Grande Distinction' :
+          percentage >= 70 ? 'Distinction' :
+          percentage >= 60 ? 'Satisfaction' :
+          percentage >= 50 ? 'Passable' : 'Insuffisant';
+
+        return sendJson(req, res, 200, {
+          ok: true,
+          school: getSchoolSummary(db),
+          eleve: {
+            id: eleve.id,
+            matricule: eleve.registration_number || '',
+            nomComplet: `${eleve.nom} ${eleve.postnom || ''} ${eleve.prenom}`.replace(/\s+/g, ' ').trim(),
+            sexe: eleve.sexe || 'M',
+          },
+          classe: cls || { id: classId, nom: 'Classe' },
+          lines,
+          summary: { grandTotal, grandMax, percentage, mention },
+        });
+      }
+
+      // ── 6e. DOCUMENTS & FICHES DE LA CLASSE ────────────────────────────────
+      if (req.method === 'GET' && pathname === '/api/lan/teacher/documents') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+        const classId = urlObj.searchParams.get('classId') || '';
+        if (!classId) return sendJson(req, res, 400, { ok: false, error: 'classId requis.' });
+
+        const cls = db.prepare('SELECT id, nom, cycle_id, salle FROM classes WHERE id = ?').get(classId);
+        const students = db.prepare(`
+          SELECT id, registration_number, nom, postnom, prenom, sexe, nom_parent, contact_parent
+          FROM eleves WHERE class_id = ? AND (statut IS NULL OR statut = 'ACTIF')
+          ORDER BY nom ASC, prenom ASC
+        `).all(classId);
+
+        let studentDocs = [];
+        if (students.length > 0) {
+          const placeholders = students.map(() => '?').join(',');
+          const studentMap = new Map(students.map((s) => [s.id, `${s.nom} ${s.prenom}`.trim()]));
+          try {
+            studentDocs = db.prepare(`
+              SELECT id, eleve_id, original_name, category, mime_type, size_bytes, created_at
+              FROM student_documents
+              WHERE eleve_id IN (${placeholders})
+              ORDER BY created_at DESC
+              LIMIT 40
+            `).all(...students.map((s) => s.id)).map((d) => ({
+              ...d,
+              eleveNom: studentMap.get(d.eleve_id) || 'Élève',
+            }));
+          } catch {}
+        }
+
+        return sendJson(req, res, 200, {
+          ok: true,
+          classe: cls || { id: classId, nom: 'Classe' },
+          studentsCount: students.length,
+          studentsList: students,
+          studentDocuments: studentDocs,
+        });
+      }
+
+      // ── 6f. DEMANDE DE MODIFICATION D'UNE COTE VERROUILLÉE ─────────────────
+      if (req.method === 'POST' && pathname === '/api/lan/teacher/request-unlock') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+        const body = await readJsonBody(req);
+        const coteId = String(body.coteId || '');
+        const draftScore = Number(body.draftScore);
+        const reason = String(body.reason || '').trim();
+        const studentName = String(body.studentName || 'Élève');
+        const subjectName = String(body.subjectName || 'Matière');
+
+        if (!coteId || Number.isNaN(draftScore) || !reason) {
+          return sendJson(req, res, 400, { ok: false, error: 'Cote, nouvelle note et motif requis.' });
+        }
+
+        const existing = db.prepare('SELECT id, score FROM cotes WHERE id = ?').get(coteId);
+        const requests = readAppConfigJson(db, 'grade_unlock_requests', []) || [];
+        const newReq = {
+          id: `unlk_mob_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+          coteId,
+          studentName,
+          subjectName,
+          currentScore: existing ? Number(existing.score) : null,
+          draftScore,
+          reason,
+          requestedBy: userDisplayName,
+          requestedById: user.id,
+          requestedByRole: user.role,
+          status: 'PENDING',
+          createdAt: new Date().toISOString(),
+          source: 'MOBILE_LAN',
+        };
+        requests.unshift(newReq);
+
+        db.prepare(`
+          INSERT INTO app_config (key, value) VALUES ('grade_unlock_requests', ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value
+        `).run(JSON.stringify(requests));
+
+        writeAudit(db, {
+          userId: user.id,
+          userNom: userDisplayName,
+          userRole: user.role,
+          action: 'DEMANDE_MODIFICATION_COTE',
+          module: 'COTATION',
+          entite: 'GradeUnlockRequest',
+          entiteId: newReq.id,
+          details: { studentName, subjectName, currentScore: newReq.currentScore, draftScore, reason, canal: 'MOBILE_LAN' },
+          ip,
+        });
+
+        return sendJson(req, res, 200, { ok: true, request: newReq });
       }
 
       // ── 6b. ENREGISTRER LES PRÉSENCES (ASSIDUITÉ MOBILE) ───────────────────
@@ -1186,6 +1619,9 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
       return {
         running: isListening,
         port,
+        domain: DEFAULT_DOMAIN,
+        domainUrl: `http://${DEFAULT_DOMAIN}:${port}`,
+        mdnsActive: mdns.isActive(),
         primaryUrl: `http://${primaryIp}:${port}`,
         ips,
         activeSessionsCount: activeSessions.size,
@@ -1205,6 +1641,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
     },
     stop: () => {
       clearInterval(pruneTimer);
+      mdns.stop();
       activeSessions.clear();
       try {
         server.close();

@@ -29,6 +29,9 @@ interface LanSessionInfo {
 interface LanServerInfo {
   running: boolean;
   port: number;
+  domain?: string;
+  domainUrl?: string;
+  mdnsActive?: boolean;
   primaryUrl: string;
   ips: LanIpInfo[];
   activeSessionsCount: number;
@@ -138,24 +141,51 @@ export const LanMobilePanel: React.FC = () => {
             </span>
           </div>
 
-          {/* Informations réseau + sécurité */}
+          {/* Informations réseau + domaine local DNS + sécurité */}
           <div className="space-y-3">
+            {info.domainUrl && (
+              <div className="p-3 border bg-indigo-500/10 flex flex-wrap items-center justify-between gap-2" style={{ borderColor: 'rgba(99,102,241,0.35)' }}>
+                <div>
+                  <p className="text-[10px] uppercase font-bold text-indigo-600 dark:text-indigo-400 tracking-wider flex items-center gap-1.5">
+                    <span>Nom de domaine local automatique (DNS / mDNS)</span>
+                    {info.mdnsActive && (
+                      <span className="px-1.5 py-0.5 text-[9px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                        Synchronisé Wi-Fi
+                      </span>
+                    )}
+                  </p>
+                  <p className="font-mono text-sm font-black text-indigo-700 dark:text-indigo-300 mt-0.5">
+                    {info.domainUrl}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(info.domainUrl!)}
+                  className="px-3 py-1.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copied ? 'Copié' : 'Copier'}</span>
+                </button>
+              </div>
+            )}
+
             <div className="p-3 border bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2" style={{ borderColor: 'var(--border)' }}>
               <div>
                 <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                  Adresse Réseau Local (Wi-Fi / Hotspot Android)
+                  Adresse IP actuelle (Wi-Fi / Hotspot Android)
                 </p>
-                <p className="font-mono text-sm font-black text-indigo-600 dark:text-indigo-400 mt-0.5">
+                <p className="font-mono text-xs font-bold text-slate-700 dark:text-slate-300 mt-0.5">
                   {info.primaryUrl}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => handleCopy(info.primaryUrl)}
-                className="px-3 py-1.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1 text-[11px] font-bold border hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1 cursor-pointer"
+                style={{ borderColor: 'var(--border)' }}
               >
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? 'Copié' : 'Copier'}</span>
+                <Copy className="w-3 h-3" />
+                <span>IP</span>
               </button>
             </div>
 
