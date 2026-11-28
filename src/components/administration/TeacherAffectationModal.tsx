@@ -12,6 +12,7 @@ import { CustomSelect, SelectOption } from '../common/CustomSelect';
 import { NumberInput } from '../common/NumberInput';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { getAvailableSubjectsForContext, getMissingEpstCoursesForContext, dedupeClassesByName } from '../../utils/academicContext';
+import { isTeacherStaffRole, normalizeStaffRole } from '../../utils/staffClassification';
 
 interface TeacherAffectationModalProps {
   isOpen: boolean;
@@ -163,13 +164,16 @@ const PROGRAMME_EPST_PAR_NIVEAU: Record<string, SubjectDefinition[]> = {
   ],
 };
 
-// ── Rôles admin disponibles ───────────────────────────────────────────────────
+// ── Rôles admin canoniques (alignés sur RôleSystème & permissions.ts) ────────
 const ROLES_ADMIN: SelectOption[] = [
-  { value: 'PREFET',      label: 'Préfet des Études / Dir. Établissement', icon: ShieldCheck },
-  { value: 'DE',          label: 'Directeur des Études (DE)', icon: ShieldCheck },
-  { value: 'SURVEILLANT', label: 'Directeur de Discipline / Surveillant', icon: ShieldCheck },
-  { value: 'COMPTABLE',   label: 'Comptable & Intendant Général', icon: Briefcase },
-  { value: 'ADMIN',       label: 'Secrétaire / Admin Général', icon: FileText },
+  { value: 'PREFET_DIRECTEUR',     label: 'Préfet des Études / Dir. Établissement', icon: ShieldCheck },
+  { value: 'DIRECTEUR_ECOLE',      label: 'Directeur d’École (Primaire / Maternelle)', icon: ShieldCheck },
+  { value: 'DIRECTEUR_ETUDES',     label: 'Directeur des Études (Secondaire)', icon: ShieldCheck },
+  { value: 'DIRECTEUR_DISCIPLINE', label: 'Directeur de Discipline', icon: ShieldCheck },
+  { value: 'CENSEUR',              label: 'Censeur des Études', icon: ShieldCheck },
+  { value: 'COMPTABLE',            label: 'Comptable', icon: Briefcase },
+  { value: 'INTENDANT',            label: 'Économe / Intendant', icon: Briefcase },
+  { value: 'SECRETAIRE',           label: 'Secrétaire Administratif', icon: FileText },
 ];
 
 interface CourseEntry {
@@ -179,12 +183,7 @@ interface CourseEntry {
 
 type ModalMode = 'ADMIN' | 'ENSEIGNANT';
 function detectMode(teacher: MembrePersonnel): ModalMode {
-  const adminRoles = [
-    'PREFET', 'DE', 'SURVEILLANT', 'COMPTABLE', 'ADMIN', 'PROMOTEUR_ADMIN',
-    'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES', 'DIRECTEUR_DISCIPLINE',
-    'COMPTABLE_INTENDANT', 'SECRETAIRE', 'INTENDANT'
-  ];
-  return adminRoles.includes(teacher.role || '') ? 'ADMIN' : 'ENSEIGNANT';
+  return isTeacherStaffRole(teacher.role) ? 'ENSEIGNANT' : 'ADMIN';
 }
 
 /**
@@ -237,7 +236,7 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
   const [allStaffList, setAllStaffList] = useState<MembrePersonnel[]>([]);
 
   // Mode ADMIN
-  const [adminRole, setAdminRole] = useState<string>('PREFET');
+  const [adminRole, setAdminRole] = useState<string>('PREFET_DIRECTEUR');
   const [adminDepartement, setAdminDepartement] = useState<string>('');
   const [adminResponsabilites, setAdminResponsabilites] = useState<string>('');
 
@@ -272,8 +271,9 @@ export const TeacherAffectationModal: React.FC<TeacherAffectationModalProps> = (
     const detectedMode = detectMode(teacher);
     setMode(detectedMode);
 
-    // ADMIN
-    setAdminRole(teacher.role || 'PREFET');
+    // ADMIN (normalisation canonique)
+    const normRole = normalizeStaffRole(teacher.role);
+    setAdminRole(isTeacherStaffRole(normRole) ? 'PREFET_DIRECTEUR' : normRole);
     setAdminDepartement((teacher as any).departement || teacher.personnelEnCharge || '');
     setAdminResponsabilites((teacher as any).responsabilites || teacher.notesBiographiques || '');
 

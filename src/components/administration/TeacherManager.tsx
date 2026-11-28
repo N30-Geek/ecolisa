@@ -3,6 +3,8 @@ import { Users, BarChart3, GraduationCap, Building2, Wallet } from 'lucide-react
 import { MembrePersonnel } from '../../types';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { canEditPersonalInfo } from '../../utils/permissions';
+import { isTeacherStaffRole, getStaffRoleLabel, normalizeStaffRole } from '../../utils/staffClassification';
+import { showToast } from '../common/ToastNotification';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { convertCurrency } from '../../utils/currency';
 import { TeacherDirectory } from './TeacherDirectory';
@@ -26,8 +28,8 @@ const StatsPanel: React.FC<{ teachers: MembrePersonnel[]; targetCategory: 'ENSEI
   const { currency, referenceCurrency, exchangeRate, format } = useSchoolConfig();
   const isEnseignant = targetCategory === 'ENSEIGNANT';
   const categoryTeachers = isEnseignant
-    ? teachers.filter(t => t.role === 'ENSEIGNANT')
-    : teachers.filter(t => t.role !== 'ENSEIGNANT');
+    ? teachers.filter(t => isTeacherStaffRole(t.role))
+    : teachers.filter(t => !isTeacherStaffRole(t.role));
 
   const totalPayroll = useMemo(
     () =>
@@ -43,18 +45,24 @@ const StatsPanel: React.FC<{ teachers: MembrePersonnel[]; targetCategory: 'ENSEI
   const contrats: Record<string, number> = {};
 
   categoryTeachers.forEach(t => {
-    roles[t.role] = (roles[t.role] || 0) + 1;
+    const normRole = normalizeStaffRole(t.role);
+    roles[normRole] = (roles[normRole] || 0) + 1;
     if (t.grade) grades[t.grade] = (grades[t.grade] || 0) + 1;
     if (t.typeContrat) contrats[t.typeContrat] = (contrats[t.typeContrat] || 0) + 1;
   });
 
   const roleMeta: Record<string, { label: string; color: string }> = {
-    ENSEIGNANT:  { label: 'Enseignants', color: '#6366f1' },
-    PREFET:      { label: 'Préfets & Direction', color: '#8b5cf6' },
-    DE:          { label: 'Dir. Études', color: '#06b6d4' },
-    SURVEILLANT: { label: 'Dir. Discipline / Surveillants', color: '#f97316' },
-    COMPTABLE:   { label: 'Comptables & Intendance', color: '#10b981' },
-    ADMIN:       { label: 'Secrétariat & Administration', color: '#f59e0b' },
+    TITULAIRE:            { label: getStaffRoleLabel('TITULAIRE'), color: '#4f46e5' },
+    ENSEIGNANT:           { label: getStaffRoleLabel('ENSEIGNANT'), color: '#6366f1' },
+    PROMOTEUR_ADMIN:      { label: getStaffRoleLabel('PROMOTEUR_ADMIN'), color: '#7c3aed' },
+    PREFET_DIRECTEUR:     { label: getStaffRoleLabel('PREFET_DIRECTEUR'), color: '#8b5cf6' },
+    DIRECTEUR_ECOLE:      { label: getStaffRoleLabel('DIRECTEUR_ECOLE'), color: '#0ea5e9' },
+    DIRECTEUR_ETUDES:     { label: getStaffRoleLabel('DIRECTEUR_ETUDES'), color: '#06b6d4' },
+    DIRECTEUR_DISCIPLINE: { label: getStaffRoleLabel('DIRECTEUR_DISCIPLINE'), color: '#f97316' },
+    CENSEUR:              { label: getStaffRoleLabel('CENSEUR'), color: '#14b8a6' },
+    COMPTABLE:            { label: getStaffRoleLabel('COMPTABLE'), color: '#10b981' },
+    INTENDANT:            { label: getStaffRoleLabel('INTENDANT'), color: '#059669' },
+    SECRETAIRE:           { label: getStaffRoleLabel('SECRETAIRE'), color: '#f59e0b' },
   };
 
   const cardStyle: React.CSSProperties = {
@@ -229,16 +237,36 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
   };
 
   const handleSaveFormPage = async (staffMember: MembrePersonnel) => {
-    const exists = teachers.some((t) => t.id === staffMember.id);
+    const normalizedMember: MembrePersonnel = {
+      ...staffMember,
+      role: normalizeStaffRole(staffMember.role) as any,
+    };
+    const exists = teachers.some((t) => t.id === normalizedMember.id);
     let saved: MembrePersonnel | null = null;
     if (exists) {
-      saved = await LocalDatabaseService.updateStaff(staffMember.id, staffMember);
+      saved = await LocalDatabaseService.updateStaff(normalizedMember.id, normalizedMember);
     } else {
-      saved = await LocalDatabaseService.addStaff(staffMember);
+      saved = await LocalDatabaseService.addStaff(normalizedMember);
     }
-    const updatedStaff = saved || staffMember;
+    const updatedStaff = saved || normalizedMember;
     await loadTeachers();
-    if (selectedTeacher && selectedTeacher.id === staffMember.id) {
+
+    const nowIsTeacher = isTeacherStaffRole(updatedStaff.role);
+    const movedCategory = (isEnseignant && !nowIsTeacher) || (!isEnseignant && nowIsTeacher);
+    if (movedCategory) {
+      showToast(
+        'Catégorie mise à jour',
+        nowIsTeacher
+          ? `${updatedStaff.prenom} ${updatedStaff.nom} a été transféré(e) vers Gestion des Enseignants (${getStaffRoleLabel(updatedStaff.role)}).`
+          : `${updatedStaff.prenom} ${updatedStaff.nom} a été transféré(e) vers Personnel Administratif (${getStaffRoleLabel(updatedStaff.role)}).`,
+        'info'
+      );
+      setSelectedTeacher(null);
+      setView('LIST');
+      return;
+    }
+
+    if (selectedTeacher && selectedTeacher.id === updatedStaff.id) {
       setSelectedTeacher(updatedStaff);
       setView('DETAIL');
     } else {
@@ -266,9 +294,23 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
           setSelectedTeacher(null);
           setView('LIST');
         }}
-        onUpdate={(updated) => {
+        onUpdate={async (updated) => {
+          await loadTeachers();
+          const nowIsTeacher = isTeacherStaffRole(updated.role);
+          const movedCategory = (isEnseignant && !nowIsTeacher) || (!isEnseignant && nowIsTeacher);
+          if (movedCategory) {
+            showToast(
+              'Affectation mise à jour',
+              nowIsTeacher
+                ? `${updated.prenom} ${updated.nom} est désormais classé(e) dans Gestion des Enseignants.`
+                : `${updated.prenom} ${updated.nom} est désormais classé(e) dans Personnel Administratif.`,
+              'info'
+            );
+            setSelectedTeacher(null);
+            setView('LIST');
+            return;
+          }
           setSelectedTeacher(updated);
-          setTeachers(prev => prev.map(t => t.id === updated.id ? updated : t));
         }}
         onEdit={canEditPersonnel ? t => {
           setEditingTeacher(t);
@@ -279,8 +321,8 @@ export const TeacherManager: React.FC<TeacherManagerProps> = ({
   }
 
   const categoryTeachersCount = isEnseignant
-    ? teachers.filter(t => t.role === 'ENSEIGNANT').length
-    : teachers.filter(t => t.role !== 'ENSEIGNANT').length;
+    ? teachers.filter(t => isTeacherStaffRole(t.role)).length
+    : teachers.filter(t => !isTeacherStaffRole(t.role)).length;
 
   return (
     <div className="space-y-4 animate-fade-in">

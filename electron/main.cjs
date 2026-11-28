@@ -3129,10 +3129,74 @@ function registerIpcHandlers() {
   ipcMain.handle('db-delete-invoice-sending-history', (_, id) => { if (!db) return false; db.prepare('DELETE FROM invoice_sending_history WHERE id=?').run(id); return true; });
 
   // Staff
+  // Helper interne : normaliser un rôle staff et synchroniser la table users + classes
+  const normalizeStaffRoleMain = (role) => {
+    const r = String(role || '').trim().toUpperCase();
+    if (r === 'PREFET') return 'PREFET_DIRECTEUR';
+    if (r === 'DE') return 'DIRECTEUR_ETUDES';
+    if (r === 'SURVEILLANT') return 'DIRECTEUR_DISCIPLINE';
+    if (r === 'ADMIN') return 'SECRETAIRE';
+    if (r === 'COMPTABLE_INTENDANT') return 'COMPTABLE';
+    return r || 'ENSEIGNANT';
+  };
+  const syncStaffSideEffects = (member) => {
+    if (!db || !member || !member.id) return;
+    try {
+      const canonicalRole = normalizeStaffRoleMain(member.role);
+      // 1. Synchroniser le compte utilisateur associé (rôle, statut, identité)
+      const linkedUser = db.prepare('SELECT id FROM users WHERE id=? OR (email IS NOT NULL AND LOWER(email)=LOWER(?)) LIMIT 1')
+        .get(member.id, member.email || '__none__');
+      if (linkedUser) {
+        db.prepare('UPDATE users SET role=?, statut=?, nom=?, prenom=?, telephone=? WHERE id=?')
+          .run(
+            canonicalRole,
+            member.statut || 'ACTIF',
+            member.nom || '',
+            member.prenom || null,
+            member.telephone || null,
+            linkedUser.id
+          );
+      }
+      // 2. Si l'agent n'est plus enseignant/titulaire, libérer ses anciennes classes titulaires
+      const isTeacher = canonicalRole === 'ENSEIGNANT' || canonicalRole === 'TITULAIRE';
+      if (!isTeacher) {
+        const fullName = `${member.prenom || ''} ${member.nom || ''}`.trim().toLowerCase();
+        const revName = `${member.nom || ''} ${member.prenom || ''}`.trim().toLowerCase();
+        const allCls = db.prepare('SELECT id, professeur_titulaire FROM classes').all();
+        for (const c of allCls) {
+          const tit = String(c.professeur_titulaire || '').trim().toLowerCase();
+          if (tit && (tit === String(member.id).toLowerCase() || (fullName && tit === fullName) || (revName && tit === revName))) {
+            db.prepare("UPDATE classes SET professeur_titulaire='' WHERE id=?").run(c.id);
+          }
+        }
+      }
+    } catch (syncErr) {
+      console.warn('[ECOLISA Staff Sync] Avertissement synchronisation:', syncErr.message);
+    }
+  };
+
   ipcMain.handle('db-get-staff', () => { if (!db) return []; return db.prepare('SELECT * FROM staff ORDER BY nom').all().map(mapStaff); });
   ipcMain.handle('db-get-staff-by-role', (_, role) => { if (!db) return []; return db.prepare('SELECT * FROM staff WHERE role=? ORDER BY nom').all(role).map(mapStaff); });
-  ipcMain.handle('db-add-staff', (_, m) => { if (!db) return null; db.prepare('INSERT OR REPLACE INTO staff (id,nom,prenom,role,telephone,email,salaire_base,devise,statut,data_json) VALUES (?,?,?,?,?,?,?,?,?,?)').run(m.id,m.nom,m.prenom||null,m.role||null,m.telephone||null,m.email||null,m.salaireBase||0,m.devise||'USD',m.statut||'ACTIF',JSON.stringify(m)); return mapStaff(db.prepare('SELECT * FROM staff WHERE id=?').get(m.id)); });
-  ipcMain.handle('db-update-staff', (_, id, upd) => { if (!db) return null; const r=db.prepare('SELECT * FROM staff WHERE id=?').get(id); const existing = r ? mapStaff(r) : { id }; const m={...existing,...upd,id}; db.prepare('INSERT OR REPLACE INTO staff (id,nom,prenom,role,telephone,email,salaire_base,devise,statut,data_json) VALUES (?,?,?,?,?,?,?,?,?,?)').run(m.id,m.nom||'',m.prenom||null,m.role||null,m.telephone||null,m.email||null,m.salaireBase||0,m.devise||'USD',m.statut||'ACTIF',JSON.stringify(m)); return mapStaff(db.prepare('SELECT * FROM staff WHERE id=?').get(id)); });
+  ipcMain.handle('db-add-staff', (_, m) => {
+    if (!db) return null;
+    const role = normalizeStaffRoleMain(m.role);
+    const normalized = { ...m, role };
+    db.prepare('INSERT OR REPLACE INTO staff (id,nom,prenom,role,telephone,email,salaire_base,devise,statut,data_json) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(normalized.id, normalized.nom, normalized.prenom || null, role, normalized.telephone || null, normalized.email || null, normalized.salaireBase || 0, normalized.devise || 'USD', normalized.statut || 'ACTIF', JSON.stringify(normalized));
+    syncStaffSideEffects(normalized);
+    return mapStaff(db.prepare('SELECT * FROM staff WHERE id=?').get(normalized.id));
+  });
+  ipcMain.handle('db-update-staff', (_, id, upd) => {
+    if (!db) return null;
+    const r = db.prepare('SELECT * FROM staff WHERE id=?').get(id);
+    const existing = r ? mapStaff(r) : { id };
+    const m = { ...existing, ...upd, id };
+    m.role = normalizeStaffRoleMain(m.role);
+    db.prepare('INSERT OR REPLACE INTO staff (id,nom,prenom,role,telephone,email,salaire_base,devise,statut,data_json) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(m.id, m.nom || '', m.prenom || null, m.role, m.telephone || null, m.email || null, m.salaireBase || 0, m.devise || 'USD', m.statut || 'ACTIF', JSON.stringify(m));
+    syncStaffSideEffects(m);
+    return mapStaff(db.prepare('SELECT * FROM staff WHERE id=?').get(id));
+  });
   ipcMain.handle('db-delete-staff', (_, id) => { if (!db) return false; db.prepare('DELETE FROM staff WHERE id=?').run(id); return true; });
 
   // Fiches de paie

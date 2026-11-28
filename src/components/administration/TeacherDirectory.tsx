@@ -10,6 +10,7 @@ import { MembrePersonnel } from '../../types';
 import { CustomSelect } from '../common/CustomSelect';
 import { SortableTh } from '../common/SortableTh';
 import { useContextMenu } from '../common/ContextMenuProvider';
+import { isTeacherStaffRole, STAFF_ROLE_LABELS, normalizeStaffRole } from '../../utils/staffClassification';
 
 interface TeacherDirectoryProps {
   teachers: MembrePersonnel[];
@@ -34,14 +35,7 @@ const avatarColor = (name: string): string => {
 const initials = (t: MembrePersonnel): string =>
   `${t.prenom?.[0] || ''}${t.nom?.[0] || ''}`.toUpperCase();
 
-const roleLabel: Record<string, string> = {
-  ENSEIGNANT: 'Enseignant',
-  COMPTABLE: 'Comptable / Intendant',
-  PREFET: 'Préfet des Études',
-  SURVEILLANT: 'Dir. Discipline',
-  DE: 'Dir. des Études',
-  ADMIN: 'Administratif',
-};
+const roleLabel: Record<string, string> = STAFF_ROLE_LABELS;
 
 const gradeLabel: Record<string, string> = {
   AGREGE: 'Agrégé EPST', LICENCIE: 'Licencié (L2)', GRADUAT: 'Gradué (L1)',
@@ -285,12 +279,12 @@ export const TeacherDirectory: React.FC<TeacherDirectoryProps> = ({
 
   const isEnseignant = targetCategory === 'ENSEIGNANT';
 
-  // Filtrer par la catégorie cible
+  // Filtrer par la catégorie cible (ENSEIGNANT + TITULAIRE groupés dans Enseignants)
   const categoryTeachers = useMemo(() => {
     if (isEnseignant) {
-      return teachers.filter(t => t.role === 'ENSEIGNANT');
+      return teachers.filter(t => isTeacherStaffRole(t.role));
     } else {
-      return teachers.filter(t => t.role !== 'ENSEIGNANT');
+      return teachers.filter(t => !isTeacherStaffRole(t.role));
     }
   }, [teachers, isEnseignant]);
 
@@ -308,7 +302,7 @@ export const TeacherDirectory: React.FC<TeacherDirectoryProps> = ({
     }
     if (filterStatut) list = list.filter(t => t.statut === filterStatut);
     if (filterGenre) list = list.filter(t => t.genre === filterGenre);
-    if (filterRole) list = list.filter(t => t.role === filterRole);
+    if (filterRole) list = list.filter(t => normalizeStaffRole(t.role) === normalizeStaffRole(filterRole));
 
     // Tri
     list.sort((a, b) => {

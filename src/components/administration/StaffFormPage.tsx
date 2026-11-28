@@ -14,6 +14,7 @@ import { PhoneInput } from '../common/PhoneInput';
 import { WebcamCaptureModal } from '../common/WebcamCaptureModal';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { normalizeAccessCycle } from '../../utils/permissions';
+import { isTeacherStaffRole, normalizeStaffRole } from '../../utils/staffClassification';
 
 interface StaffFormPageProps {
   staffToEdit?: MembrePersonnel | null;
@@ -200,7 +201,7 @@ export const StaffFormPage: React.FC<StaffFormPageProps> = ({
     notesBiographiques: '',
   });
 
-  const isTeacherRole = formData.role === 'ENSEIGNANT' || formData.role === 'TITULAIRE';
+  const isTeacherRole = isTeacherStaffRole(formData.role);
 
   const [isWebcamOpen, setIsWebcamOpen] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -861,14 +862,60 @@ export const StaffFormPage: React.FC<StaffFormPageProps> = ({
                     <span>Fonction & Statut de l'Agent</span>
                   </h3>
 
+                  {/* Sélecteur de catégorie : permet de basculer proprement Enseignant <-> Administratif */}
+                  <div className="p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}>
+                    <div>
+                      <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+                        Catégorie de Personnel
+                      </p>
+                      <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                        Détermine automatiquement le menu de rattachement (Enseignants ou Personnel Administratif)
+                      </p>
+                    </div>
+                    <div className="inline-flex rounded-lg p-0.5 border" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!isTeacherRole) {
+                            setFormData(prev => ({ ...prev, role: 'ENSEIGNANT' as any }));
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${
+                          isTeacherRole ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        Corps Enseignant
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isTeacherRole) {
+                            setFormData(prev => ({
+                              ...prev,
+                              role: 'SECRETAIRE' as any,
+                              estTitulaire: false,
+                              classeTitulaireId: '',
+                              classesTitularisees: [],
+                            }));
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${
+                          !isTeacherRole ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        Personnel Administratif
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-primary)' }}>
                         Rôle / Fonction Principale <span className="text-rose-500">*</span>
                       </label>
                       <CustomSelect
-                        options={targetCategory === 'ENSEIGNANT' ? teacherRoleOptions : adminRoleOptions}
-                        value={formData.role || (targetCategory === 'ENSEIGNANT' ? 'ENSEIGNANT' : 'SECRETAIRE')}
+                        options={isTeacherRole ? teacherRoleOptions : adminRoleOptions}
+                        value={normalizeStaffRole(formData.role)}
                         onChange={(val) => setFormData({ ...formData, role: val as any })}
                       />
                     </div>
