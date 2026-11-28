@@ -10,7 +10,6 @@ import {
   Lock,
   Unlock,
   FileText,
-  Award,
   Shield,
   ShieldAlert,
   Calendar,
@@ -18,7 +17,6 @@ import {
   X,
   FolderOpen,
   Check,
-  Ban,
   UserCircle,
   Mail,
   Phone,
@@ -27,12 +25,15 @@ import {
   PanelLeftOpen,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
+  Plus,
 } from 'lucide-react';
 import { lanRequest } from '../lanClient';
 import { MobileSelect, MobileSelectOption } from '../components/MobileSelect';
 
 export type TeacherSection =
   | 'dashboard'
+  | 'evaluations'
   | 'attendance'
   | 'grades'
   | 'documents'
@@ -72,9 +73,6 @@ interface StudentSheetData {
     dateNaissance: string;
     lieuNaissance: string;
     statut: string;
-    nomParent: string;
-    contactParent: string;
-    adresse: string;
   };
   attendanceSummary: { total: number; presents: number; absents: number; retards: number; excuses: number };
   academicSummary: { gradesCount: number; totObtenu: number; totMax: number; avgPct: number | null };
@@ -98,8 +96,6 @@ interface StudentItem {
   nom: string;
   postnom: string;
   sexe: string;
-  nom_parent?: string;
-  contact_parent?: string;
 }
 
 interface PresenceItem {
@@ -125,39 +121,41 @@ interface PermissionItem {
   allowed: boolean;
 }
 
-interface BulletinData {
-  school: { schoolName: string; activeSchoolYear: { id: string; nom: string } | null };
-  eleve: { id: string; matricule: string; nomComplet: string; sexe: string };
-  classe: { id: string; nom: string; salle?: string };
-  lines: Array<{
-    matiereId: string;
-    nom: string;
-    code: string;
-    p1: number | null;
-    p2: number | null;
-    ex1: number | null;
-    p3: number | null;
-    p4: number | null;
-    ex2: number | null;
-    totalObtenu: number;
-    totalMax: number;
-  }>;
-  summary: { grandTotal: number; grandMax: number; percentage: number; mention: string };
-}
-
 interface DocumentsData {
   classe: { id: string; nom: string; salle?: string };
   studentsCount: number;
   studentsList: StudentItem[];
-  studentDocuments: Array<{
-    id: string;
-    eleveNom: string;
-    original_name: string;
-    category: string;
-    size_bytes: number;
-    created_at: string;
-  }>;
 }
+
+type EvalCategory = 'INTERROGATION' | 'DEVOIR' | 'TP_PRATIQUE' | 'EXAMEN';
+
+interface EvaluationItem {
+  id: string;
+  classeId: string;
+  matiereId: string;
+  nomMatiere: string;
+  titre: string;
+  type: EvalCategory;
+  periode: string;
+  dateEpreuve: string;
+  maxPoints: number;
+  statut: string;
+  remarques?: string;
+  notes: Record<string, number>;
+  stats: {
+    gradedCount: number;
+    passCount: number;
+    passRate: number | null;
+    avgScore: number | null;
+  };
+}
+
+const EVAL_CATEGORIES: Array<{ id: EvalCategory; label: string; short: string; cls: string }> = [
+  { id: 'INTERROGATION', label: 'Interrogation', short: 'Interro', cls: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300' },
+  { id: 'DEVOIR', label: 'Devoir à domicile', short: 'Devoir', cls: 'bg-sky-500/10 text-sky-700 dark:text-sky-300' },
+  { id: 'TP_PRATIQUE', label: 'Travail pratique', short: 'Pratique', cls: 'bg-teal-500/10 text-teal-700 dark:text-teal-300' },
+  { id: 'EXAMEN', label: 'Examen', short: 'Examen', cls: 'bg-amber-500/12 text-amber-700 dark:text-amber-300' },
+];
 
 interface Props {
   activeSection: TeacherSection;
@@ -217,6 +215,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   const [isTitulaireOfClass, setIsTitulaireOfClass] = useState(false);
   const [teacherProfile, setTeacherProfile] = useState<TeacherProfile | null>(null);
   const [pendingUnlocksCount, setPendingUnlocksCount] = useState(0);
+  const [activePeriodCodes, setActivePeriodCodes] = useState<string[]>(['P1']);
 
   const [selectedClassId, setSelectedClassId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
@@ -225,24 +224,34 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   const [compactNames, setCompactNames] = useState(false);
   const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10));
 
+  // Évaluations par catégorie
+  const [evaluations, setEvaluations] = useState<EvaluationItem[]>([]);
+  const [evalsLoading, setEvalsLoading] = useState(false);
+  const [evalFilter, setEvalFilter] = useState<'ALL' | EvalCategory>('ALL');
+  const [showNewEvalModal, setShowNewEvalModal] = useState(false);
+  const [newEvalTitre, setNewEvalTitre] = useState('');
+  const [newEvalType, setNewEvalType] = useState<EvalCategory>('INTERROGATION');
+  const [newEvalMatiereId, setNewEvalMatiereId] = useState('');
+  const [newEvalDate, setNewEvalDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newEvalMax, setNewEvalMax] = useState('10');
+  const [newEvalRemarques, setNewEvalRemarques] = useState('');
+  const [gradingEval, setGradingEval] = useState<EvaluationItem | null>(null);
+  const [evalScoreDrafts, setEvalScoreDrafts] = useState<Record<string, string>>({});
+
   // Présences réalistes
   const [presenceMap, setPresenceMap] = useState<Record<string, 'PRESENT' | 'ABSENT' | 'RETARD' | 'EXCUSE'>>({});
   const [presenceMotifs, setPresenceMotifs] = useState<Record<string, string>>({});
   const [attendanceFilter, setAttendanceFilter] = useState<'ALL' | 'ABSENT'>('ALL');
 
   // Grille de cotes EPST (identique Desktop)
-  // Clé = `${eleveId}::${periodCode}`
   const [newCellDrafts, setNewCellDrafts] = useState<Record<string, string>>({});
-  // Mode proposition de correction en brouillon pour cellules verrouillées
   const [correctionMode, setCorrectionMode] = useState(false);
   const [correctionDrafts, setCorrectionDrafts] = useState<Record<string, string>>({});
   const [correctionMotif, setCorrectionMotif] = useState('');
   const [showSubmitCorrectionModal, setShowSubmitCorrectionModal] = useState(false);
 
-  // Bulletins, Fiche Élève & Documents
+  // Fiche Élève & Documents
   const [selectedStudentId, setSelectedStudentId] = useState('');
-  const [bulletin, setBulletin] = useState<BulletinData | null>(null);
-  const [bulletinLoading, setBulletinLoading] = useState(false);
   const [docsData, setDocsData] = useState<DocumentsData | null>(null);
   const [showRosterPreview, setShowRosterPreview] = useState(true);
   const [showAttendanceSheet, setShowAttendanceSheet] = useState(false);
@@ -285,6 +294,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
         assignedOnly: boolean;
         isTitulaireOfClass: boolean;
         selectedClassId: string;
+        activePeriodCodes?: string[];
         teacherProfile?: TeacherProfile;
         classes: TeacherClass[];
         subjects: TeacherSubject[];
@@ -301,6 +311,9 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       setAllCotes(res.existingCotes || []);
       setAssignedOnly(Boolean(res.assignedOnly));
       setIsTitulaireOfClass(Boolean(res.isTitulaireOfClass));
+      if (Array.isArray(res.activePeriodCodes) && res.activePeriodCodes.length > 0) {
+        setActivePeriodCodes(res.activePeriodCodes);
+      }
       if (res.teacherProfile) setTeacherProfile(res.teacherProfile);
       setPendingUnlocksCount(res.pendingUnlocksCount || 0);
       setPermissions(res.permissions || []);
@@ -356,6 +369,97 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       .catch(() => setDocsData(null));
   }, [activeSection, selectedClassId]);
 
+  const loadEvaluations = useCallback(async (clsId = selectedClassId) => {
+    if (!clsId) return;
+    setEvalsLoading(true);
+    try {
+      const res = await lanRequest<{ evaluations: EvaluationItem[] }>(
+        `/api/lan/teacher/evaluations?classId=${encodeURIComponent(clsId)}`
+      );
+      setEvaluations(res.evaluations || []);
+    } catch {
+      setEvaluations([]);
+    } finally {
+      setEvalsLoading(false);
+    }
+  }, [selectedClassId]);
+
+  useEffect(() => {
+    if (activeSection === 'evaluations' && selectedClassId) {
+      loadEvaluations(selectedClassId);
+    }
+  }, [activeSection, selectedClassId, loadEvaluations]);
+
+  const handleCreateEvaluation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const matId = newEvalMatiereId || selectedSubjectId || subjects[0]?.id || '';
+    if (!selectedClassId || !matId || !newEvalTitre.trim()) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await lanRequest('/api/lan/teacher/evaluations', {
+        method: 'POST',
+        body: JSON.stringify({
+          classId: selectedClassId,
+          matiereId: matId,
+          titre: newEvalTitre.trim(),
+          type: newEvalType,
+          dateEpreuve: newEvalDate,
+          maxPoints: Number(newEvalMax) || 10,
+          periode: activePeriodCodes[0] || (isMaternelle ? 'T1' : 'P1'),
+          remarques: newEvalRemarques.trim(),
+        }),
+      });
+      setShowNewEvalModal(false);
+      setNewEvalTitre('');
+      setNewEvalRemarques('');
+      setFeedback({ type: 'ok', text: 'Évaluation programmée et synchronisée.' });
+      await loadEvaluations(selectedClassId);
+    } catch (err: any) {
+      setFeedback({ type: 'err', text: err?.message || 'Impossible de créer l’évaluation.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openEvalGrading = (ev: EvaluationItem) => {
+    const drafts: Record<string, string> = {};
+    for (const st of students) {
+      const existing = ev.notes?.[st.id];
+      drafts[st.id] = existing !== undefined && existing !== null ? String(existing) : '';
+    }
+    setEvalScoreDrafts(drafts);
+    setGradingEval(ev);
+  };
+
+  const handleSaveEvalScores = async () => {
+    if (!gradingEval) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const notesPayload: Record<string, number> = {};
+      for (const [elId, val] of Object.entries(evalScoreDrafts)) {
+        if (val !== '' && !Number.isNaN(Number(val))) {
+          notesPayload[elId] = Number(val);
+        }
+      }
+      const res = await lanRequest<{ saved: number }>('/api/lan/teacher/evaluations/scores', {
+        method: 'POST',
+        body: JSON.stringify({
+          evaluationId: gradingEval.id,
+          notes: notesPayload,
+        }),
+      });
+      setGradingEval(null);
+      setFeedback({ type: 'ok', text: `${res.saved} note(s) d’évaluation enregistrée(s).` });
+      await loadEvaluations(selectedClassId);
+    } catch (err: any) {
+      setFeedback({ type: 'err', text: err?.message || 'Échec de l’enregistrement des notes.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const currentClass = classes.find((c) => c.id === selectedClassId);
   const currentSubject = subjects.find((s) => s.id === selectedSubjectId);
   const isMaternelle = (currentClass?.cycle_id || '').toUpperCase() === 'MATERNELLE';
@@ -386,6 +490,11 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     return p.isExam ? em : bm;
   };
 
+  const isPeriodOpen = useCallback(
+    (code: string) => isDirection || activePeriodCodes.includes(code),
+    [isDirection, activePeriodCodes]
+  );
+
   const handleCellEdit = (eleveId: string, matiereId: string, period: PeriodDef, raw: string, subj?: TeacherSubject | null) => {
     const clean = raw.replace(/\s/g, '').replace(',', '.');
     if (clean !== '' && !/^\d{0,3}(\.\d{0,2})?$/.test(clean)) return;
@@ -409,6 +518,9 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       });
       return;
     }
+
+    // Interdire la saisie sur une période qui n'est pas en cours
+    if (!saved && !isPeriodOpen(period.code)) return;
 
     setNewCellDrafts((prev) => {
       const next = { ...prev, [key]: clean };
@@ -724,15 +836,15 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       {/* 1. DASHBOARD ENSEIGNANT */}
       {activeSection === 'dashboard' && (
         <div className="space-y-3">
-          {/* Carte Profil Enseignant rapide */}
+          {/* Carte Profil Enseignant sobre style Ecolisa Desktop */}
           {teacherProfile && (
             <button
               type="button"
               onClick={() => onNavigate('profile')}
-              className="w-full p-3.5 rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-600/20 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition"
+              className="w-full eco-card p-3.5 border-l-[3px] border-l-indigo-600 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center font-black text-sm shrink-0">
+                <div className="w-10 h-10 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-sm shrink-0">
                   {teacherProfile.nomComplet
                     .split(' ')
                     .filter(Boolean)
@@ -741,25 +853,29 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                     .join('') || 'EN'}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-black truncate">{teacherProfile.nomComplet}</p>
-                  <p className="text-[11px] text-indigo-100 truncate">
+                  <p className="text-sm font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                    {teacherProfile.nomComplet}
+                  </p>
+                  <p className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
                     {teacherProfile.specialite} · {classes.length} salle(s)
                   </p>
                 </div>
               </div>
-              <span className="px-2 py-1 rounded-lg bg-white/15 text-[10px] font-bold shrink-0">
+              <span className="px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[10px] font-semibold shrink-0">
                 {isTitulaireOfClass ? 'Titulaire' : 'Enseignant'}
               </span>
             </button>
           )}
 
           {/* Mes salles / classes affectées directement sur le Tableau de bord */}
-          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+          <div className="eco-card p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                Mes salles & classes affectées ({classes.length})
+              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                Mes salles & classes ({classes.length})
               </p>
-              <span className="text-[10px] text-slate-400">Touchez pour sélectionner</span>
+              <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                Période active : {activePeriodCodes.join(', ')}
+              </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {classes.map((cls) => {
@@ -769,20 +885,23 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                     key={cls.id}
                     type="button"
                     onClick={() => setSelectedClassId(cls.id)}
-                    className={`p-3 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
+                    className={`p-3 rounded-lg border text-left transition flex items-center justify-between gap-2 ${
                       isActive
-                        ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-500 ring-1 ring-indigo-500/30'
-                        : 'bg-slate-50/70 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-indigo-300'
+                        ? 'bg-indigo-500/8 border-indigo-500/60'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-indigo-300'
                     }`}
+                    style={!isActive ? { backgroundColor: 'var(--bg-sunken)' } : undefined}
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-black text-slate-900 dark:text-white truncate">{cls.nom}</p>
-                      <p className="text-[10px] text-slate-500 truncate mt-0.5">
+                      <p className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                        {cls.nom}
+                      </p>
+                      <p className="text-[10px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
                         {cls.salle || cls.cycle_id || 'Salle'} · {cls.nombre_eleves ?? 0} élève(s)
                       </p>
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-lg text-[9px] font-black shrink-0 ${
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
                         cls.isTitulaire
                           ? 'bg-indigo-600 text-white'
                           : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
@@ -796,32 +915,43 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-              <p className="text-[10px] font-bold uppercase text-slate-500">Mes élèves</p>
-              <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{students.length}</p>
-              <p className="text-[10px] text-slate-400 truncate">{currentClass?.salle || currentClass?.nom || '—'}</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
+            <div className="eco-card p-3">
+              <p className="text-[10px] font-semibold uppercase" style={{ color: 'var(--text-muted)' }}>Élèves</p>
+              <p className="text-xl font-bold mt-0.5" style={{ color: 'var(--text-primary)' }}>{students.length}</p>
+              <p className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>{currentClass?.salle || currentClass?.nom || '—'}</p>
             </div>
-            <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-              <p className="text-[10px] font-bold uppercase text-slate-500">Présents jour</p>
-              <p className="text-2xl font-black text-emerald-600 mt-0.5">
+            <div className="eco-card p-3">
+              <p className="text-[10px] font-semibold uppercase" style={{ color: 'var(--text-muted)' }}>Présents</p>
+              <p className="text-xl font-bold text-emerald-600 mt-0.5">
                 {attendanceStats.present}/{attendanceStats.total}
               </p>
-              <p className="text-[10px] text-slate-400">{attendanceStats.absent} absent(s)</p>
+              <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{attendanceStats.absent} absent(s)</p>
             </div>
-            <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-              <p className="text-[10px] font-bold uppercase text-slate-500">Cotes saisies</p>
-              <p className="text-2xl font-black text-indigo-600 mt-0.5">{allCotes.length}</p>
-              <p className="text-[10px] text-slate-400">{subjects.length} cours</p>
+            <div className="eco-card p-3">
+              <p className="text-[10px] font-semibold uppercase" style={{ color: 'var(--text-muted)' }}>Cotes</p>
+              <p className="text-xl font-bold text-indigo-600 mt-0.5">{allCotes.length}</p>
+              <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{subjects.length} matière(s)</p>
             </div>
-            <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-              <p className="text-[10px] font-bold uppercase text-slate-500">Approbations</p>
-              <p className="text-2xl font-black text-amber-600 mt-0.5">{pendingUnlocksCount}</p>
-              <p className="text-[10px] text-slate-400">En attente Direction</p>
+            <div className="eco-card p-3">
+              <p className="text-[10px] font-semibold uppercase" style={{ color: 'var(--text-muted)' }}>En attente</p>
+              <p className="text-xl font-bold text-amber-600 mt-0.5">{pendingUnlocksCount}</p>
+              <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Validations Direction</p>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate('evaluations')}
+              className="eco-card p-3.5 text-left space-y-1.5 active:scale-[0.98] transition"
+            >
+              <div className="w-8 h-8 rounded-lg bg-amber-500/12 text-amber-600 flex items-center justify-center">
+                <ClipboardList className="w-4 h-4" />
+              </div>
+              <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Évaluations</p>
+              <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Interros, devoirs, pratiques</p>
+            </button>
             <button
               type="button"
               onClick={() => onNavigate('attendance')}
@@ -852,21 +982,170 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               <div className="w-8 h-8 rounded-lg bg-sky-500/12 text-sky-600 flex items-center justify-center">
                 <FolderOpen className="w-4 h-4" />
               </div>
-              <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Documents & Fiches</p>
-              <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Liste nominative & fiches élèves</p>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('profile')}
-              className="eco-card p-3.5 text-left space-y-1.5 active:scale-[0.98] transition"
-            >
-              <div className="w-8 h-8 rounded-lg bg-violet-500/12 text-violet-600 flex items-center justify-center">
-                <UserCircle className="w-4 h-4" />
-              </div>
-              <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Mon profil & droits</p>
-              <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Salles, cours & permissions</p>
+              <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Fiches & Liste</p>
+              <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Élèves et suivi de la salle</p>
             </button>
           </div>
+        </div>
+      )}
+
+      {/* 1b. GESTION DES ÉVALUATIONS PAR CATÉGORIE */}
+      {activeSection === 'evaluations' && (
+        <div className="space-y-3">
+          <div className="eco-card p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+                  Évaluations · {currentClass?.nom || 'Classe'}
+                </h3>
+                <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Période ouverte : {activePeriodCodes.join(', ')} · {evaluations.length} évaluation(s)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewEvalMatiereId(selectedSubjectId || subjects[0]?.id || '');
+                  setShowNewEvalModal(true);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold flex items-center gap-1 shadow-xs active:scale-95 transition"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nouvelle</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <button
+                type="button"
+                onClick={() => setEvalFilter('ALL')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold shrink-0 transition ${
+                  evalFilter === 'ALL'
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Toutes ({evaluations.length})
+              </button>
+              {EVAL_CATEGORIES.map((cat) => {
+                const cnt = evaluations.filter((e) => e.type === cat.id).length;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setEvalFilter(cat.id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold shrink-0 transition ${
+                      evalFilter === cat.id
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {cat.short} ({cnt})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {evalsLoading ? (
+            <div className="eco-card p-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              Chargement des évaluations...
+            </div>
+          ) : (
+            (() => {
+              const filtered = evaluations.filter((ev) => evalFilter === 'ALL' || ev.type === evalFilter);
+              if (filtered.length === 0) {
+                return (
+                  <div className="eco-card p-6 text-center space-y-2">
+                    <ClipboardList className="w-7 h-7 mx-auto text-slate-400" />
+                    <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      Aucune évaluation dans cette catégorie
+                    </p>
+                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      Créez une interrogation, un devoir à domicile ou un travail pratique pour suivre la réussite des élèves.
+                    </p>
+                  </div>
+                );
+              }
+              return (
+                <div className="space-y-2.5">
+                  {filtered.map((ev) => {
+                    const catMeta = EVAL_CATEGORIES.find((c) => c.id === ev.type) || EVAL_CATEGORIES[0];
+                    const passRate = ev.stats?.passRate;
+                    return (
+                      <button
+                        key={ev.id}
+                        type="button"
+                        onClick={() => openEvalGrading(ev)}
+                        className="w-full eco-card p-3.5 text-left space-y-2.5 active:scale-[0.99] transition"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${catMeta.cls}`}>
+                                {catMeta.label}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                                {ev.periode}
+                              </span>
+                              <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                                {ev.dateEpreuve || '—'}
+                              </span>
+                            </div>
+                            <p className="text-xs font-bold mt-1 truncate" style={{ color: 'var(--text-primary)' }}>
+                              {ev.titre}
+                            </p>
+                            <p className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                              {ev.nomMatiere} · Sur {ev.maxPoints} pts
+                            </p>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                              ev.statut === 'CORRIGEE'
+                                ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {ev.statut === 'CORRIGEE' ? 'Corrigée' : 'Programmée'}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] tabular-nums">
+                            <span style={{ color: 'var(--text-secondary)' }}>
+                              Notés : <strong>{ev.stats.gradedCount}/{students.length}</strong>
+                              {ev.stats.avgScore !== null && (
+                                <> · Moy. <strong>{ev.stats.avgScore}/{ev.maxPoints}</strong></>
+                              )}
+                            </span>
+                            <span
+                              className={`font-bold ${
+                                passRate === null
+                                  ? 'text-slate-400'
+                                  : passRate >= 50
+                                  ? 'text-emerald-600'
+                                  : 'text-rose-600'
+                              }`}
+                            >
+                              {passRate !== null ? `Réussite ${passRate}%` : 'Non corrigée'}
+                            </span>
+                          </div>
+                          {passRate !== null && (
+                            <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${passRate >= 50 ? 'bg-emerald-500' : 'bg-rose-500'}`}
+                                style={{ width: `${Math.min(100, Math.max(0, passRate))}%` }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()
+          )}
         </div>
       )}
 
@@ -1000,14 +1279,15 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               })}
           </div>
 
+          {/* Bouton flottant d'enregistrement de l'appel */}
           <button
             type="button"
             disabled={saving || students.length === 0}
             onClick={handleSaveAttendance}
-            className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2 disabled:opacity-50"
+            className="fixed bottom-[74px] right-4 z-30 px-4 py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-lg shadow-indigo-600/30 flex items-center gap-2 disabled:opacity-50 active:scale-95 transition"
           >
-            <UserCheck className="w-4 h-4" />
-            <span>{saving ? 'Synchronisation...' : 'Enregistrer le registre sur le PC central'}</span>
+            <Save className="w-4 h-4" />
+            <span>{saving ? 'Enregistrement...' : 'Enregistrer l’appel'}</span>
           </button>
         </div>
       )}
@@ -1190,10 +1470,8 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               <Lock className="w-3 h-3 shrink-0 text-amber-600" />
               <span>
                 {correctionMode
-                  ? 'Mode brouillon actif : modifiez une cote verrouillée puis soumettez-la à la Direction.'
-                  : gradeEntryMode === 'BY_SUBJECT'
-                  ? `Barème Période /${baseMax} · Examen /${examMax}. Cotes enregistrées verrouillées (cadenas).`
-                  : `Saisie par élève : toutes les matières (${subjects.length}) avec leurs barèmes respectifs.`}
+                  ? 'Mode correction : modifiez une cote verrouillée puis soumettez le motif au Préfet / Directeur des Études.'
+                  : `Période ouverte : ${activePeriodCodes.join(', ')}. Les autres périodes et les cotes enregistrées sont verrouillées.`}
               </span>
             </div>
           </div>
@@ -1242,28 +1520,42 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                         ? (gradeEntryMode === 'BY_SUBJECT' ? 'Él.' : 'Mat.')
                         : (gradeEntryMode === 'BY_SUBJECT' ? 'N° · Élève' : 'Matière (Barème)')}
                     </th>
-                    {visiblePeriods.map((p) => (
-                      <React.Fragment key={p.code}>
-                        <th className="py-2 px-1 text-center font-bold min-w-[56px]">
-                          <div>{p.label}</div>
-                          {gradeEntryMode === 'BY_SUBJECT' && (
-                            <div className="text-[9px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                              /{getMaxForPeriod(p)}
+                    {visiblePeriods.map((p) => {
+                      const open = isPeriodOpen(p.code);
+                      return (
+                        <React.Fragment key={p.code}>
+                          <th
+                            className={`py-2 px-1 text-center font-bold min-w-[56px] ${
+                              open ? 'text-indigo-600 dark:text-indigo-400' : 'opacity-65'
+                            }`}
+                          >
+                            <div className="inline-flex items-center gap-0.5">
+                              <span>{p.label}</span>
+                              {open ? (
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              ) : (
+                                <Lock className="w-2.5 h-2.5 text-slate-400" />
+                              )}
                             </div>
+                            {gradeEntryMode === 'BY_SUBJECT' && (
+                              <div className="text-[9px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                                /{getMaxForPeriod(p)}
+                              </div>
+                            )}
+                          </th>
+                          {!isMaternelle && p.code === 'EX1' && (
+                            <th className="py-2 px-1.5 text-center font-bold min-w-[50px] bg-slate-500/10">
+                              <div>S1</div>
+                            </th>
                           )}
-                        </th>
-                        {!isMaternelle && p.code === 'EX1' && (
-                          <th className="py-2 px-1.5 text-center font-bold min-w-[50px] bg-slate-500/10">
-                            <div>S1</div>
-                          </th>
-                        )}
-                        {!isMaternelle && p.code === 'EX2' && (
-                          <th className="py-2 px-1.5 text-center font-bold min-w-[50px] bg-slate-500/10">
-                            <div>S2</div>
-                          </th>
-                        )}
-                      </React.Fragment>
-                    ))}
+                          {!isMaternelle && p.code === 'EX2' && (
+                            <th className="py-2 px-1.5 text-center font-bold min-w-[50px] bg-slate-500/10">
+                              <div>S2</div>
+                            </th>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
                     <th className="py-2 px-2 text-center font-bold min-w-[58px] bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
                       TOT
                     </th>
@@ -1307,7 +1599,9 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                           {visiblePeriods.map((p) => {
                             const key = `${st.id}::${selectedSubjectId}::${p.code}`;
                             const saved = savedGridMap[key];
+                            const periodClosed = !isPeriodOpen(p.code);
                             const isLocked = Boolean(saved && !isDirection);
+                            const isDisabled = (isLocked && !correctionMode) || (!saved && periodClosed);
                             const isProposed = correctionDrafts[key] !== undefined;
                             const displayVal = isProposed
                               ? correctionDrafts[key]
@@ -1328,13 +1622,15 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                                     <input
                                       type="text"
                                       inputMode="decimal"
-                                      disabled={isLocked && !correctionMode}
+                                      disabled={isDisabled}
                                       value={displayVal}
-                                      placeholder="—"
+                                      placeholder={periodClosed && !saved ? '·' : '—'}
                                       onChange={(e) => handleCellEdit(st.id, selectedSubjectId, p, e.target.value, currentSubject)}
                                       className={`w-12 h-8 text-center rounded-md border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/50 ${
                                         isProposed
                                           ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-200'
+                                          : !saved && periodClosed
+                                          ? 'bg-slate-100/70 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-800 text-slate-300 dark:text-slate-600 cursor-not-allowed'
                                           : isLocked
                                           ? 'bg-slate-500/10 border-slate-300/60 dark:border-slate-700 text-slate-500'
                                           : newCellDrafts[key] !== undefined
@@ -1343,7 +1639,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                                           ? 'bg-rose-500/10 border-rose-400/60 text-rose-600'
                                           : 'border-slate-300 dark:border-slate-700'
                                       }`}
-                                      style={!isProposed && !isLocked && newCellDrafts[key] === undefined && !isFail ? { backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' } : undefined}
+                                      style={!isProposed && !isLocked && !periodClosed && newCellDrafts[key] === undefined && !isFail ? { backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' } : undefined}
                                     />
                                     {isLocked && !correctionMode && (
                                       <Lock className="w-2.5 h-2.5 text-slate-400 absolute -top-1 -right-1 rounded-full" style={{ backgroundColor: 'var(--bg-surface)' }} />
@@ -1421,7 +1717,9 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                           {visiblePeriods.map((p) => {
                             const key = `${selectedStudentId}::${sub.id}::${p.code}`;
                             const saved = savedGridMap[key];
+                            const periodClosed = !isPeriodOpen(p.code);
                             const isLocked = Boolean(saved && !isDirection);
+                            const isDisabled = (isLocked && !correctionMode) || (!saved && periodClosed);
                             const isProposed = correctionDrafts[key] !== undefined;
                             const displayVal = isProposed
                               ? correctionDrafts[key]
@@ -1442,13 +1740,15 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                                     <input
                                       type="text"
                                       inputMode="decimal"
-                                      disabled={isLocked && !correctionMode}
+                                      disabled={isDisabled}
                                       value={displayVal}
-                                      placeholder={`/${max}`}
+                                      placeholder={periodClosed && !saved ? '·' : `/${max}`}
                                       onChange={(e) => handleCellEdit(selectedStudentId, sub.id, p, e.target.value, sub)}
                                       className={`w-12 h-8 text-center rounded-md border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/50 ${
                                         isProposed
                                           ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-200'
+                                          : !saved && periodClosed
+                                          ? 'bg-slate-100/70 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-800 text-slate-300 dark:text-slate-600 cursor-not-allowed'
                                           : isLocked
                                           ? 'bg-slate-500/10 border-slate-300/60 dark:border-slate-700 text-slate-500'
                                           : newCellDrafts[key] !== undefined
@@ -1457,7 +1757,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                                           ? 'bg-rose-500/10 border-rose-400/60 text-rose-600'
                                           : 'border-slate-300 dark:border-slate-700'
                                       }`}
-                                      style={!isProposed && !isLocked && newCellDrafts[key] === undefined && !isFail ? { backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' } : undefined}
+                                      style={!isProposed && !isLocked && !periodClosed && newCellDrafts[key] === undefined && !isFail ? { backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' } : undefined}
                                     />
                                     {isLocked && !correctionMode && (
                                       <Lock className="w-2.5 h-2.5 text-slate-400 absolute -top-1 -right-1 rounded-full" style={{ backgroundColor: 'var(--bg-surface)' }} />
@@ -1504,34 +1804,31 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
             </div>
           </div>
 
-          {/* Boutons d'action selon le mode (Nouvelles cotes OU Propositions de correction) */}
-          {pendingNewCount > 0 && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleSaveNewGrades}
-              className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              <Save className="w-4 h-4" />
-              <span>
-                {saving
-                  ? 'Enregistrement...'
-                  : `Enregistrer ${pendingNewCount} nouvelle(s) cote(s) sur le PC central`}
-              </span>
-            </button>
-          )}
-
-          {pendingCorrectionCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowSubmitCorrectionModal(true)}
-              className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2"
-            >
-              <Send className="w-4 h-4" />
-              <span>
-                Soumettre {pendingCorrectionCount} correction(s) en brouillon à la Direction
-              </span>
-            </button>
+          {/* Boutons flottants d'enregistrement / soumission de corrections */}
+          {(pendingNewCount > 0 || pendingCorrectionCount > 0) && (
+            <div className="fixed bottom-[74px] right-4 z-30 flex flex-col items-end gap-2">
+              {pendingNewCount > 0 && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleSaveNewGrades}
+                  className="px-4 py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-lg shadow-indigo-600/30 flex items-center gap-2 disabled:opacity-50 active:scale-95 transition"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{saving ? 'Enregistrement...' : `Enregistrer (${pendingNewCount})`}</span>
+                </button>
+              )}
+              {pendingCorrectionCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowSubmitCorrectionModal(true)}
+                  className="px-4 py-3 rounded-full bg-amber-500 hover:bg-amber-600 text-white font-semibold text-xs shadow-lg shadow-amber-500/30 flex items-center gap-2 active:scale-95 transition"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>Soumettre modif. ({pendingCorrectionCount})</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -1579,7 +1876,6 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                       </p>
                       <p className="text-[10px] text-slate-500 truncate">
                         {s.registration_number || '—'} · {s.sexe}
-                        {isTitulaireOfClass && s.nom_parent ? ` · Parent : ${s.nom_parent}` : ''}
                       </p>
                     </div>
                     {isTitulaireOfClass && (
@@ -1610,40 +1906,10 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
 
             {showAttendanceSheet && (
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 grid grid-cols-4 gap-2 text-center text-xs">
-                <div><p className="font-black text-emerald-600">{attendanceStats.present}</p><p className="text-[9px] text-slate-500">Présents</p></div>
-                <div><p className="font-black text-rose-600">{attendanceStats.absent}</p><p className="text-[9px] text-slate-500">Absents</p></div>
-                <div><p className="font-black text-amber-600">{attendanceStats.retard}</p><p className="text-[9px] text-slate-500">Retards</p></div>
-                <div><p className="font-black text-sky-600">{attendanceStats.excuse}</p><p className="text-[9px] text-slate-500">Excusés</p></div>
-              </div>
-            )}
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2">
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-              Dossiers numériques élèves ({docsData?.studentDocuments.length || 0})
-            </h3>
-            {!isTitulaireOfClass ? (
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs text-slate-500 flex items-center gap-2">
-                <Lock className="w-4 h-4 text-amber-500 shrink-0" />
-                <span>Les dossiers confidentiels et contacts parents sont réservés au titulaire principal de la salle.</span>
-              </div>
-            ) : !docsData?.studentDocuments.length ? (
-              <p className="text-xs text-slate-400 py-3 text-center">Aucun document numérisé attaché à cette salle.</p>
-            ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {docsData.studentDocuments.map((d) => (
-                  <div key={d.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <p className="font-bold text-slate-800 dark:text-slate-100 truncate">{d.original_name}</p>
-                      <p className="text-[10px] text-slate-500 truncate">
-                        {d.eleveNom} · {d.category || 'Document'}
-                      </p>
-                    </div>
-                    <span className="text-[10px] text-slate-400 shrink-0">
-                      {Math.max(1, Math.round((d.size_bytes || 0) / 1024))} Ko
-                    </span>
-                  </div>
-                ))}
+                <div><p className="font-bold text-emerald-600">{attendanceStats.present}</p><p className="text-[9px] text-slate-500">Présents</p></div>
+                <div><p className="font-bold text-rose-600">{attendanceStats.absent}</p><p className="text-[9px] text-slate-500">Absents</p></div>
+                <div><p className="font-bold text-amber-600">{attendanceStats.retard}</p><p className="text-[9px] text-slate-500">Retards</p></div>
+                <div><p className="font-bold text-sky-600">{attendanceStats.excuse}</p><p className="text-[9px] text-slate-500">Excusés</p></div>
               </div>
             )}
           </div>
@@ -1737,42 +2003,38 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
         </div>
       )}
 
-      {/* 6. DROITS D'ACCÈS */}
+      {/* 6. AUTORISATIONS ACTIVES */}
       {activeSection === 'permissions' && (
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-3">
+        <div className="eco-card p-4 space-y-3">
           <div className="flex items-center gap-2">
             <Shield className="w-4 h-4 text-indigo-600" />
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
-              Droits d'accès actifs ({userRole.replace(/_/g, ' ')})
+            <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+              Autorisations actives ({userRole.replace(/_/g, ' ')})
             </h3>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {permissions.map((perm) => (
-              <div key={perm.key} className="py-2.5 flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-700 dark:text-slate-200">{perm.label}</span>
-                {perm.allowed ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold shrink-0">
-                    <Check className="w-3 h-3" /> Autorisé
+            {permissions
+              .filter((p) => p.allowed)
+              .map((perm) => (
+                <div key={perm.key} className="py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>{perm.label}</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold shrink-0">
+                    <Check className="w-3 h-3" /> Actif
                   </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 text-[10px] font-bold shrink-0">
-                    <Ban className="w-3 h-3" /> Restreint
-                  </span>
-                )}
-              </div>
-            ))}
+                </div>
+              ))}
           </div>
         </div>
       )}
 
-      {/* MODALE FICHE ÉLÈVE PÉDAGOGIQUE (TITULAIRE PRINCIPAL — ZÉRO FINANCE) */}
+      {/* MODALE FICHE ÉLÈVE (IDENTITÉ & SUIVI SCOLAIRE UNIQUEMENT) */}
       {(studentSheet || sheetLoading) && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setStudentSheet(null)}
         >
           <div
-            className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-2xl safe-bottom max-h-[85vh] overflow-y-auto"
+            className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 shadow-2xl safe-bottom max-h-[85vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             {sheetLoading || !studentSheet ? (
@@ -1781,10 +2043,10 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               <>
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-black uppercase">
-                      Fiche Élève · {studentSheet.classe.nom}
+                    <span className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-[10px] font-semibold uppercase">
+                      {studentSheet.classe.nom}
                     </span>
-                    <h4 className="text-base font-black text-slate-900 dark:text-white mt-1">
+                    <h4 className="text-base font-bold text-slate-900 dark:text-white mt-1">
                       {studentSheet.eleve.nomComplet}
                     </h4>
                     <p className="text-xs text-slate-500">
@@ -1801,53 +2063,252 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase">Naissance</p>
-                    <p className="font-bold text-slate-800 dark:text-slate-100 mt-0.5">
+                  <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60">
+                    <p className="text-[10px] font-semibold text-slate-400 uppercase">Naissance</p>
+                    <p className="font-semibold text-slate-800 dark:text-slate-100 mt-0.5">
                       {studentSheet.eleve.dateNaissance}
                     </p>
                     <p className="text-[10px] text-slate-500 truncate">{studentSheet.eleve.lieuNaissance}</p>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase">Parent / Tuteur</p>
-                    <p className="font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
-                      {studentSheet.eleve.nomParent}
+                  <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60">
+                    <p className="text-[10px] font-semibold text-slate-400 uppercase">Statut scolaire</p>
+                    <p className="font-semibold text-slate-800 dark:text-slate-100 mt-0.5">
+                      {studentSheet.eleve.statut}
                     </p>
-                    <p className="text-[10px] font-mono text-indigo-600 truncate">{studentSheet.eleve.contactParent}</p>
+                    <p className="text-[10px] text-slate-500 truncate">{studentSheet.classe.salle || studentSheet.classe.nom}</p>
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase">Adresse</p>
-                  <p className="font-medium text-slate-700 dark:text-slate-200 mt-0.5">{studentSheet.eleve.adresse}</p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900">
-                    <p className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">Assiduité</p>
-                    <p className="text-sm font-black text-emerald-700 dark:text-emerald-300 mt-0.5">
+                <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
+                  <div className="p-3 rounded-lg bg-emerald-500/8 border border-emerald-500/20">
+                    <p className="text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">Assiduité</p>
+                    <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
                       {studentSheet.attendanceSummary.presents} P · {studentSheet.attendanceSummary.absents} A
                     </p>
                     <p className="text-[10px] text-emerald-600/80">
                       {studentSheet.attendanceSummary.retards} retard(s) · {studentSheet.attendanceSummary.total} séances
                     </p>
                   </div>
-                  <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900">
-                    <p className="text-[10px] font-bold uppercase text-indigo-700 dark:text-indigo-300">Académique</p>
-                    <p className="text-sm font-black text-indigo-700 dark:text-indigo-300 mt-0.5">
+                  <div className="p-3 rounded-lg bg-indigo-500/8 border border-indigo-500/20">
+                    <p className="text-[10px] font-semibold uppercase text-indigo-700 dark:text-indigo-300">Académique</p>
+                    <p className="text-sm font-bold text-indigo-700 dark:text-indigo-300 mt-0.5">
                       {studentSheet.academicSummary.avgPct !== null ? `${studentSheet.academicSummary.avgPct}%` : '—'}
                     </p>
                     <p className="text-[10px] text-indigo-600/80">
-                      {studentSheet.academicSummary.gradesCount} cote(s) enregistrée(s)
+                      {studentSheet.academicSummary.gradesCount} cote(s)
                     </p>
                   </div>
                 </div>
-
-                <p className="text-[10px] text-slate-400 text-center">
-                  Fiche pédagogique uniquement — les informations financières sont masquées.
-                </p>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODALE NOUVELLE ÉVALUATION */}
+      {showNewEvalModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setShowNewEvalModal(false)}
+        >
+          <form
+            onSubmit={handleCreateEvaluation}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl p-5 space-y-3.5 shadow-2xl safe-bottom max-h-[88vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                Nouvelle évaluation ({activePeriodCodes[0] || 'P1'})
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowNewEvalModal(false)}
+                className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {EVAL_CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setNewEvalType(cat.id)}
+                  className={`py-2 px-2.5 rounded-lg border text-xs font-semibold text-left transition ${
+                    newEvalType === cat.id
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Titre de l’évaluation</label>
+              <input
+                type="text"
+                required
+                value={newEvalTitre}
+                onChange={(e) => setNewEvalTitre(e.target.value)}
+                placeholder="Ex: Interrogation n°1 — Fractions"
+                className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+              />
+            </div>
+
+            <MobileSelect
+              label="Matière"
+              value={newEvalMatiereId || selectedSubjectId}
+              options={subjectOptions}
+              onChange={setNewEvalMatiereId}
+              placeholder="Choisir une matière..."
+              compact
+            />
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Date</label>
+                <input
+                  type="date"
+                  value={newEvalDate}
+                  onChange={(e) => setNewEvalDate(e.target.value)}
+                  className="mt-1 w-full px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Maximum (pts)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={newEvalMax}
+                  onChange={(e) => setNewEvalMax(e.target.value)}
+                  className="mt-1 w-full px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Consignes / Remarques (optionnel)</label>
+              <textarea
+                rows={2}
+                value={newEvalRemarques}
+                onChange={(e) => setNewEvalRemarques(e.target.value)}
+                placeholder="Chapitres couverts..."
+                className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs disabled:opacity-50"
+            >
+              {saving ? 'Création...' : 'Programmer l’évaluation'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* MODALE CORRECTION & SUIVI RÉUSSITE D'UNE ÉVALUATION */}
+      {gradingEval && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setGradingEval(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[88vh] safe-bottom"
+          >
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{gradingEval.titre}</p>
+                <p className="text-[11px] text-slate-500 truncate">
+                  {gradingEval.nomMatiere} · Sur {gradingEval.maxPoints} pts · {gradingEval.periode}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGradingEval(null)}
+                className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Résumé en direct du taux de réussite */}
+            {(() => {
+              const vals = Object.values(evalScoreDrafts)
+                .filter((v) => v !== '' && !Number.isNaN(Number(v)))
+                .map(Number);
+              const passed = vals.filter((v) => v >= gradingEval.maxPoints / 2).length;
+              const rate = vals.length > 0 ? Math.round((passed / vals.length) * 100) : null;
+              const avg = vals.length > 0 ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 : null;
+              return (
+                <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-[11px] tabular-nums">
+                  <span className="text-slate-600 dark:text-slate-300">
+                    Notés : <strong>{vals.length}/{students.length}</strong>
+                    {avg !== null && <> · Moy. <strong>{avg}/{gradingEval.maxPoints}</strong></>}
+                  </span>
+                  <span className={`font-bold ${rate === null ? 'text-slate-400' : rate >= 50 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                    {rate !== null ? `Réussite : ${rate}% (${passed}/${vals.length})` : 'Saisir les notes'}
+                  </span>
+                </div>
+              );
+            })()}
+
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 px-4">
+              {students.map((st, idx) => {
+                const raw = evalScoreDrafts[st.id] ?? '';
+                const num = raw !== '' ? Number(raw) : null;
+                const fail = num !== null && num < gradingEval.maxPoints / 2;
+                return (
+                  <div key={st.id} className="py-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                        <span className="text-slate-400 mr-1">{idx + 1}.</span>
+                        {st.nom} {st.prenom}
+                      </p>
+                      <p className="text-[10px] font-mono text-slate-400">{st.registration_number || '—'}</p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={raw}
+                        placeholder="—"
+                        onChange={(e) => {
+                          const clean = e.target.value.replace(/\s/g, '').replace(',', '.');
+                          if (clean !== '' && !/^\d{0,3}(\.\d{0,2})?$/.test(clean)) return;
+                          if (clean !== '' && Number(clean) > gradingEval.maxPoints) return;
+                          setEvalScoreDrafts((prev) => ({ ...prev, [st.id]: clean }));
+                        }}
+                        className={`w-14 h-8 text-center rounded-md border text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/40 ${
+                          fail
+                            ? 'bg-rose-500/10 border-rose-400 text-rose-600'
+                            : 'bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white'
+                        }`}
+                      />
+                      <span className="text-[10px] text-slate-400 w-7">/{gradingEval.maxPoints}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="p-3 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleSaveEvalScores}
+                className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                <span>{saving ? 'Enregistrement...' : 'Enregistrer la correction'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

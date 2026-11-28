@@ -24,6 +24,7 @@ import {
   Shield,
   Globe,
   UserCircle,
+  ClipboardList,
 } from 'lucide-react';
 import {
   discoverLanServer,
@@ -390,11 +391,12 @@ export const MobileApp: React.FC = () => {
 
   const teacherMenuItems: Array<{ id: TeacherSection; label: string; icon: React.FC<{ className?: string }> }> = [
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+    { id: 'evaluations', label: 'Évaluations', icon: ClipboardList },
     { id: 'attendance', label: 'Registre de présence', icon: UserCheck },
     { id: 'grades', label: 'Grille de cotes EPST', icon: BookOpen },
     { id: 'documents', label: 'Documents & Fiches', icon: FolderOpen },
     { id: 'profile', label: 'Mon profil enseignant', icon: UserCircle },
-    { id: 'permissions', label: 'Mes droits d’accès', icon: Shield },
+    { id: 'permissions', label: 'Mes autorisations', icon: Shield },
   ];
 
   return (
@@ -629,9 +631,10 @@ export const MobileApp: React.FC = () => {
           {workspace === 'teacher' && (
             <>
               <NavBtn active={teacherTab === 'dashboard'} onClick={() => setTeacherTab('dashboard')} icon={LayoutDashboard} label="Accueil" />
+              <NavBtn active={teacherTab === 'evaluations'} onClick={() => setTeacherTab('evaluations')} icon={ClipboardList} label="Éval." />
               <NavBtn active={teacherTab === 'attendance'} onClick={() => setTeacherTab('attendance')} icon={UserCheck} label="Présence" />
               <NavBtn active={teacherTab === 'grades'} onClick={() => setTeacherTab('grades')} icon={BookOpen} label="Cotes" />
-              <NavBtn active={teacherTab === 'documents'} onClick={() => setTeacherTab('documents')} icon={FolderOpen} label="Documents" />
+              <NavBtn active={teacherTab === 'documents'} onClick={() => setTeacherTab('documents')} icon={FolderOpen} label="Fiches" />
             </>
           )}
           {workspace === 'finance' && (
@@ -657,13 +660,13 @@ const NavBtn: React.FC<NavBtnProps> = ({ active, onClick, icon: Icon, label }) =
   <button
     type="button"
     onClick={onClick}
-    className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-1.5 rounded-xl min-w-[62px] transition ${
+    className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 rounded-lg min-w-[54px] transition ${
       active
-        ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 font-bold'
+        ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 font-semibold'
         : 'text-slate-500 dark:text-slate-400 font-medium'
     }`}
   >
-    <Icon className="w-5 h-5" />
-    <span className="text-[10px]">{label}</span>
+    <Icon className="w-[18px] h-[18px]" />
+    <span className="text-[10px] leading-tight">{label}</span>
   </button>
 );

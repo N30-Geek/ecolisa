@@ -1281,6 +1281,29 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         };
       }
 
+      // Helper : déterminer les périodes actuellement ouvertes (EN_COURS) selon l'année active
+      function getActivePeriodCodes(database, activeYear, cycleId) {
+        const isMat = String(cycleId || '').toUpperCase() === 'MATERNELLE';
+        const periodes = safeJsonParse(activeYear?.periodes_json, []);
+        if (Array.isArray(periodes) && periodes.length > 0) {
+          const explicitOpen = periodes
+            .filter((p) => p && (p.statut === 'EN_COURS' || p.active === true || p.ouverte === true))
+            .map((p) => String(p.id || p.code || '').toUpperCase())
+            .filter(Boolean);
+          if (explicitOpen.length > 0) return explicitOpen;
+
+          const todayIso = new Date().toISOString().slice(0, 10);
+          const dateOpen = periodes
+            .filter((p) => p && p.debut && p.fin && todayIso >= String(p.debut).slice(0, 10) && todayIso <= String(p.fin).slice(0, 10))
+            .map((p) => String(p.id || p.code || '').toUpperCase())
+            .filter(Boolean);
+          if (dateOpen.length > 0) return dateOpen;
+        }
+        const cfgActive = readAppConfigJson(database, 'active_period', null);
+        if (cfgActive && typeof cfgActive === 'string') return [cfgActive.toUpperCase()];
+        return isMat ? ['T1'] : ['P1'];
+      }
+
       // Helper pour charger les élèves actifs d'une classe (supporte ACTIF / INSCRIT / REINSCRIT / NULL)
       function getClassStudents(database, classObj) {
         if (!classObj) return [];
@@ -1324,6 +1347,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
         if (activeClass) {
           const fullStudents = getClassStudents(db, activeClass);
+          // Données propres de l'élève uniquement (sans coordonnées parents/tuteurs ni finances)
           students = fullStudents.map((s) => ({
             id: s.id,
             registration_number: s.registration_number || '',
@@ -1336,9 +1360,6 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
               ? {
                   date_naissance: s.date_naissance || '',
                   lieu_naissance: s.lieu_naissance || '',
-                  nom_parent: s.nom_parent || '',
-                  contact_parent: s.contact_parent || '',
-                  adresse: s.adresse || '',
                 }
               : {}),
           }));
@@ -1348,19 +1369,6 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
             FROM presences
             WHERE classe_id = ? AND date_jour = ?
           `).all(effectiveClassId, today);
-
-          // Charger TOUTES les cotes des élèves de cette salle (par eleve_id, toutes copies d'années confondues, la plus récente prioritaire)
-          if (fullStudents.length > 0) {
-            const stPh = fullStudents.map(() => '?').join(',');
-            existingCotes = db.prepare(`
-              SELECT id, eleve_id, matiere_id, classe_id, periode, type, score, max_score, date_cote
-              FROM cotes
-              WHERE eleve_id IN (${stPh})
-              ORDER BY COALESCE(date_cote, '') ASC, rowid ASC
-            `).all(...fullStudents.map((s) => s.id));
-          } else {
-            existingCotes = [];
-          }
 
           // Filtrage STRICT des matières selon le cycle et l'option de la classe active
           const classCycle = String(activeClass.cycle_id || '').toUpperCase();
@@ -1375,7 +1383,39 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
             }
             return true;
           });
+
+          const allowedSubjectIds = new Set(subjects.map((s) => s.id));
+
+          // Charger les cotes des élèves de cette salle avec respect de la hiérarchie de validation
+          if (fullStudents.length > 0) {
+            const stPh = fullStudents.map(() => '?').join(',');
+            const rawCotes = db.prepare(`
+              SELECT id, eleve_id, matiere_id, classe_id, periode, type, score, max_score, date_cote, data_json
+              FROM cotes
+              WHERE eleve_id IN (${stPh})
+              ORDER BY COALESCE(date_cote, '') ASC, rowid ASC
+            `).all(...fullStudents.map((s) => s.id));
+
+            existingCotes = rawCotes
+              .filter((c) => {
+                if (scope.isDirection) return true;
+                // Toujours visible si c'est une matière attribuée à cet enseignant
+                if (allowedSubjectIds.has(c.matiere_id)) return true;
+                // Pour un titulaire (ex: Secondaire multi-profs), seules les notes validées/transmises par la Direction sont visibles
+                if (isTitulaireOfClass) {
+                  const d = safeJsonParse(c.data_json, {});
+                  const st = String(d.statut || '').toUpperCase();
+                  return st === 'VALIDE_DE' || st === 'TRANSMIS_TITULAIRE' || st === 'VALIDE' || st === 'APPROUVE';
+                }
+                return false;
+              })
+              .map(({ data_json, ...rest }) => rest);
+          } else {
+            existingCotes = [];
+          }
         }
+
+        const activePeriodCodes = getActivePeriodCodes(db, scope.activeYear, activeClass?.cycle_id);
 
         const allUnlockReqs = readAppConfigJson(db, 'grade_unlock_requests', []) || [];
         const myPendingUnlocks = allUnlockReqs.filter(
@@ -1386,15 +1426,12 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         );
 
         const permissions = [
-          { key: 'scope', label: scope.isDirection ? 'Accès Direction (toutes les salles)' : 'Accès limité uniquement à vos salles et élèves affectés', allowed: true },
-          { key: 'attendance', label: 'Registre de présence (appel de vos élèves)', allowed: true },
-          { key: 'grades_create', label: 'Saisie des cotes dans les cellules vides (vos matières)', allowed: true },
-          { key: 'grades_unlock', label: 'Proposition de modification en brouillon (cotes verrouillées)', allowed: true },
-          { key: 'grades_direct_edit', label: 'Modification directe sans approbation', allowed: scope.isDirection },
-          { key: 'student_sheet', label: 'Fiche élève complète sans données financières (Titulaire principal)', allowed: isTitulaireOfClass },
-          { key: 'bulletins', label: 'Consultation des bulletins (Titulaire principal uniquement)', allowed: isTitulaireOfClass },
-          { key: 'documents_full', label: 'Dossiers numériques élèves (Titulaire principal uniquement)', allowed: isTitulaireOfClass },
-          { key: 'finance', label: 'Accès Caisse, Factures & Soldes élèves', allowed: false },
+          { key: 'scope', label: scope.isDirection ? 'Supervision de l’ensemble des salles' : 'Gestion de vos salles et élèves affectés', allowed: true },
+          { key: 'attendance', label: 'Pointage du registre de présence', allowed: true },
+          { key: 'evaluations', label: 'Création, programmation et suivi des évaluations', allowed: true },
+          { key: 'grades_create', label: `Saisie des cotes sur la période en cours (${activePeriodCodes.join(', ')})`, allowed: true },
+          { key: 'grades_unlock', label: 'Demande motivée de modification auprès de la Direction', allowed: true },
+          ...(isTitulaireOfClass ? [{ key: 'student_sheet', label: 'Consultation de la fiche élève de votre salle', allowed: true }] : []),
         ];
 
         return sendJson(req, res, 200, {
@@ -1403,6 +1440,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           today,
           assignedOnly: !scope.isDirection,
           isTitulaireOfClass,
+          activePeriodCodes,
           selectedClassId: effectiveClassId,
           teacherProfile: scope.teacherProfile,
           classes: classesWithCounts,
@@ -1416,7 +1454,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
       }
 
-      // ── 6g. FICHE ÉLÈVE PÉDAGOGIQUE (TITULAIRE PRINCIPAL — ZÉRO FINANCE) ──
+      // ── 6g. FICHE ÉLÈVE (TITULAIRE PRINCIPAL — IDENTITÉ & SCOLARITÉ UNIQUEMENT)
       if (req.method === 'GET' && pathname === '/api/lan/teacher/student-sheet') {
         if (!TEACHER_ROLES.has(user.role)) {
           return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
@@ -1429,16 +1467,12 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
         const scope = resolveTeacherScope(db, user);
         if (!scope.isDirection && !scope.titulaireClassIds.has(classId)) {
-          return sendJson(req, res, 403, {
-            ok: false,
-            error: 'La fiche complète de l’élève est réservée au titulaire principal de cette salle.',
-          });
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
         }
 
         const cls = db.prepare('SELECT id, nom, cycle_id, option_code, salle FROM classes WHERE id = ?').get(classId);
         const eleve = db.prepare(`
-          SELECT id, registration_number, prenom, nom, postnom, sexe, date_naissance, lieu_naissance,
-                 statut, nom_parent, contact_parent, adresse
+          SELECT id, registration_number, prenom, nom, postnom, sexe, date_naissance, lieu_naissance, statut
           FROM eleves
           WHERE id = ? AND (class_id = ? OR class_id = ?)
         `).get(eleveId, classId, cls?.nom || classId);
@@ -1456,7 +1490,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           excuses: presRows.filter((p) => p.statut === 'EXCUSE').length,
         };
 
-        const cotes = db.prepare('SELECT matiere_id, periode, score, max_score FROM cotes WHERE eleve_id = ? AND classe_id = ?').all(eleveId, classId);
+        const cotes = db.prepare('SELECT matiere_id, periode, score, max_score FROM cotes WHERE eleve_id = ?').all(eleveId);
         const totObtenu = cotes.reduce((s, c) => s + Number(c.score || 0), 0);
         const totMax = cotes.reduce((s, c) => s + Number(c.max_score || 20), 0);
         const avgPct = totMax > 0 ? Math.round((totObtenu / totMax) * 1000) / 10 : null;
@@ -1472,9 +1506,6 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
             dateNaissance: eleve.date_naissance || '—',
             lieuNaissance: eleve.lieu_naissance || '—',
             statut: eleve.statut || 'ACTIF',
-            nomParent: eleve.nom_parent || '—',
-            contactParent: eleve.contact_parent || '—',
-            adresse: eleve.adresse || '—',
           },
           attendanceSummary,
           academicSummary: {
@@ -1484,6 +1515,183 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
             avgPct,
           },
         });
+      }
+
+      // ── 6h. GESTION DES ÉVALUATIONS PAR CATÉGORIE (EPREUVES) ───────────────
+      if (req.method === 'GET' && pathname === '/api/lan/teacher/evaluations') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+        const classId = urlObj.searchParams.get('classId') || '';
+        if (!classId) return sendJson(req, res, 400, { ok: false, error: 'classId requis.' });
+
+        const scope = resolveTeacherScope(db, user);
+        if (!scope.isDirection && !scope.allowedClassIds.has(classId)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+
+        const rows = db.prepare('SELECT * FROM epreuves WHERE classe_id = ? ORDER BY date_epreuve DESC, rowid DESC').all(classId);
+        const subjectsMap = new Map(scope.subjects.map((s) => [s.id, s]));
+
+        const evaluations = rows
+          .filter((r) => scope.isDirection || subjectsMap.has(r.matiere_id))
+          .map((r) => {
+            const d = safeJsonParse(r.data_json, {});
+            const notes = d.notes && typeof d.notes === 'object' ? d.notes : {};
+            const maxPoints = Number(d.maxPoints || subjectsMap.get(r.matiere_id)?.maxScore || 10);
+            const vals = Object.values(notes).filter((v) => v !== '' && v !== null && !Number.isNaN(Number(v))).map(Number);
+            const passCount = vals.filter((v) => v >= maxPoints / 2).length;
+            const avgScore = vals.length > 0 ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 : null;
+            return {
+              id: r.id,
+              classeId: r.classe_id,
+              matiereId: r.matiere_id,
+              nomMatiere: d.nomMatiere || subjectsMap.get(r.matiere_id)?.nom || 'Matière',
+              titre: d.titre || 'Évaluation',
+              type: d.type || 'INTERROGATION',
+              periode: r.periode || 'P1',
+              dateEpreuve: r.date_epreuve || d.dateEpreuve || '',
+              maxPoints,
+              statut: r.statut || d.statut || 'PROGRAMMEE',
+              remarques: d.remarques || '',
+              notes,
+              stats: {
+                gradedCount: vals.length,
+                passCount,
+                passRate: vals.length > 0 ? Math.round((passCount / vals.length) * 100) : null,
+                avgScore,
+              },
+            };
+          });
+
+        return sendJson(req, res, 200, { ok: true, evaluations });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/lan/teacher/evaluations') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+        const body = await readJsonBody(req);
+        const classId = String(body.classId || '');
+        const matiereId = String(body.matiereId || '');
+        const titre = String(body.titre || '').trim();
+        const type = ['INTERROGATION', 'DEVOIR', 'TP_PRATIQUE', 'EXAMEN'].includes(String(body.type || '').toUpperCase())
+          ? String(body.type).toUpperCase()
+          : 'INTERROGATION';
+        const dateEpreuve = String(body.dateEpreuve || new Date().toISOString().slice(0, 10));
+        const maxPoints = Math.max(1, Number(body.maxPoints || 10));
+        const remarques = String(body.remarques || '').trim();
+
+        if (!classId || !matiereId || !titre) {
+          return sendJson(req, res, 400, { ok: false, error: 'Classe, matière et titre requis.' });
+        }
+
+        const scope = resolveTeacherScope(db, user);
+        if (!scope.isDirection && !scope.allowedClassIds.has(classId)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+
+        const cls = scope.classes.find((c) => c.id === classId);
+        const sub = scope.subjects.find((s) => s.id === matiereId);
+        const activePeriods = getActivePeriodCodes(db, scope.activeYear, cls?.cycle_id);
+        const periode = String(body.periode || activePeriods[0] || 'P1').toUpperCase();
+
+        if (!scope.isDirection && !activePeriods.includes(periode)) {
+          return sendJson(req, res, 403, { ok: false, error: `Seule la période en cours (${activePeriods.join(', ')}) est ouverte.` });
+        }
+
+        const id = `epr_mob_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+        const dataObj = {
+          id,
+          titre,
+          type,
+          cible: 'PERIODE',
+          periode,
+          cycleId: cls?.cycle_id || '',
+          classeId: classId,
+          nomClasse: cls?.nom || '',
+          matiereId,
+          nomMatiere: sub?.nom || '',
+          professeurId: user.id,
+          nomProfesseur: userDisplayName,
+          schoolYearId: scope.activeYear?.id || '',
+          dateEpreuve,
+          maxPoints,
+          statut: 'PROGRAMMEE',
+          integreeRegistre: false,
+          remarques,
+          notes: {},
+        };
+
+        db.prepare(`
+          INSERT INTO epreuves (id, classe_id, matiere_id, professeur_id, periode, statut, date_epreuve, data_json)
+          VALUES (?, ?, ?, ?, ?, 'PROGRAMMEE', ?, ?)
+        `).run(id, classId, matiereId, user.id, periode, dateEpreuve, JSON.stringify(dataObj));
+
+        writeAudit(db, {
+          userId: user.id,
+          userNom: userDisplayName,
+          userRole: user.role,
+          action: 'CREATION_EVALUATION',
+          module: 'EVALUATIONS',
+          entite: 'Epreuve',
+          entiteId: id,
+          details: { titre, type, periode, nomClasse: cls?.nom, nomMatiere: sub?.nom, maxPoints, canal: 'MOBILE_LAN' },
+          ip,
+        });
+
+        return sendJson(req, res, 200, { ok: true, evaluation: dataObj });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/lan/teacher/evaluations/scores') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+        const body = await readJsonBody(req);
+        const evaluationId = String(body.evaluationId || '');
+        const incomingNotes = body.notes && typeof body.notes === 'object' ? body.notes : {};
+        if (!evaluationId) return sendJson(req, res, 400, { ok: false, error: 'evaluationId requis.' });
+
+        const row = db.prepare('SELECT * FROM epreuves WHERE id = ?').get(evaluationId);
+        if (!row) return sendJson(req, res, 404, { ok: false, error: 'Évaluation introuvable.' });
+
+        const scope = resolveTeacherScope(db, user);
+        if (!scope.isDirection && !scope.allowedClassIds.has(row.classe_id)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+
+        const d = safeJsonParse(row.data_json, {});
+        const maxPoints = Number(d.maxPoints || 10);
+        const cleanNotes = { ...(d.notes || {}) };
+        let count = 0;
+        for (const [elId, val] of Object.entries(incomingNotes)) {
+          if (val === '' || val === null || val === undefined) continue;
+          const n = Number(val);
+          if (!Number.isNaN(n) && n >= 0 && n <= maxPoints) {
+            cleanNotes[elId] = n;
+            count++;
+          }
+        }
+        const nextStatut = Object.keys(cleanNotes).length > 0 ? 'CORRIGEE' : row.statut;
+        d.notes = cleanNotes;
+        d.statut = nextStatut;
+        d.updatedAt = new Date().toISOString();
+
+        db.prepare('UPDATE epreuves SET statut = ?, data_json = ? WHERE id = ?').run(nextStatut, JSON.stringify(d), evaluationId);
+
+        writeAudit(db, {
+          userId: user.id,
+          userNom: userDisplayName,
+          userRole: user.role,
+          action: 'CORRECTION_EVALUATION',
+          module: 'EVALUATIONS',
+          entite: 'Epreuve',
+          entiteId: evaluationId,
+          details: { titre: d.titre, count, statut: nextStatut, canal: 'MOBILE_LAN' },
+          ip,
+        });
+
+        return sendJson(req, res, 200, { ok: true, saved: count, statut: nextStatut });
       }
 
       // ── 6d. BULLETIN (DÉSACTIVÉ POUR LES ENSEIGNANTS SUR MOBILE — DIRECTION UNIQUEMENT)
@@ -1588,42 +1796,22 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
         const cls = db.prepare('SELECT id, nom, cycle_id, salle FROM classes WHERE id = ?').get(classId);
         const students = getClassStudents(db, cls || { id: classId, nom: classId });
-
         const isTitulaire = scope.isDirection || scope.titulaireClassIds.has(classId);
-        let studentDocs = [];
-        if (isTitulaire && students.length > 0) {
-          const placeholders = students.map(() => '?').join(',');
-          const studentMap = new Map(students.map((s) => [s.id, `${s.nom} ${s.prenom}`.trim()]));
-          try {
-            studentDocs = db.prepare(`
-              SELECT id, eleve_id, original_name, category, mime_type, size_bytes, created_at
-              FROM student_documents
-              WHERE eleve_id IN (${placeholders})
-              ORDER BY created_at DESC
-              LIMIT 40
-            `).all(...students.map((s) => s.id)).map((d) => ({
-              ...d,
-              eleveNom: studentMap.get(d.eleve_id) || 'Élève',
-            }));
-          } catch {}
-        }
 
+        // Pas de dossiers numériques privés ni coordonnées parents côté enseignant
         return sendJson(req, res, 200, {
           ok: true,
           isTitulaire,
           classe: cls || { id: classId, nom: 'Classe' },
           studentsCount: students.length,
-          studentsList: isTitulaire
-            ? students
-            : students.map((s) => ({
-                id: s.id,
-                registration_number: s.registration_number,
-                nom: s.nom,
-                postnom: s.postnom,
-                prenom: s.prenom,
-                sexe: s.sexe,
-              })),
-          studentDocuments: studentDocs,
+          studentsList: students.map((s) => ({
+            id: s.id,
+            registration_number: s.registration_number || '',
+            nom: s.nom || '',
+            postnom: s.postnom || '',
+            prenom: s.prenom || '',
+            sexe: s.sexe || 'M',
+          })),
         });
       }
 
@@ -1800,13 +1988,21 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
         let savedCount = 0;
         let lockedSkipped = 0;
+        let closedPeriodSkipped = 0;
         const canModifyExisting = scope.isDirection;
+        const targetClassObj = scope.classes.find((c) => c.id === classId);
+        const activePeriods = new Set(getActivePeriodCodes(db, scope.activeYear, targetClassObj?.cycle_id));
 
         const tx = db.transaction(() => {
           for (const entry of entries) {
             const entryMatiereId = String(entry.matiereId || defaultMatiereId);
             if (!entry.eleveId || !entryMatiereId || entry.score === '' || entry.score === null || entry.score === undefined) continue;
             const periode = String(entry.periode || defaultPeriode).toUpperCase();
+            // PROTECTION STRICTE : interdire la saisie sur une période qui n'est pas en cours
+            if (!scope.isDirection && !activePeriods.has(periode)) {
+              closedPeriodSkipped += 1;
+              continue;
+            }
             const maxScore = Number(entry.maxScore || defaultMax);
             const type = periode.startsWith('EX') ? 'EXAMEN' : 'INTERROGATION';
             const numScore = Number(entry.score);
@@ -1875,6 +2071,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           ok: true,
           savedCount,
           lockedSkipped,
+          closedPeriodSkipped,
         });
       }
 
