@@ -31,6 +31,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
+import { useGlobalPageSize } from '../../hooks/usePagination';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { convertCurrency, formatCurrency } from '../../utils/currency';
 import { canManageCashExpense } from '../../utils/permissions';
@@ -154,8 +155,10 @@ export const CashTab: React.FC<CashTabProps> = ({ activeSchoolYear, autoOpenForm
   }, [isTableFullscreen]);
 
   // Pagination
+  const globalPageSize = useGlobalPageSize();
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const [pageSize, setPageSize] = useState(globalPageSize);
+  useEffect(() => { setPageSize(globalPageSize); }, [globalPageSize]);
 
   const load = async () => {
     setLoading(true);

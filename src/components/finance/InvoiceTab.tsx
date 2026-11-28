@@ -40,6 +40,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
+import { useGlobalPageSize } from '../../hooks/usePagination';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { formatCurrency, convertCurrency } from '../../utils/currency';
 import { isFeeTypeApplicable } from '../../utils/feeFilters';
@@ -154,10 +155,12 @@ export const InvoiceTab: React.FC<InvoiceTabProps> = ({ activeSchoolYear, autoOp
   const [viewInvoice, setViewInvoice] = useState<FactureEleve | null>(null);
   const [viewInvoiceFormat, setViewInvoiceFormat] = useState<'a4' | 'ticket' | 'details'>('a4');
   const [sendInvoice, setSendInvoice] = useState<FactureEleve | null>(null);
+  const globalPageSize = useGlobalPageSize();
   const [invPage, setInvPage] = useState(1);
-  const [invPageSize, setInvPageSize] = useState(10);
+  const [invPageSize, setInvPageSize] = useState(globalPageSize);
   const [payPage, setPayPage] = useState(1);
-  const [payPageSize, setPayPageSize] = useState(10);
+  const [payPageSize, setPayPageSize] = useState(globalPageSize);
+  useEffect(() => { setInvPageSize(globalPageSize); setPayPageSize(globalPageSize); }, [globalPageSize]);
   const [paySearch, setPaySearch] = useState('');
   const [payMethodFilter, setPayMethodFilter] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);

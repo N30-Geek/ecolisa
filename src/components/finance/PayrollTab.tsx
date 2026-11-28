@@ -23,6 +23,7 @@ import {
   Briefcase,
 } from 'lucide-react';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
+import { useGlobalPageSize } from '../../hooks/usePagination';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { convertCurrency, formatCurrency } from '../../utils/currency';
 import { CustomSelect } from '../common/CustomSelect';
@@ -65,8 +66,10 @@ export const PayrollTab: React.FC<PayrollTabProps> = ({ activeSchoolYear }) => {
   const [fiches, setFiches] = useState<FichePaie[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const globalPageSize = useGlobalPageSize();
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(globalPageSize);
+  useEffect(() => { setPageSize(globalPageSize); }, [globalPageSize]);
 
   const [showGenerator, setShowGenerator] = useState(false);
   const [selectedStaffId, setSelectedStaffId] = useState('');

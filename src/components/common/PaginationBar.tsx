@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CustomSelect } from './CustomSelect';
+import { buildPageSizeOptions } from '../../hooks/usePagination';
 
 export interface PaginationBarProps {
   totalItems: number;
@@ -21,12 +22,10 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
   const startItem = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const endItem = Math.min(totalItems, currentPage * pageSize);
 
-  const pageSizeOptions = [
-    { value: '5', label: '5 / page' },
-    { value: '10', label: '10 / page' },
-    { value: '25', label: '25 / page' },
-    { value: '50', label: '50 / page' },
-  ];
+  const pageSizeOptions = buildPageSizeOptions(pageSize, [25, 50, 100, 200]).map((s) => ({
+    value: String(s),
+    label: `${s} / page`,
+  }));
 
   // Generate page numbers with ellipsis
   const pageNumbers: (number | string)[] = [];

@@ -11,6 +11,7 @@ import { CustomSelect } from '../common/CustomSelect';
 import { SortableTh } from '../common/SortableTh';
 import { useContextMenu } from '../common/ContextMenuProvider';
 import { isTeacherStaffRole, STAFF_ROLE_LABELS, normalizeStaffRole } from '../../utils/staffClassification';
+import { useGlobalPageSize } from '../../hooks/usePagination';
 
 interface TeacherDirectoryProps {
   teachers: MembrePersonnel[];
@@ -273,9 +274,11 @@ export const TeacherDirectory: React.FC<TeacherDirectoryProps> = ({
     }
   };
 
-  // Pagination
+  // Pagination (synchronisée avec le paramètre global >= 25)
+  const globalPageSize = useGlobalPageSize();
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(globalPageSize);
+  useEffect(() => { setPageSize(globalPageSize); }, [globalPageSize]);
 
   const isEnseignant = targetCategory === 'ENSEIGNANT';
 

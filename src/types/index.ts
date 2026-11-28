@@ -1116,6 +1116,7 @@ export interface BackupConfig {
 export interface UserPreferences {
   defaultTab?: string;
   compactLists?: boolean;
+  defaultPageSize?: number;
   emailNotifications?: boolean;
   sessionTimeoutMinutes?: number;
   landingPage?: string;

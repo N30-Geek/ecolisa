@@ -45,6 +45,7 @@ import { LanMobilePanel } from './LanMobilePanel';
 import { Currency, DEFAULT_CURRENCIES, NumberFormatConfig, DEFAULT_NUMBER_FORMAT } from '../../utils/currency';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { useThemeConfig, contrastOnColor } from '../../hooks/useThemeConfig';
+import { getGlobalPageSize, setGlobalPageSize, MIN_TABLE_PAGE_SIZE } from '../../hooks/usePagination';
 import { ROLE_DETAILS, getDefaultTabForRole } from '../../utils/permissions';
 import { WorkstationAssignModal } from '../auth/WorkstationAssignModal';
 import type { AppSettings, ThemeConfig, BackupConfig, UserPreferences, BackupEntry, RôleSystème, WorkstationAssignment, UserAccount } from '../../types';
@@ -2002,6 +2003,51 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                     step={5}
                     className="w-full"
                   />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Éléments affichés par page dans les tableaux (minimum {MIN_TABLE_PAGE_SIZE})
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[25, 50, 100, 200].map((preset) => {
+                      const activeSize = userPrefs.defaultPageSize || getGlobalPageSize();
+                      const isActive = activeSize === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            const next = setGlobalPageSize(preset);
+                            setUserPrefsLocal({ defaultPageSize: next });
+                          }}
+                          className={`px-2.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                            isActive
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      );
+                    })}
+                    <div className="w-24">
+                      <NumberInput
+                        value={userPrefs.defaultPageSize || getGlobalPageSize()}
+                        onChange={(v) => {
+                          const next = setGlobalPageSize(Number(v) || MIN_TABLE_PAGE_SIZE);
+                          setUserPrefsLocal({ defaultPageSize: next });
+                        }}
+                        min={MIN_TABLE_PAGE_SIZE}
+                        max={500}
+                        step={5}
+                        className="w-full"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-slate-500">
+                    Appliqué immédiatement à tous les tableaux (Élèves, Cotes, Enseignants, Factures, Caisse, Audit, etc.).
+                  </p>
                 </div>
 
                 <label className="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}>

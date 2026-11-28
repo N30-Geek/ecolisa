@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { CustomSelect } from './CustomSelect';
+import { buildPageSizeOptions } from '../../hooks/usePagination';
 
 interface PaginationProps {
   currentPage: number;
@@ -20,7 +21,7 @@ export const Pagination: React.FC<PaginationProps> = ({
   totalPages,
   total,
   pageSize,
-  pageSizeOptions = [10, 25, 50, 100],
+  pageSizeOptions = [25, 50, 100, 200],
   start,
   end,
   onPageChange,
@@ -46,7 +47,7 @@ export const Pagination: React.FC<PaginationProps> = ({
     items.push(totalPages);
   }
 
-  const sizeOptions = pageSizeOptions.map(s => ({ value: String(s), label: `${s} / page` }));
+  const sizeOptions = buildPageSizeOptions(pageSize, pageSizeOptions).map(s => ({ value: String(s), label: `${s} / page` }));
 
   return (
     <div

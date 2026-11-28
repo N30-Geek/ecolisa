@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { CustomSelect } from '../common/CustomSelect';
+import { useGlobalPageSize, buildPageSizeOptions } from '../../hooks/usePagination';
 import { StudentIdCardModal } from './StudentIdCardModal';
 import { StudentFullFileModal } from './StudentFullFileModal';
 import {
@@ -135,12 +136,10 @@ const PaginationBar: React.FC<PaginationBarProps> = ({
   const startItem = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const endItem = Math.min(totalItems, currentPage * pageSize);
 
-  const pageSizeOptions = [
-    { value: '5', label: '5 par page' },
-    { value: '10', label: '10 par page' },
-    { value: '25', label: '25 par page' },
-    { value: '50', label: '50 par page' },
-  ];
+  const pageSizeOptions = buildPageSizeOptions(pageSize, [25, 50, 100, 200]).map((s) => ({
+    value: String(s),
+    label: `${s} par page`,
+  }));
 
   return (
     <div
@@ -230,7 +229,9 @@ const StudentsTab: React.FC = () => {
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const globalPageSize = useGlobalPageSize();
+  const [pageSize, setPageSize] = useState(globalPageSize);
+  useEffect(() => { setPageSize(globalPageSize); }, [globalPageSize]);
 
   const loadData = useCallback(async () => {
     const list = await LocalDatabaseService.getEleves();
@@ -585,7 +586,9 @@ const ClassesTab: React.FC = () => {
   const [classesList, setClassesList] = useState<ClasseScolaire[]>([]);
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const globalPageSize = useGlobalPageSize();
+  const [pageSize, setPageSize] = useState(globalPageSize);
+  useEffect(() => { setPageSize(globalPageSize); }, [globalPageSize]);
 
   const filteredClasses = useMemo(() => {
     return classesList.filter(c => !search || c.nom.toLowerCase().includes(search.toLowerCase()) || c.salle.toLowerCase().includes(search.toLowerCase()));
@@ -678,7 +681,9 @@ const SubjectsTab: React.FC = () => {
   const [subjectsList, setSubjectsList] = useState<Discipline[]>([]);
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const globalPageSize = useGlobalPageSize();
+  const [pageSize, setPageSize] = useState(globalPageSize);
+  useEffect(() => { setPageSize(globalPageSize); }, [globalPageSize]);
 
   const filteredSubjects = useMemo(() => {
     return subjectsList.filter(s => !search || s.nom.toLowerCase().includes(search.toLowerCase()) || s.code.toLowerCase().includes(search.toLowerCase()));

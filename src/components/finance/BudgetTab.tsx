@@ -23,6 +23,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
+import { useGlobalPageSize } from '../../hooks/usePagination';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { formatCurrency } from '../../utils/currency';
 import { CustomSelect } from '../common/CustomSelect';
@@ -228,8 +229,10 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({ activeSchoolYear }) => {
   // Table state
   const [sortField, setSortField] = useState<string>('periode');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const globalPageSize = useGlobalPageSize();
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(globalPageSize);
+  useEffect(() => { setPageSize(globalPageSize); }, [globalPageSize]);
 
   // Modals
   const [showForm, setShowForm] = useState(false);
