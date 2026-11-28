@@ -40,6 +40,18 @@ interface PromoterData {
   }>;
   pendingUnlockRequests: Array<{
     id: string;
+    classeNom?: string;
+    matiereNom?: string;
+    teacherNom?: string;
+    motif?: string;
+    proposedChanges?: Array<{
+      coteId: string;
+      periodCode: string;
+      eleveNom: string;
+      oldScore: number;
+      newScore: number;
+      maxScore: number;
+    }>;
     studentName?: string;
     subjectName?: string;
     requestedBy?: string;
@@ -307,19 +319,36 @@ export const PromoterMobileView: React.FC<Props> = ({ activeSection }) => {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-sm font-bold text-slate-900 dark:text-white">
-                      {req.studentName || 'Élève'} — {req.subjectName || 'Matière'}
+                      {req.matiereNom || req.subjectName || 'Matière'}
+                      {req.classeNom ? ` — ${req.classeNom}` : req.studentName ? ` — ${req.studentName}` : ''}
                     </p>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Demandé par {req.requestedBy || 'Enseignant'}
+                      Demandé par {req.teacherNom || req.requestedBy || 'Enseignant'}
                     </p>
                   </div>
-                  <span className="px-2 py-1 rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 text-xs font-black">
-                    {req.currentScore ?? '—'} → {req.draftScore ?? '—'}
-                  </span>
+                  {!req.proposedChanges?.length && (
+                    <span className="px-2 py-1 rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 text-xs font-black">
+                      {req.currentScore ?? '—'} → {req.draftScore ?? '—'}
+                    </span>
+                  )}
                 </div>
-                {req.reason && (
+                {req.proposedChanges && req.proposedChanges.length > 0 && (
+                  <div className="space-y-1 bg-amber-50/70 dark:bg-amber-950/30 p-2.5 rounded-xl border border-amber-200/70 dark:border-amber-900">
+                    {req.proposedChanges.map((ch, i) => (
+                      <div key={`${ch.coteId}-${i}`} className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                          {ch.eleveNom} ({ch.periodCode})
+                        </span>
+                        <span className="font-black text-amber-700 dark:text-amber-300 shrink-0 ml-2">
+                          {ch.oldScore} → {ch.newScore}/{ch.maxScore}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {(req.motif || req.reason) && (
                   <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl">
-                    Motif : {req.reason}
+                    Motif : {req.motif || req.reason}
                   </p>
                 )}
                 <div className="grid grid-cols-2 gap-2.5">

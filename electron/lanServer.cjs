@@ -799,9 +799,9 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           details: safeJsonParse(a.details_json, {}),
         }));
 
-        // Demandes d'approbation de modification de cotes en attente
+        // Demandes d'approbation de modification de cotes en attente (format Desktop + Mobile)
         const unlockRequests = (readAppConfigJson(db, 'grade_unlock_requests', []) || [])
-          .filter((r) => r && r.status === 'PENDING');
+          .filter((r) => r && (r.statut === 'EN_ATTENTE' || r.status === 'PENDING'));
 
         const recoveryRate = totalExpected > 0 ? Math.round((totalCollected / totalExpected) * 100) : 0;
 
@@ -838,7 +838,8 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         }
         const body = await readJsonBody(req);
         const requestId = String(body.requestId || '');
-        const decision = body.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED';
+        const isApproved = body.decision === 'APPROVED' || body.decision === 'AUTORISEE';
+        const decisionStatut = isApproved ? 'AUTORISEE' : 'REFUSEE';
         const note = String(body.note || '').trim();
 
         const requests = readAppConfigJson(db, 'grade_unlock_requests', []) || [];
@@ -848,29 +849,54 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         }
 
         const reqItem = requests[idx];
+        const nowIso = new Date().toISOString();
         requests[idx] = {
           ...reqItem,
-          status: decision,
+          statut: decisionStatut,
+          status: isApproved ? 'APPROVED' : 'REJECTED',
+          decidedByNom: userDisplayName,
+          decidedAt: nowIso,
           reviewedBy: userDisplayName,
           reviewedByRole: user.role,
-          reviewedAt: new Date().toISOString(),
+          reviewedAt: nowIso,
           reviewNote: note || undefined,
         };
 
-        // Si approuvé et qu'un brouillon (draftScore) est attaché, appliquer la cote en SQLite
-        if (decision === 'APPROVED' && reqItem.draftScore !== undefined && reqItem.coteId) {
-          const existing = db.prepare('SELECT * FROM cotes WHERE id = ?').get(reqItem.coteId);
-          if (existing) {
-            const parsed = safeJsonParse(existing.data_json, {});
-            parsed.score = Number(reqItem.draftScore);
-            parsed.approvedBy = userDisplayName;
-            parsed.approvedAt = new Date().toISOString();
-            db.prepare('UPDATE cotes SET score = ?, data_json = ? WHERE id = ?').run(
-              Number(reqItem.draftScore),
-              JSON.stringify(parsed),
-              reqItem.coteId
-            );
-          }
+        // Si approuvé, appliquer les modifications proposées (proposedChanges ou draftScore) en SQLite
+        if (isApproved) {
+          const changes = Array.isArray(reqItem.proposedChanges) && reqItem.proposedChanges.length > 0
+            ? reqItem.proposedChanges
+            : (reqItem.draftScore !== undefined && reqItem.coteId
+                ? [{ coteId: reqItem.coteId, newScore: Number(reqItem.draftScore), oldScore: reqItem.currentScore }]
+                : []);
+
+          const tx = db.transaction(() => {
+            for (const ch of changes) {
+              if (!ch.coteId || ch.newScore === undefined) continue;
+              const existing = db.prepare('SELECT * FROM cotes WHERE id = ?').get(ch.coteId);
+              if (!existing) continue;
+              const parsed = safeJsonParse(existing.data_json, {});
+              const history = Array.isArray(parsed.historique) ? parsed.historique : [];
+              history.push({
+                date: nowIso,
+                parId: user.id,
+                parNom: userDisplayName,
+                ancien: Number(existing.score),
+                nouveau: Number(ch.newScore),
+                motif: reqItem.motif || reqItem.reason || 'Modification approuvée',
+              });
+              parsed.score = Number(ch.newScore);
+              parsed.historique = history;
+              parsed.approvedBy = userDisplayName;
+              parsed.approvedAt = nowIso;
+              db.prepare('UPDATE cotes SET score = ?, data_json = ? WHERE id = ?').run(
+                Number(ch.newScore),
+                JSON.stringify(parsed),
+                ch.coteId
+              );
+            }
+          });
+          tx();
         }
 
         db.prepare(`
@@ -882,100 +908,187 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           userId: user.id,
           userNom: userDisplayName,
           userRole: user.role,
-          action: decision === 'APPROVED' ? 'APPROBATION_COTE' : 'REJET_COTE',
-          module: 'MOBILE_LAN',
+          action: isApproved ? 'APPROBATION_COTE' : 'REJET_COTE',
+          module: 'COTATION',
           entite: 'GradeUnlockRequest',
           entiteId: requestId,
-          details: { decision, note, eleve: reqItem.studentName, matiere: reqItem.subjectName },
+          details: {
+            decision: decisionStatut,
+            note,
+            classe: reqItem.classeNom || '',
+            matiere: reqItem.matiereNom || reqItem.subjectName || '',
+            modifications: Array.isArray(reqItem.proposedChanges) ? reqItem.proposedChanges.length : 1,
+          },
           ip,
         });
 
         return sendJson(req, res, 200, { ok: true, request: requests[idx] });
       }
 
-      // ── 6. CONTEXTE ENSEIGNANT (FILTRÉ PAR AFFECTATION / SALLE) ────────────
-      if (req.method === 'GET' && pathname === '/api/lan/teacher/context') {
-        if (!TEACHER_ROLES.has(user.role)) {
-          return sendJson(req, res, 403, { ok: false, error: 'Accès réservé aux enseignants.' });
-        }
-
-        const activeYear = getActiveYear(db);
+      // ── HELPER : PÉRIMÈTRE STRICT ENSEIGNANT (CLASSES & MATIÈRES AFFECTÉES) ─
+      function resolveTeacherScope(database, activeUser) {
+        const activeYear = getActiveYear(database);
         const yearId = activeYear?.id || null;
-        const today = urlObj.searchParams.get('date') || new Date().toISOString().slice(0, 10);
-        const classId = urlObj.searchParams.get('classId') || '';
-
         const allClasses = yearId
-          ? db.prepare('SELECT id, nom, cycle_id, option_code, salle, professeur_titulaire FROM classes WHERE school_year_id = ? ORDER BY nom ASC').all(yearId)
-          : db.prepare('SELECT id, nom, cycle_id, option_code, salle, professeur_titulaire FROM classes ORDER BY nom ASC').all();
+          ? database.prepare('SELECT id, nom, cycle_id, option_code, salle, professeur_titulaire FROM classes WHERE school_year_id = ? ORDER BY nom ASC').all(yearId)
+          : database.prepare('SELECT id, nom, cycle_id, option_code, salle, professeur_titulaire FROM classes ORDER BY nom ASC').all();
 
-        const allSubjects = db.prepare('SELECT id, code, nom, coefficient, max_score, categorie, data_json FROM subjects ORDER BY nom ASC').all()
+        const allSubjects = database.prepare('SELECT id, code, nom, coefficient, max_score, categorie, data_json FROM subjects ORDER BY nom ASC').all()
           .map((s) => {
             const d = safeJsonParse(s.data_json, {});
+            const baseMax = Number(s.max_score || d.maxScore || 20);
             return {
               id: s.id,
               code: s.code,
               nom: s.nom,
               coefficient: s.coefficient || 1,
-              maxScore: s.max_score || 20,
+              maxScore: baseMax,
+              maxExamen: Number(d.maxExamen || baseMax * 2),
               cycleCode: d.cycleCode || '',
               optionCode: d.optionCode || '',
+              enseignantId: d.enseignantId || '',
             };
           });
 
-        // Filtrage strict par affectation pour ENSEIGNANT / TITULAIRE
-        const isDirection = PROMOTER_ROLES.has(user.role);
-        let classes = allClasses;
-        let subjects = allSubjects;
-        let assignedOnly = false;
+        const isDirection = PROMOTER_ROLES.has(activeUser.role);
+        if (isDirection) {
+          return { activeYear, isDirection: true, classes: allClasses, subjects: allSubjects, allowedClassIds: new Set(allClasses.map((c) => c.id)) };
+        }
 
-        if (!isDirection) {
-          const fullNameLower = `${user.prenom || ''} ${user.nom || ''}`.trim().toLowerCase();
-          const lastNameLower = (user.nom || '').trim().toLowerCase();
+        const fullNameLower = `${activeUser.prenom || ''} ${activeUser.nom || ''}`.trim().toLowerCase();
+        const revNameLower = `${activeUser.nom || ''} ${activeUser.prenom || ''}`.trim().toLowerCase();
+        const lastNameLower = (activeUser.nom || '').trim().toLowerCase();
+        const emailLower = (activeUser.email || '').trim().toLowerCase();
+        const userIdLower = String(activeUser.id || '').toLowerCase();
 
-          // Chercher dans les emplois du temps (schedules) les classes & matières assignées à cet enseignant
-          let assignedClassIds = new Set();
-          let assignedSubjectIds = new Set();
-          try {
-            const schedRows = db.prepare('SELECT class_id, matiere_id, teacher_id FROM schedules').all();
-            for (const row of schedRows) {
-              const tid = String(row.teacher_id || '').toLowerCase();
-              if (tid === String(user.id).toLowerCase() || (fullNameLower && tid.includes(fullNameLower))) {
-                if (row.class_id) assignedClassIds.add(row.class_id);
-                if (row.matiere_id) assignedSubjectIds.add(row.matiere_id);
-              }
-            }
-          } catch {}
+        // Trouver la fiche staff correspondante
+        let staffRec = null;
+        let staffData = {};
+        try {
+          const staffList = database.prepare('SELECT * FROM staff').all();
+          staffRec = staffList.find((st) => {
+            const sid = String(st.id || '').toLowerCase();
+            const semail = String(st.email || '').trim().toLowerCase();
+            const sfull = `${st.prenom || ''} ${st.nom || ''}`.trim().toLowerCase();
+            const srev = `${st.nom || ''} ${st.prenom || ''}`.trim().toLowerCase();
+            return (
+              sid === userIdLower ||
+              (emailLower && semail === emailLower) ||
+              (fullNameLower && (sfull === fullNameLower || srev === fullNameLower)) ||
+              (revNameLower && (sfull === revNameLower || srev === revNameLower))
+            );
+          });
+          if (staffRec) staffData = safeJsonParse(staffRec.data_json, {});
+        } catch {}
 
-          // Ajouter les classes où l'utilisateur est professeur titulaire
-          for (const cls of allClasses) {
-            const tit = String(cls.professeur_titulaire || '').trim().toLowerCase();
+        const staffIdLower = staffRec ? String(staffRec.id).toLowerCase() : '';
+        const assignedClassIds = new Set();
+        const assignedSubjectIds = new Set();
+        const assignedClassNames = new Set();
+        const assignedSubjectNames = new Set();
+
+        // 1. Emplois du temps (schedules)
+        try {
+          const schedRows = database.prepare('SELECT class_id, matiere_id, teacher_id FROM schedules').all();
+          for (const row of schedRows) {
+            const tid = String(row.teacher_id || '').toLowerCase();
             if (
-              tit &&
-              (tit === String(user.id).toLowerCase() ||
-                (fullNameLower && tit.includes(fullNameLower)) ||
-                (lastNameLower.length >= 3 && tit.includes(lastNameLower)))
+              tid === userIdLower ||
+              (staffIdLower && tid === staffIdLower) ||
+              (fullNameLower && tid.includes(fullNameLower)) ||
+              (revNameLower && tid.includes(revNameLower))
             ) {
-              assignedClassIds.add(cls.id);
+              if (row.class_id) assignedClassIds.add(row.class_id);
+              if (row.matiere_id) assignedSubjectIds.add(row.matiere_id);
             }
           }
+        } catch {}
 
-          if (assignedClassIds.size > 0) {
-            classes = allClasses.filter((c) => assignedClassIds.has(c.id));
-            assignedOnly = true;
-          }
-          if (assignedSubjectIds.size > 0) {
-            subjects = allSubjects.filter((s) => assignedSubjectIds.has(s.id));
+        // 2. Professeur titulaire sur classes
+        for (const cls of allClasses) {
+          const tit = String(cls.professeur_titulaire || '').trim().toLowerCase();
+          if (
+            tit &&
+            (tit === userIdLower ||
+              (staffIdLower && tit === staffIdLower) ||
+              (fullNameLower && tit.includes(fullNameLower)) ||
+              (revNameLower && tit.includes(revNameLower)) ||
+              (lastNameLower.length >= 3 && tit.includes(lastNameLower)))
+          ) {
+            assignedClassIds.add(cls.id);
           }
         }
 
-        const effectiveClassId = classId && classes.some((c) => c.id === classId)
+        // 3. Affectations dans staff.data_json (classeTitulaire, classesAttribuees, coursAttribues, disciplines)
+        if (staffData.classeTitulaire) assignedClassNames.add(String(staffData.classeTitulaire).toLowerCase().trim());
+        for (const c of staffData.classesAttribuees || []) {
+          assignedClassNames.add(String(c).toLowerCase().trim());
+        }
+        for (const cours of staffData.coursAttribues || []) {
+          const str = String(cours).trim();
+          const m = str.match(/^(.+?)\s*\((.+?)\)$/);
+          if (m) {
+            assignedSubjectNames.add(m[1].toLowerCase().trim());
+            assignedClassNames.add(m[2].toLowerCase().trim());
+          } else if (str) {
+            assignedSubjectNames.add(str.toLowerCase());
+          }
+        }
+        for (const disc of staffData.disciplines || []) {
+          assignedSubjectNames.add(String(disc).toLowerCase().trim());
+        }
+
+        for (const cls of allClasses) {
+          const cname = (cls.nom || '').toLowerCase().trim();
+          const csalle = (cls.salle || '').toLowerCase().trim();
+          if (
+            assignedClassNames.has(cls.id.toLowerCase()) ||
+            assignedClassNames.has(cname) ||
+            (csalle && assignedClassNames.has(csalle)) ||
+            Array.from(assignedClassNames).some((n) => n && (cname.includes(n) || n.includes(cname)))
+          ) {
+            assignedClassIds.add(cls.id);
+          }
+        }
+
+        for (const sub of allSubjects) {
+          const sname = (sub.nom || '').toLowerCase().trim();
+          const scode = (sub.code || '').toLowerCase().trim();
+          if (
+            (sub.enseignantId && (sub.enseignantId.toLowerCase() === userIdLower || (staffIdLower && sub.enseignantId.toLowerCase() === staffIdLower))) ||
+            Array.from(assignedSubjectNames).some((n) => n && (sname === n || sname.includes(n) || n.includes(sname) || (scode && scode === n)))
+          ) {
+            assignedSubjectIds.add(sub.id);
+          }
+        }
+
+        // STRICT : un enseignant ne voit QUE les classes qui lui sont attribuées !
+        const classes = allClasses.filter((c) => assignedClassIds.has(c.id));
+        const subjects = assignedSubjectIds.size > 0
+          ? allSubjects.filter((s) => assignedSubjectIds.has(s.id))
+          : allSubjects;
+
+        return { activeYear, isDirection: false, classes, subjects, allowedClassIds: assignedClassIds };
+      }
+
+      // ── 6. CONTEXTE ENSEIGNANT (STRICTEMENT FILTRÉ PAR AFFECTATION / SALLE) ─
+      if (req.method === 'GET' && pathname === '/api/lan/teacher/context') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès réservé aux enseignants.' });
+        }
+
+        const scope = resolveTeacherScope(db, user);
+        const today = urlObj.searchParams.get('date') || new Date().toISOString().slice(0, 10);
+        const classId = urlObj.searchParams.get('classId') || '';
+
+        const effectiveClassId = classId && scope.classes.some((c) => c.id === classId)
           ? classId
-          : classes[0]?.id || '';
+          : scope.classes[0]?.id || '';
 
         let students = [];
         let todayPresences = [];
         let existingCotes = [];
-        let pendingUnlocksCount = 0;
+        let subjects = scope.subjects;
 
         if (effectiveClassId) {
           students = db.prepare(`
@@ -997,9 +1110,8 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
             WHERE classe_id = ?
           `).all(effectiveClassId);
 
-          // Filtrer les matières pertinentes au cycle de la classe si pas déjà filtrées par emploi du temps
-          const activeClass = classes.find((c) => c.id === effectiveClassId);
-          if (activeClass?.cycle_id && subjects.length === allSubjects.length) {
+          const activeClass = scope.classes.find((c) => c.id === effectiveClassId);
+          if (activeClass?.cycle_id) {
             const cycleCode = String(activeClass.cycle_id).toUpperCase();
             const cycleSubjects = subjects.filter(
               (s) => !s.cycleCode || s.cycleCode.toUpperCase() === cycleCode
@@ -1009,32 +1121,37 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         }
 
         const allUnlockReqs = readAppConfigJson(db, 'grade_unlock_requests', []) || [];
-        pendingUnlocksCount = allUnlockReqs.filter(
-          (r) => r && r.status === 'PENDING' && r.requestedById === user.id
-        ).length;
+        const myPendingUnlocks = allUnlockReqs.filter(
+          (r) =>
+            r &&
+            (r.statut === 'EN_ATTENTE' || r.status === 'PENDING') &&
+            (r.teacherId === user.id || r.requestedById === user.id)
+        );
 
         const permissions = [
-          { key: 'attendance', label: 'Registre de présence (Appel)', allowed: true },
-          { key: 'grades_create', label: 'Saisie des cotes (périodes & examens)', allowed: true },
-          { key: 'grades_unlock', label: 'Demande de modification de cote verrouillée', allowed: true },
-          { key: 'grades_direct_edit', label: 'Modification directe sans approbation', allowed: isDirection },
-          { key: 'bulletins', label: 'Consultation des bulletins de la classe', allowed: true },
-          { key: 'documents', label: 'Accès aux documents & fiches de la classe', allowed: true },
+          { key: 'scope', label: scope.isDirection ? 'Accès Direction (toutes les classes)' : 'Accès restreint uniquement à vos classes et élèves', allowed: true },
+          { key: 'attendance', label: 'Registre de présence (Appel de la salle)', allowed: true },
+          { key: 'grades_create', label: 'Saisie des cotes dans les cellules vides', allowed: true },
+          { key: 'grades_unlock', label: 'Demande de modification de cote verrouillée (Brouillon)', allowed: true },
+          { key: 'grades_direct_edit', label: 'Modification directe sans approbation', allowed: scope.isDirection },
+          { key: 'bulletins', label: 'Consultation des bulletins de vos élèves', allowed: true },
+          { key: 'documents', label: 'Accès aux documents & fiches de vos salles', allowed: true },
           { key: 'finance', label: 'Accès Caisse & Comptabilité', allowed: FINANCE_ROLES.has(user.role) },
         ];
 
         return sendJson(req, res, 200, {
           ok: true,
-          activeSchoolYear: activeYear ? { id: activeYear.id, nom: activeYear.nom } : null,
+          activeSchoolYear: scope.activeYear ? { id: scope.activeYear.id, nom: scope.activeYear.nom } : null,
           today,
-          assignedOnly,
+          assignedOnly: !scope.isDirection,
           selectedClassId: effectiveClassId,
-          classes,
+          classes: scope.classes,
           subjects,
           students,
           todayPresences,
           existingCotes,
-          pendingUnlocksCount,
+          pendingUnlocksCount: myPendingUnlocks.length,
+          myPendingUnlocks,
           permissions,
         });
       }
@@ -1050,15 +1167,20 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           return sendJson(req, res, 400, { ok: false, error: 'classId et eleveId requis.' });
         }
 
-        const eleve = db.prepare('SELECT id, registration_number, nom, postnom, prenom, sexe, class_id FROM eleves WHERE id = ?').get(eleveId);
-        if (!eleve) return sendJson(req, res, 404, { ok: false, error: 'Élève introuvable.' });
+        const scope = resolveTeacherScope(db, user);
+        if (!scope.isDirection && !scope.allowedClassIds.has(classId)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé : cette classe ne vous est pas attribuée.' });
+        }
+
+        const eleve = db.prepare('SELECT id, registration_number, nom, postnom, prenom, sexe, class_id FROM eleves WHERE id = ? AND class_id = ?').get(eleveId, classId);
+        if (!eleve) return sendJson(req, res, 404, { ok: false, error: 'Élève introuvable dans cette classe.' });
 
         const cls = db.prepare('SELECT id, nom, cycle_id, option_code, salle FROM classes WHERE id = ?').get(classId);
         const cotes = db.prepare('SELECT matiere_id, periode, type, score, max_score FROM cotes WHERE eleve_id = ? AND classe_id = ?').all(eleveId, classId);
         const subjects = db.prepare('SELECT id, code, nom, max_score, coefficient, data_json FROM subjects ORDER BY nom ASC').all();
         const subjMap = new Map(subjects.map((s) => [s.id, s]));
 
-        // Agréger par matière
+        // Agréger par matière (support P1/P2/EX1/P3/P4/EX2 et T1/T2/T3)
         const bySubject = new Map();
         for (const c of cotes) {
           const sub = subjMap.get(c.matiere_id);
@@ -1083,12 +1205,13 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           const mx = Number(c.max_score || sub?.max_score || 20);
           row.totalObtenu += sc;
           row.totalMax += mx;
-          if (c.periode === '1ERE_PERIODE') row.p1 = sc;
-          else if (c.periode === '2EME_PERIODE') row.p2 = sc;
-          else if (c.periode === 'EXAMEN_S1') row.ex1 = sc;
-          else if (c.periode === '3EME_PERIODE') row.p3 = sc;
-          else if (c.periode === '4EME_PERIODE') row.p4 = sc;
-          else if (c.periode === 'EXAMEN_S2') row.ex2 = sc;
+          const p = String(c.periode || '').toUpperCase();
+          if (p === 'P1' || p === '1ERE_PERIODE' || p === 'T1') row.p1 = sc;
+          else if (p === 'P2' || p === '2EME_PERIODE' || p === 'T2') row.p2 = sc;
+          else if (p === 'EX1' || p === 'EXAMEN_S1' || p === 'T3') row.ex1 = sc;
+          else if (p === 'P3' || p === '3EME_PERIODE') row.p3 = sc;
+          else if (p === 'P4' || p === '4EME_PERIODE') row.p4 = sc;
+          else if (p === 'EX2' || p === 'EXAMEN_S2') row.ex2 = sc;
         }
 
         const lines = Array.from(bySubject.values());
@@ -1096,10 +1219,11 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         const grandMax = lines.reduce((s, l) => s + l.totalMax, 0);
         const percentage = grandMax > 0 ? Math.round((grandTotal / grandMax) * 1000) / 10 : 0;
         const mention =
+          percentage >= 90 ? 'Plus Grande Distinction' :
           percentage >= 80 ? 'Grande Distinction' :
           percentage >= 70 ? 'Distinction' :
           percentage >= 60 ? 'Satisfaction' :
-          percentage >= 50 ? 'Passable' : 'Insuffisant';
+          percentage >= 50 ? 'Passable' : 'Ajourné / Insuffisant';
 
         return sendJson(req, res, 200, {
           ok: true,
@@ -1123,6 +1247,11 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         }
         const classId = urlObj.searchParams.get('classId') || '';
         if (!classId) return sendJson(req, res, 400, { ok: false, error: 'classId requis.' });
+
+        const scope = resolveTeacherScope(db, user);
+        if (!scope.isDirection && !scope.allowedClassIds.has(classId)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé : cette classe ne vous est pas attribuée.' });
+        }
 
         const cls = db.prepare('SELECT id, nom, cycle_id, salle FROM classes WHERE id = ?').get(classId);
         const students = db.prepare(`
@@ -1158,37 +1287,43 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
       }
 
-      // ── 6f. DEMANDE DE MODIFICATION D'UNE COTE VERROUILLÉE ─────────────────
+      // ── 6f. DEMANDE DE MODIFICATION DE COTES VERROUILLÉES (FORMAT DESKTOP) ─
       if (req.method === 'POST' && pathname === '/api/lan/teacher/request-unlock') {
         if (!TEACHER_ROLES.has(user.role)) {
           return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
         }
         const body = await readJsonBody(req);
-        const coteId = String(body.coteId || '');
-        const draftScore = Number(body.draftScore);
-        const reason = String(body.reason || '').trim();
-        const studentName = String(body.studentName || 'Élève');
-        const subjectName = String(body.subjectName || 'Matière');
+        const classeId = String(body.classeId || '');
+        const matiereId = String(body.matiereId || '');
+        const motif = String(body.motif || body.reason || '').trim();
+        const proposedChanges = Array.isArray(body.proposedChanges) ? body.proposedChanges : [];
 
-        if (!coteId || Number.isNaN(draftScore) || !reason) {
-          return sendJson(req, res, 400, { ok: false, error: 'Cote, nouvelle note et motif requis.' });
+        if (!motif || proposedChanges.length === 0) {
+          return sendJson(req, res, 400, { ok: false, error: 'Motif et au moins une modification proposée requis.' });
         }
 
-        const existing = db.prepare('SELECT id, score FROM cotes WHERE id = ?').get(coteId);
+        const scope = resolveTeacherScope(db, user);
+        if (classeId && !scope.isDirection && !scope.allowedClassIds.has(classeId)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé : cette classe ne vous est pas attribuée.' });
+        }
+
+        const cls = classeId ? db.prepare('SELECT nom FROM classes WHERE id = ?').get(classeId) : null;
+        const sub = matiereId ? db.prepare('SELECT nom FROM subjects WHERE id = ?').get(matiereId) : null;
+
         const requests = readAppConfigJson(db, 'grade_unlock_requests', []) || [];
         const newReq = {
           id: `unlk_mob_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
-          coteId,
-          studentName,
-          subjectName,
-          currentScore: existing ? Number(existing.score) : null,
-          draftScore,
-          reason,
-          requestedBy: userDisplayName,
-          requestedById: user.id,
-          requestedByRole: user.role,
+          classeId,
+          classeNom: cls?.nom || String(body.classeNom || ''),
+          matiereId,
+          matiereNom: sub?.nom || String(body.matiereNom || 'Matière'),
+          teacherId: user.id,
+          teacherNom: userDisplayName,
+          motif,
+          statut: 'EN_ATTENTE',
           status: 'PENDING',
           createdAt: new Date().toISOString(),
+          proposedChanges,
           source: 'MOBILE_LAN',
         };
         requests.unshift(newReq);
@@ -1206,7 +1341,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           module: 'COTATION',
           entite: 'GradeUnlockRequest',
           entiteId: newReq.id,
-          details: { studentName, subjectName, currentScore: newReq.currentScore, draftScore, reason, canal: 'MOBILE_LAN' },
+          details: { classeNom: newReq.classeNom, matiereNom: newReq.matiereNom, count: proposedChanges.length, motif, canal: 'MOBILE_LAN' },
           ip,
         });
 
@@ -1226,6 +1361,11 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
         if (!classId || items.length === 0) {
           return sendJson(req, res, 400, { ok: false, error: 'Classe et liste des présences requises.' });
+        }
+
+        const scope = resolveTeacherScope(db, user);
+        if (!scope.isDirection && !scope.allowedClassIds.has(classId)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé : cette classe ne vous est pas attribuée.' });
         }
 
         const activeYear = getActiveYear(db);
@@ -1281,7 +1421,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         return sendJson(req, res, 200, { ok: true, saved: items.length, presents, absents });
       }
 
-      // ── 6c. ENREGISTRER LES COTES (SAISIE RAPIDE ENSEIGNANT) ───────────────
+      // ── 6c. ENREGISTRER LES COTES (GRILLE MULTI-PÉRIODES EPST + PROTECTION) ─
       if (req.method === 'POST' && pathname === '/api/lan/teacher/grades') {
         if (!TEACHER_ROLES.has(user.role)) {
           return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
@@ -1290,19 +1430,23 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         const body = await readJsonBody(req);
         const classId = String(body.classId || '');
         const matiereId = String(body.matiereId || '');
-        const periode = String(body.periode || '1ERE_PERIODE');
-        const type = String(body.type || 'INTERROGATION');
-        const maxScore = Number(body.maxScore || 20);
+        const defaultPeriode = String(body.periode || 'P1');
+        const defaultMax = Number(body.maxScore || 20);
         const entries = Array.isArray(body.entries) ? body.entries : [];
 
         if (!classId || !matiereId || entries.length === 0) {
           return sendJson(req, res, 400, { ok: false, error: 'Classe, matière et notes requises.' });
         }
 
+        const scope = resolveTeacherScope(db, user);
+        if (!scope.isDirection && !scope.allowedClassIds.has(classId)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé : cette classe ne vous est pas attribuée.' });
+        }
+
         const today = new Date().toISOString().slice(0, 10);
         const findExisting = db.prepare(`
-          SELECT id, score FROM cotes
-          WHERE eleve_id = ? AND matiere_id = ? AND classe_id = ? AND periode = ? AND type = ?
+          SELECT id, score, data_json FROM cotes
+          WHERE eleve_id = ? AND matiere_id = ? AND classe_id = ? AND periode = ?
           LIMIT 1
         `);
         const insertCote = db.prepare(`
@@ -1315,27 +1459,40 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
         let savedCount = 0;
         let lockedSkipped = 0;
-        const canModifyExisting = PROMOTER_ROLES.has(user.role);
+        const canModifyExisting = scope.isDirection;
 
         const tx = db.transaction(() => {
           for (const entry of entries) {
             if (!entry.eleveId || entry.score === '' || entry.score === null || entry.score === undefined) continue;
+            const periode = String(entry.periode || defaultPeriode).toUpperCase();
+            const maxScore = Number(entry.maxScore || defaultMax);
+            const type = periode.startsWith('EX') ? 'EXAMEN' : 'INTERROGATION';
             const numScore = Number(entry.score);
             if (Number.isNaN(numScore) || numScore < 0 || numScore > maxScore) continue;
 
-            const existing = findExisting.get(entry.eleveId, matiereId, classId, periode, type);
+            const existing = findExisting.get(entry.eleveId, matiereId, classId, periode);
             if (existing) {
               if (!canModifyExisting && Number(existing.score) !== numScore) {
-                // Une cote déjà enregistrée ne peut pas être modifiée sans approbation par un enseignant
+                // PROTECTION STRICTE : cote déjà enregistrée verrouillée pour l'enseignant
                 lockedSkipped += 1;
                 continue;
               }
               if (Number(existing.score) !== numScore) {
+                const prevData = safeJsonParse(existing.data_json, {});
+                const history = Array.isArray(prevData.historique) ? prevData.historique : [];
+                history.push({
+                  date: new Date().toISOString(),
+                  parId: user.id,
+                  parNom: userDisplayName,
+                  ancien: Number(existing.score),
+                  nouveau: numScore,
+                  motif: 'Correction Direction Mobile',
+                });
                 updateCote.run(
                   numScore,
                   maxScore,
                   today,
-                  JSON.stringify({ source: 'MOBILE_LAN', updatedBy: userDisplayName, updatedAt: new Date().toISOString() }),
+                  JSON.stringify({ ...prevData, source: 'MOBILE_LAN', historique: history, updatedBy: userDisplayName, updatedAt: new Date().toISOString() }),
                   existing.id
                 );
                 savedCount += 1;
@@ -1368,7 +1525,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           module: 'COTATION',
           entite: 'CotesClasse',
           entiteId: classId,
-          details: { matiereId, periode, type, savedCount, lockedSkipped, canal: 'MOBILE_LAN' },
+          details: { matiereId, savedCount, lockedSkipped, canal: 'MOBILE_LAN' },
           ip,
         });
 
