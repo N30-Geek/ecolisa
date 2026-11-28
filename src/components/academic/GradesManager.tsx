@@ -424,20 +424,19 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
       let filteredSt = allSt || [];
 
       if (userAssigned !== null) {
-        // Enseignant / Titulaire : Filtrage strict par classes assignées
+        // Enseignant / Titulaire : Filtrage strict (correspondance exacte) par classes assignées
+        const assignedExact = new Set(userAssigned.map(ac => ac.toLowerCase().trim()).filter(Boolean));
         filteredCls = (cls || []).filter(c =>
-          userAssigned.some(ac =>
-            ac.toLowerCase().trim() === c.nom.toLowerCase().trim() ||
-            c.nom.toLowerCase().includes(ac.toLowerCase().trim()) ||
-            ac.toLowerCase().includes(c.nom.toLowerCase().trim())
-          )
+          assignedExact.has(c.id.toLowerCase().trim()) ||
+          assignedExact.has(c.nom.toLowerCase().trim()) ||
+          (c.salle && assignedExact.has(c.salle.toLowerCase().trim()))
         );
+        const allowedClsIds = new Set(filteredCls.map(c => c.id));
+        const allowedClsNames = new Set(filteredCls.map(c => c.nom.toLowerCase().trim()));
         filteredSt = (allSt || []).filter(s => {
+          const cid = (s as any).classId || (s as any).classeId || (s as any).class_id || '';
           const sc = (s.nomClasse || (s as any).classe || (s as any).salle || '').toLowerCase().trim();
-          return userAssigned.some(ac => {
-            const acLower = ac.toLowerCase().trim();
-            return sc === acLower || sc.includes(acLower) || acLower.includes(sc);
-          });
+          return allowedClsIds.has(cid) || (sc && allowedClsNames.has(sc));
         });
       }
 

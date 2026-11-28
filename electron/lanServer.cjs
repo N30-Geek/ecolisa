@@ -935,6 +935,10 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           .trim();
       }
 
+      function stripCivility(str) {
+        return normalizeExact(str).replace(/^(mme|m\.|mr\.?|mlle|prof\.?|dr\.?|pere|soeur|frere)\s+/i, '').trim();
+      }
+
       function resolveTeacherScope(database, activeUser) {
         const activeYear = getActiveYear(database);
         const yearId = activeYear?.id || null;
@@ -1034,37 +1038,52 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           }
         } catch {}
 
-        // 2. Professeur titulaire sur la table classes (correspondance stricte)
+        // 2. Professeur titulaire sur la table classes (correspondance stricte sans civilité)
         for (const cls of allClasses) {
-          const tit = normalizeExact(cls.professeur_titulaire);
+          const titRaw = normalizeExact(cls.professeur_titulaire);
+          const tit = stripCivility(cls.professeur_titulaire);
           if (
             tit &&
-            (tit === userIdLower ||
-              (staffIdLower && tit === staffIdLower) ||
+            (titRaw === userIdLower ||
+              (staffIdLower && titRaw === staffIdLower) ||
               (fullNameNorm && tit === fullNameNorm) ||
-              (revNameNorm && tit === revNameNorm) ||
-              (lastNameNorm.length >= 4 && tit.split(' ').includes(lastNameNorm)))
+              (revNameNorm && tit === revNameNorm))
           ) {
             assignedClassIds.add(cls.id);
             titulaireClassIds.add(cls.id);
           }
         }
 
-        // 3. Affectations dans staff.data_json (correspondance EXACTE par nom de classe/salle)
-        if (staffData.classeTitulaire) {
-          const norm = normalizeExact(staffData.classeTitulaire);
+        // 3. Affectations dans staff.data_json (tous les champs réels de MembrePersonnel)
+        const titulaireRawList = [
+          staffData.classeTitulaire,
+          staffData.classeTitulaireId,
+          staffData.salleUniqueId,
+          ...(Array.isArray(staffData.classesTitularisees) ? staffData.classesTitularisees : []),
+        ].filter(Boolean);
+
+        for (const tCls of titulaireRawList) {
+          const norm = normalizeExact(tCls);
           if (norm) {
             assignedClassNamesExact.add(norm);
             titulaireClassNamesExact.add(norm);
           }
         }
-        for (const c of staffData.classesAttribuees || []) {
+
+        const assignedRawList = [
+          ...(Array.isArray(staffData.classesAssignees) ? staffData.classesAssignees : []),
+          ...(Array.isArray(staffData.classesAttribuees) ? staffData.classesAttribuees : []),
+        ].filter(Boolean);
+
+        for (const c of assignedRawList) {
           const norm = normalizeExact(c);
           if (norm) assignedClassNamesExact.add(norm);
         }
+
+        // Parser le DERNIER groupe (...) pour supporter "Expression Orale (Langues Congolaises) (1ère Année Primaire A)"
         for (const cours of staffData.coursAttribues || []) {
           const str = String(cours).trim();
-          const m = str.match(/^(.+?)\s*\((.+?)\)$/);
+          const m = str.match(/^(.+?)\s*\(([^()]+)\)$/);
           if (m) {
             assignedSubjectNamesExact.add(normalizeExact(m[1]));
             assignedClassNamesExact.add(normalizeExact(m[2]));
@@ -1073,8 +1092,14 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           }
         }
         for (const disc of staffData.disciplines || []) {
-          const norm = normalizeExact(disc);
-          if (norm) assignedSubjectNamesExact.add(norm);
+          const str = String(disc).trim();
+          const m = str.match(/^(.+?)\s*\(([^()]+)\)$/);
+          if (m) {
+            assignedSubjectNamesExact.add(normalizeExact(m[1]));
+            assignedClassNamesExact.add(normalizeExact(m[2]));
+          } else if (str) {
+            assignedSubjectNamesExact.add(normalizeExact(str));
+          }
         }
 
         // Correspondance EXACTE sur classes (id, nom, ou "nom salle", ou salle) — JAMAIS de substring lâche !
