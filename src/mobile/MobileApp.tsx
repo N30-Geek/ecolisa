@@ -23,6 +23,7 @@ import {
   FolderOpen,
   Shield,
   Globe,
+  UserCircle,
 } from 'lucide-react';
 import {
   discoverLanServer,
@@ -376,9 +377,10 @@ export const MobileApp: React.FC = () => {
   const teacherMenuItems: Array<{ id: TeacherSection; label: string; icon: React.FC<{ className?: string }> }> = [
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
     { id: 'attendance', label: 'Registre de présence', icon: UserCheck },
-    { id: 'grades', label: 'Grille de cotes', icon: BookOpen },
-    { id: 'bulletins', label: 'Bulletins scolaires', icon: Award },
+    { id: 'grades', label: 'Grille de cotes EPST', icon: BookOpen },
+    { id: 'bulletins', label: 'Bulletins (Titulaire)', icon: Award },
     { id: 'documents', label: 'Documents & Fiches', icon: FolderOpen },
+    { id: 'profile', label: 'Mon profil enseignant', icon: UserCircle },
     { id: 'permissions', label: 'Mes droits d’accès', icon: Shield },
   ];
 

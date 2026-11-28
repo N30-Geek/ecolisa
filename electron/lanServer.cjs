@@ -925,7 +925,16 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         return sendJson(req, res, 200, { ok: true, request: requests[idx] });
       }
 
-      // ── HELPER : PÉRIMÈTRE STRICT ENSEIGNANT (CLASSES & MATIÈRES AFFECTÉES) ─
+      // ── HELPER : PÉRIMÈTRE STRICT ENSEIGNANT (EXACT PAR SALLE & MATIÈRE) ───
+      function normalizeExact(str) {
+        return String(str || '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
       function resolveTeacherScope(database, activeUser) {
         const activeYear = getActiveYear(database);
         const yearId = activeYear?.id || null;
@@ -952,12 +961,31 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
         const isDirection = PROMOTER_ROLES.has(activeUser.role);
         if (isDirection) {
-          return { activeYear, isDirection: true, classes: allClasses, subjects: allSubjects, allowedClassIds: new Set(allClasses.map((c) => c.id)) };
+          const decorated = allClasses.map((c) => ({ ...c, isTitulaire: true }));
+          return {
+            activeYear,
+            isDirection: true,
+            classes: decorated,
+            subjects: allSubjects,
+            allowedClassIds: new Set(allClasses.map((c) => c.id)),
+            titulaireClassIds: new Set(allClasses.map((c) => c.id)),
+            teacherProfile: {
+              id: activeUser.id,
+              nomComplet: `${activeUser.prenom || ''} ${activeUser.nom || ''}`.trim() || activeUser.nom,
+              email: activeUser.email || '',
+              telephone: activeUser.telephone || '',
+              role: activeUser.role,
+              matricule: '',
+              specialite: 'Direction / Supervision',
+              classesAttribuees: allClasses.map((c) => c.nom),
+              matieresAttribuees: [],
+            },
+          };
         }
 
-        const fullNameLower = `${activeUser.prenom || ''} ${activeUser.nom || ''}`.trim().toLowerCase();
-        const revNameLower = `${activeUser.nom || ''} ${activeUser.prenom || ''}`.trim().toLowerCase();
-        const lastNameLower = (activeUser.nom || '').trim().toLowerCase();
+        const fullNameNorm = normalizeExact(`${activeUser.prenom || ''} ${activeUser.nom || ''}`);
+        const revNameNorm = normalizeExact(`${activeUser.nom || ''} ${activeUser.prenom || ''}`);
+        const lastNameNorm = normalizeExact(activeUser.nom || '');
         const emailLower = (activeUser.email || '').trim().toLowerCase();
         const userIdLower = String(activeUser.id || '').toLowerCase();
 
@@ -969,13 +997,13 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           staffRec = staffList.find((st) => {
             const sid = String(st.id || '').toLowerCase();
             const semail = String(st.email || '').trim().toLowerCase();
-            const sfull = `${st.prenom || ''} ${st.nom || ''}`.trim().toLowerCase();
-            const srev = `${st.nom || ''} ${st.prenom || ''}`.trim().toLowerCase();
+            const sfull = normalizeExact(`${st.prenom || ''} ${st.nom || ''}`);
+            const srev = normalizeExact(`${st.nom || ''} ${st.prenom || ''}`);
             return (
               sid === userIdLower ||
               (emailLower && semail === emailLower) ||
-              (fullNameLower && (sfull === fullNameLower || srev === fullNameLower)) ||
-              (revNameLower && (sfull === revNameLower || srev === revNameLower))
+              (fullNameNorm && (sfull === fullNameNorm || srev === fullNameNorm)) ||
+              (revNameNorm && (sfull === revNameNorm || srev === revNameNorm))
             );
           });
           if (staffRec) staffData = safeJsonParse(staffRec.data_json, {});
@@ -983,20 +1011,22 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
         const staffIdLower = staffRec ? String(staffRec.id).toLowerCase() : '';
         const assignedClassIds = new Set();
+        const titulaireClassIds = new Set();
         const assignedSubjectIds = new Set();
-        const assignedClassNames = new Set();
-        const assignedSubjectNames = new Set();
+        const assignedClassNamesExact = new Set();
+        const titulaireClassNamesExact = new Set();
+        const assignedSubjectNamesExact = new Set();
 
         // 1. Emplois du temps (schedules)
         try {
           const schedRows = database.prepare('SELECT class_id, matiere_id, teacher_id FROM schedules').all();
           for (const row of schedRows) {
-            const tid = String(row.teacher_id || '').toLowerCase();
+            const tid = normalizeExact(row.teacher_id);
             if (
               tid === userIdLower ||
               (staffIdLower && tid === staffIdLower) ||
-              (fullNameLower && tid.includes(fullNameLower)) ||
-              (revNameLower && tid.includes(revNameLower))
+              (fullNameNorm && tid === fullNameNorm) ||
+              (revNameNorm && tid === revNameNorm)
             ) {
               if (row.class_id) assignedClassIds.add(row.class_id);
               if (row.matiere_id) assignedSubjectIds.add(row.matiere_id);
@@ -1004,71 +1034,116 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           }
         } catch {}
 
-        // 2. Professeur titulaire sur classes
+        // 2. Professeur titulaire sur la table classes (correspondance stricte)
         for (const cls of allClasses) {
-          const tit = String(cls.professeur_titulaire || '').trim().toLowerCase();
+          const tit = normalizeExact(cls.professeur_titulaire);
           if (
             tit &&
             (tit === userIdLower ||
               (staffIdLower && tit === staffIdLower) ||
-              (fullNameLower && tit.includes(fullNameLower)) ||
-              (revNameLower && tit.includes(revNameLower)) ||
-              (lastNameLower.length >= 3 && tit.includes(lastNameLower)))
+              (fullNameNorm && tit === fullNameNorm) ||
+              (revNameNorm && tit === revNameNorm) ||
+              (lastNameNorm.length >= 4 && tit.split(' ').includes(lastNameNorm)))
           ) {
             assignedClassIds.add(cls.id);
+            titulaireClassIds.add(cls.id);
           }
         }
 
-        // 3. Affectations dans staff.data_json (classeTitulaire, classesAttribuees, coursAttribues, disciplines)
-        if (staffData.classeTitulaire) assignedClassNames.add(String(staffData.classeTitulaire).toLowerCase().trim());
+        // 3. Affectations dans staff.data_json (correspondance EXACTE par nom de classe/salle)
+        if (staffData.classeTitulaire) {
+          const norm = normalizeExact(staffData.classeTitulaire);
+          if (norm) {
+            assignedClassNamesExact.add(norm);
+            titulaireClassNamesExact.add(norm);
+          }
+        }
         for (const c of staffData.classesAttribuees || []) {
-          assignedClassNames.add(String(c).toLowerCase().trim());
+          const norm = normalizeExact(c);
+          if (norm) assignedClassNamesExact.add(norm);
         }
         for (const cours of staffData.coursAttribues || []) {
           const str = String(cours).trim();
           const m = str.match(/^(.+?)\s*\((.+?)\)$/);
           if (m) {
-            assignedSubjectNames.add(m[1].toLowerCase().trim());
-            assignedClassNames.add(m[2].toLowerCase().trim());
+            assignedSubjectNamesExact.add(normalizeExact(m[1]));
+            assignedClassNamesExact.add(normalizeExact(m[2]));
           } else if (str) {
-            assignedSubjectNames.add(str.toLowerCase());
+            assignedSubjectNamesExact.add(normalizeExact(str));
           }
         }
         for (const disc of staffData.disciplines || []) {
-          assignedSubjectNames.add(String(disc).toLowerCase().trim());
+          const norm = normalizeExact(disc);
+          if (norm) assignedSubjectNamesExact.add(norm);
         }
 
+        // Correspondance EXACTE sur classes (id, nom, ou "nom salle", ou salle) — JAMAIS de substring lâche !
         for (const cls of allClasses) {
-          const cname = (cls.nom || '').toLowerCase().trim();
-          const csalle = (cls.salle || '').toLowerCase().trim();
-          if (
-            assignedClassNames.has(cls.id.toLowerCase()) ||
-            assignedClassNames.has(cname) ||
-            (csalle && assignedClassNames.has(csalle)) ||
-            Array.from(assignedClassNames).some((n) => n && (cname.includes(n) || n.includes(cname)))
-          ) {
+          const cid = cls.id.toLowerCase();
+          const cname = normalizeExact(cls.nom);
+          const csalle = normalizeExact(cls.salle);
+          const cfull = normalizeExact(`${cls.nom} ${cls.salle || ''}`);
+          const matchesAssigned =
+            assignedClassNamesExact.has(cid) ||
+            assignedClassNamesExact.has(cname) ||
+            (csalle && assignedClassNamesExact.has(csalle)) ||
+            assignedClassNamesExact.has(cfull);
+          const matchesTitulaire =
+            titulaireClassNamesExact.has(cid) ||
+            titulaireClassNamesExact.has(cname) ||
+            (csalle && titulaireClassNamesExact.has(csalle)) ||
+            titulaireClassNamesExact.has(cfull);
+          if (matchesAssigned) assignedClassIds.add(cls.id);
+          if (matchesTitulaire) {
             assignedClassIds.add(cls.id);
+            titulaireClassIds.add(cls.id);
           }
         }
 
         for (const sub of allSubjects) {
-          const sname = (sub.nom || '').toLowerCase().trim();
-          const scode = (sub.code || '').toLowerCase().trim();
+          const sname = normalizeExact(sub.nom);
+          const scode = normalizeExact(sub.code);
           if (
             (sub.enseignantId && (sub.enseignantId.toLowerCase() === userIdLower || (staffIdLower && sub.enseignantId.toLowerCase() === staffIdLower))) ||
-            Array.from(assignedSubjectNames).some((n) => n && (sname === n || sname.includes(n) || n.includes(sname) || (scode && scode === n)))
+            assignedSubjectNamesExact.has(sname) ||
+            (scode && assignedSubjectNamesExact.has(scode))
           ) {
             assignedSubjectIds.add(sub.id);
           }
         }
 
-        // STRICT : un enseignant ne voit QUE les classes qui lui sont attribuées !
-        const classes = allClasses.filter((c) => assignedClassIds.has(c.id));
-        const subjects = assignedSubjectIds.size > 0
+        const classes = allClasses
+          .filter((c) => assignedClassIds.has(c.id))
+          .map((c) => ({ ...c, isTitulaire: titulaireClassIds.has(c.id) }));
+
+        // Matières : si des matières spécifiques sont attribuées, filtrer strictement dessus.
+        // Sinon (ex: Titulaire Primaire/Maternelle qui enseigne toutes les matières de sa classe),
+        // on filtrera par le cycle + option de la classe sélectionnée.
+        const hasExplicitSubjects = assignedSubjectIds.size > 0;
+        const subjects = hasExplicitSubjects
           ? allSubjects.filter((s) => assignedSubjectIds.has(s.id))
           : allSubjects;
 
-        return { activeYear, isDirection: false, classes, subjects, allowedClassIds: assignedClassIds };
+        return {
+          activeYear,
+          isDirection: false,
+          hasExplicitSubjects,
+          classes,
+          subjects,
+          allowedClassIds: assignedClassIds,
+          titulaireClassIds,
+          teacherProfile: {
+            id: activeUser.id,
+            nomComplet: `${activeUser.prenom || ''} ${activeUser.nom || ''}`.trim() || activeUser.nom,
+            email: activeUser.email || staffRec?.email || '',
+            telephone: activeUser.telephone || staffRec?.telephone || '',
+            role: activeUser.role,
+            matricule: staffData.matricule || '',
+            specialite: staffData.specialite || staffData.qualification || (titulaireClassIds.size > 0 ? 'Titulaire de classe' : 'Enseignant'),
+            classesAttribuees: classes.map((c) => (c.isTitulaire ? `${c.nom} (Titulaire)` : c.nom)),
+            matieresAttribuees: hasExplicitSubjects ? subjects.map((s) => s.nom) : [],
+          },
+        };
       }
 
       // ── 6. CONTEXTE ENSEIGNANT (STRICTEMENT FILTRÉ PAR AFFECTATION / SALLE) ─
@@ -1088,7 +1163,8 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         let students = [];
         let todayPresences = [];
         let existingCotes = [];
-        let subjects = scope.subjects;
+        let subjects = [];
+        const isTitulaireOfClass = scope.isDirection || scope.titulaireClassIds.has(effectiveClassId);
 
         if (effectiveClassId) {
           students = db.prepare(`
@@ -1110,14 +1186,20 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
             WHERE classe_id = ?
           `).all(effectiveClassId);
 
+          // Filtrage STRICT des matières selon le cycle et l'option de la classe active
           const activeClass = scope.classes.find((c) => c.id === effectiveClassId);
-          if (activeClass?.cycle_id) {
-            const cycleCode = String(activeClass.cycle_id).toUpperCase();
-            const cycleSubjects = subjects.filter(
-              (s) => !s.cycleCode || s.cycleCode.toUpperCase() === cycleCode
-            );
-            if (cycleSubjects.length > 0) subjects = cycleSubjects;
-          }
+          const classCycle = String(activeClass?.cycle_id || '').toUpperCase();
+          const classOption = String(activeClass?.option_code || 'TRONC_COMMUN').toUpperCase();
+
+          subjects = scope.subjects.filter((s) => {
+            const sc = String(s.cycleCode || '').toUpperCase();
+            const so = String(s.optionCode || 'TRONC_COMMUN').toUpperCase();
+            if (classCycle && sc && sc !== classCycle) return false;
+            if (classCycle === 'HUMANITES' && classOption && classOption !== 'TRONC_COMMUN') {
+              if (so && so !== 'TRONC_COMMUN' && so !== classOption) return false;
+            }
+            return true;
+          });
         }
 
         const allUnlockReqs = readAppConfigJson(db, 'grade_unlock_requests', []) || [];
@@ -1129,13 +1211,13 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         );
 
         const permissions = [
-          { key: 'scope', label: scope.isDirection ? 'Accès Direction (toutes les classes)' : 'Accès restreint uniquement à vos classes et élèves', allowed: true },
-          { key: 'attendance', label: 'Registre de présence (Appel de la salle)', allowed: true },
-          { key: 'grades_create', label: 'Saisie des cotes dans les cellules vides', allowed: true },
-          { key: 'grades_unlock', label: 'Demande de modification de cote verrouillée (Brouillon)', allowed: true },
+          { key: 'scope', label: scope.isDirection ? 'Accès Direction (toutes les salles)' : 'Accès limité uniquement à vos salles et élèves affectés', allowed: true },
+          { key: 'attendance', label: 'Registre de présence (appel de vos élèves)', allowed: true },
+          { key: 'grades_create', label: 'Saisie des cotes dans les cellules vides (vos matières)', allowed: true },
+          { key: 'grades_unlock', label: 'Proposition de modification en brouillon (cotes verrouillées)', allowed: true },
           { key: 'grades_direct_edit', label: 'Modification directe sans approbation', allowed: scope.isDirection },
-          { key: 'bulletins', label: 'Consultation des bulletins de vos élèves', allowed: true },
-          { key: 'documents', label: 'Accès aux documents & fiches de vos salles', allowed: true },
+          { key: 'bulletins', label: 'Consultation des bulletins (Titulaire principal uniquement)', allowed: isTitulaireOfClass },
+          { key: 'documents_full', label: 'Dossiers numériques élèves (Titulaire principal uniquement)', allowed: isTitulaireOfClass },
           { key: 'finance', label: 'Accès Caisse & Comptabilité', allowed: FINANCE_ROLES.has(user.role) },
         ];
 
@@ -1144,7 +1226,9 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           activeSchoolYear: scope.activeYear ? { id: scope.activeYear.id, nom: scope.activeYear.nom } : null,
           today,
           assignedOnly: !scope.isDirection,
+          isTitulaireOfClass,
           selectedClassId: effectiveClassId,
+          teacherProfile: scope.teacherProfile,
           classes: scope.classes,
           subjects,
           students,
@@ -1168,8 +1252,11 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         }
 
         const scope = resolveTeacherScope(db, user);
-        if (!scope.isDirection && !scope.allowedClassIds.has(classId)) {
-          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé : cette classe ne vous est pas attribuée.' });
+        if (!scope.isDirection && !scope.titulaireClassIds.has(classId)) {
+          return sendJson(req, res, 403, {
+            ok: false,
+            error: 'Accès réservé au titulaire principal de cette salle ou à la Direction.',
+          });
         }
 
         const eleve = db.prepare('SELECT id, registration_number, nom, postnom, prenom, sexe, class_id FROM eleves WHERE id = ? AND class_id = ?').get(eleveId, classId);
@@ -1260,8 +1347,9 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           ORDER BY nom ASC, prenom ASC
         `).all(classId);
 
+        const isTitulaire = scope.isDirection || scope.titulaireClassIds.has(classId);
         let studentDocs = [];
-        if (students.length > 0) {
+        if (isTitulaire && students.length > 0) {
           const placeholders = students.map(() => '?').join(',');
           const studentMap = new Map(students.map((s) => [s.id, `${s.nom} ${s.prenom}`.trim()]));
           try {
@@ -1280,9 +1368,19 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
         return sendJson(req, res, 200, {
           ok: true,
+          isTitulaire,
           classe: cls || { id: classId, nom: 'Classe' },
           studentsCount: students.length,
-          studentsList: students,
+          studentsList: isTitulaire
+            ? students
+            : students.map((s) => ({
+                id: s.id,
+                registration_number: s.registration_number,
+                nom: s.nom,
+                postnom: s.postnom,
+                prenom: s.prenom,
+                sexe: s.sexe,
+              })),
           studentDocuments: studentDocs,
         });
       }

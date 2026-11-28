@@ -19,6 +19,10 @@ import {
   FolderOpen,
   Check,
   Ban,
+  UserCircle,
+  Mail,
+  Phone,
+  MoveHorizontal,
 } from 'lucide-react';
 import { lanRequest } from '../lanClient';
 import { MobileSelect, MobileSelectOption } from '../components/MobileSelect';
@@ -29,7 +33,20 @@ export type TeacherSection =
   | 'grades'
   | 'bulletins'
   | 'documents'
+  | 'profile'
   | 'permissions';
+
+interface TeacherProfile {
+  id: string;
+  nomComplet: string;
+  email: string;
+  telephone: string;
+  role: string;
+  matricule: string;
+  specialite: string;
+  classesAttribuees: string[];
+  matieresAttribuees: string[];
+}
 
 interface TeacherClass {
   id: string;
@@ -38,6 +55,7 @@ interface TeacherClass {
   option_code: string;
   salle: string;
   professeur_titulaire?: string;
+  isTitulaire?: boolean;
 }
 
 interface TeacherSubject {
@@ -172,11 +190,13 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   const [allCotes, setAllCotes] = useState<CoteItem[]>([]);
   const [permissions, setPermissions] = useState<PermissionItem[]>([]);
   const [assignedOnly, setAssignedOnly] = useState(false);
+  const [isTitulaireOfClass, setIsTitulaireOfClass] = useState(false);
+  const [teacherProfile, setTeacherProfile] = useState<TeacherProfile | null>(null);
   const [pendingUnlocksCount, setPendingUnlocksCount] = useState(0);
 
   const [selectedClassId, setSelectedClassId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
-  const [semesterView, setSemesterView] = useState<'ALL' | 'S1' | 'S2'>('S1');
+  const [semesterView, setSemesterView] = useState<'ALL' | 'S1' | 'S2'>('ALL');
   const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10));
 
   // Présences réalistes
@@ -219,7 +239,9 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       if (clsId) qs.set('classId', clsId);
       const res = await lanRequest<{
         assignedOnly: boolean;
+        isTitulaireOfClass: boolean;
         selectedClassId: string;
+        teacherProfile?: TeacherProfile;
         classes: TeacherClass[];
         subjects: TeacherSubject[];
         students: StudentItem[];
@@ -234,6 +256,8 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       setStudents(res.students || []);
       setAllCotes(res.existingCotes || []);
       setAssignedOnly(Boolean(res.assignedOnly));
+      setIsTitulaireOfClass(Boolean(res.isTitulaireOfClass));
+      if (res.teacherProfile) setTeacherProfile(res.teacherProfile);
       setPendingUnlocksCount(res.pendingUnlocksCount || 0);
       setPermissions(res.permissions || []);
 
@@ -280,9 +304,12 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     setCorrectionDrafts({});
   }, [draftStorageKey]);
 
-  // Charger bulletin
+  // Charger bulletin (uniquement si Titulaire principal ou Direction)
   useEffect(() => {
-    if (activeSection !== 'bulletins' || !selectedClassId || !selectedStudentId) return;
+    if (activeSection !== 'bulletins' || !selectedClassId || !selectedStudentId || !isTitulaireOfClass) {
+      setBulletin(null);
+      return;
+    }
     setBulletinLoading(true);
     lanRequest<BulletinData>(
       `/api/lan/teacher/bulletin?classId=${encodeURIComponent(selectedClassId)}&eleveId=${encodeURIComponent(selectedStudentId)}`
@@ -290,7 +317,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       .then(setBulletin)
       .catch(() => setBulletin(null))
       .finally(() => setBulletinLoading(false));
-  }, [activeSection, selectedClassId, selectedStudentId]);
+  }, [activeSection, selectedClassId, selectedStudentId, isTitulaireOfClass]);
 
   // Charger documents
   useEffect(() => {
@@ -645,6 +672,35 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       {/* 1. DASHBOARD ENSEIGNANT */}
       {activeSection === 'dashboard' && (
         <div className="space-y-3">
+          {/* Carte Profil Enseignant rapide */}
+          {teacherProfile && (
+            <button
+              type="button"
+              onClick={() => onNavigate('profile')}
+              className="w-full p-3.5 rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-600/20 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center font-black text-sm shrink-0">
+                  {teacherProfile.nomComplet
+                    .split(' ')
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((w) => w[0]?.toUpperCase())
+                    .join('') || 'EN'}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-black truncate">{teacherProfile.nomComplet}</p>
+                  <p className="text-[11px] text-indigo-100 truncate">
+                    {teacherProfile.specialite} · {classes.length} salle(s)
+                  </p>
+                </div>
+              </div>
+              <span className="px-2 py-1 rounded-lg bg-white/15 text-[10px] font-bold shrink-0">
+                {isTitulaireOfClass ? 'Titulaire' : 'Enseignant'}
+              </span>
+            </button>
+          )}
+
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
               <p className="text-[10px] font-bold uppercase text-slate-500">Mes élèves</p>
@@ -696,13 +752,18 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
             <button
               type="button"
               onClick={() => onNavigate('bulletins')}
-              className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-left space-y-1.5 active:scale-[0.98] transition"
+              className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-left space-y-1.5 active:scale-[0.98] transition relative"
             >
-              <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
-                <Award className="w-5 h-5" />
+              <div className="flex items-center justify-between">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
+                  <Award className="w-5 h-5" />
+                </div>
+                {!isTitulaireOfClass && <Lock className="w-3.5 h-3.5 text-slate-400" />}
               </div>
               <p className="text-xs font-black text-slate-900 dark:text-white">Bulletins scolaires</p>
-              <p className="text-[10px] text-slate-500">Relevés de vos élèves</p>
+              <p className="text-[10px] text-slate-500">
+                {isTitulaireOfClass ? 'Relevés de votre salle' : 'Titulaire principal uniquement'}
+              </p>
             </button>
             <button
               type="button"
@@ -941,25 +1002,49 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
             </div>
           </div>
 
-          {/* TABLEAU GRILLE EPST MULTI-COLONNES (IDENTIQUE DESKTOP) */}
+          {/* TABLEAU GRILLE EPST MULTI-COLONNES 100% SCROLLABLE HORIZONTALEMENT */}
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse">
+            <div className="px-3 py-1.5 bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+              <span className="flex items-center gap-1">
+                <MoveHorizontal className="w-3.5 h-3.5" />
+                Glisser horizontalement pour voir toutes les périodes & semestres
+              </span>
+              <span>{students.length} élève(s)</span>
+            </div>
+            <div
+              className="overflow-x-auto touch-pan-x"
+              style={{ WebkitOverflowScrolling: 'touch' }}
+            >
+              <table className={`w-full text-xs border-collapse ${!isMaternelle && semesterView === 'ALL' ? 'min-w-[820px]' : 'min-w-[460px]'}`}>
                 <thead>
                   <tr className="bg-slate-100 dark:bg-slate-800/90 text-[10px] uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
-                    <th className="sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 py-2.5 px-2.5 text-left font-black min-w-[140px] border-r border-slate-200 dark:border-slate-700">
+                    <th className="sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 py-2.5 px-2.5 text-left font-black min-w-[145px] border-r border-slate-200 dark:border-slate-700">
                       N° · Élève
                     </th>
                     {visiblePeriods.map((p) => (
-                      <th key={p.code} className="py-2 px-1 text-center font-black min-w-[58px]">
-                        <div>{p.label}</div>
-                        <div className="text-[9px] font-semibold text-slate-400">/{getMaxForPeriod(p)}</div>
-                      </th>
+                      <React.Fragment key={p.code}>
+                        <th className="py-2 px-1 text-center font-black min-w-[58px]">
+                          <div>{p.label}</div>
+                          <div className="text-[9px] font-semibold text-slate-400">/{getMaxForPeriod(p)}</div>
+                        </th>
+                        {!isMaternelle && p.code === 'EX1' && (
+                          <th className="py-2 px-1.5 text-center font-black min-w-[54px] bg-slate-200/70 dark:bg-slate-700/60 text-slate-700 dark:text-slate-200">
+                            <div>S1</div>
+                            <div className="text-[9px] font-semibold text-slate-500">/{baseMax * 2 + examMax}</div>
+                          </th>
+                        )}
+                        {!isMaternelle && p.code === 'EX2' && (
+                          <th className="py-2 px-1.5 text-center font-black min-w-[54px] bg-slate-200/70 dark:bg-slate-700/60 text-slate-700 dark:text-slate-200">
+                            <div>S2</div>
+                            <div className="text-[9px] font-semibold text-slate-500">/{baseMax * 2 + examMax}</div>
+                          </th>
+                        )}
+                      </React.Fragment>
                     ))}
-                    <th className="py-2 px-2 text-center font-black min-w-[56px] bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300">
+                    <th className="py-2 px-2 text-center font-black min-w-[60px] bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300">
                       TOT
                     </th>
-                    <th className="py-2 px-1.5 text-center font-black min-w-[44px]">%</th>
+                    <th className="py-2 px-1.5 text-center font-black min-w-[46px]">%</th>
                     <th className="py-2 px-1.5 text-center font-black min-w-[44px]">M.</th>
                   </tr>
                 </thead>
@@ -972,14 +1057,14 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                       <tr key={st.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                         {/* Colonne Élève fixe à gauche */}
                         <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 py-2 px-2.5 border-r border-slate-200/80 dark:border-slate-800">
-                          <p className="font-bold text-slate-900 dark:text-white truncate max-w-[145px]">
+                          <p className="font-bold text-slate-900 dark:text-white truncate max-w-[140px]">
                             <span className="text-slate-400 mr-1">{idx + 1}.</span>
                             {st.nom} {st.prenom}
                           </p>
                           <p className="text-[9px] text-slate-400 truncate">{st.registration_number || '—'}</p>
                         </td>
 
-                        {/* Cellules P1, P2, EX1, P3, P4, EX2 (ou T1, T2, T3) */}
+                        {/* Cellules P1, P2, EX1, [S1], P3, P4, EX2, [S2] */}
                         {visiblePeriods.map((p) => {
                           const key = `${st.id}::${p.code}`;
                           const saved = savedGridMap[key];
@@ -998,32 +1083,44 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                           const isFail = num !== null && num < max / 2;
 
                           return (
-                            <td key={p.code} className="py-1.5 px-1 text-center">
-                              <div className="relative inline-flex items-center justify-center">
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  disabled={isLocked && !correctionMode}
-                                  value={displayVal}
-                                  placeholder="—"
-                                  onChange={(e) => handleCellEdit(st.id, p, e.target.value)}
-                                  className={`w-12 h-8 text-center rounded-lg border text-xs font-black focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
-                                    isProposed
-                                      ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-500 text-amber-800 dark:text-amber-200'
-                                      : isLocked
-                                      ? 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-500'
-                                      : newCellDrafts[key] !== undefined
-                                      ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-400 text-indigo-700 dark:text-indigo-200'
-                                      : isFail
-                                      ? 'bg-rose-50/50 border-rose-300 text-rose-600'
-                                      : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white'
-                                  }`}
-                                />
-                                {isLocked && !correctionMode && (
-                                  <Lock className="w-2.5 h-2.5 text-slate-400 absolute -top-1 -right-1 bg-white dark:bg-slate-900 rounded-full" />
-                                )}
-                              </div>
-                            </td>
+                            <React.Fragment key={p.code}>
+                              <td className="py-1.5 px-1 text-center">
+                                <div className="relative inline-flex items-center justify-center">
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    disabled={isLocked && !correctionMode}
+                                    value={displayVal}
+                                    placeholder="—"
+                                    onChange={(e) => handleCellEdit(st.id, p, e.target.value)}
+                                    className={`w-12 h-8 text-center rounded-lg border text-xs font-black focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                                      isProposed
+                                        ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-500 text-amber-800 dark:text-amber-200'
+                                        : isLocked
+                                        ? 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-500'
+                                        : newCellDrafts[key] !== undefined
+                                        ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-400 text-indigo-700 dark:text-indigo-200'
+                                        : isFail
+                                        ? 'bg-rose-50/50 border-rose-300 text-rose-600'
+                                        : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white'
+                                    }`}
+                                  />
+                                  {isLocked && !correctionMode && (
+                                    <Lock className="w-2.5 h-2.5 text-slate-400 absolute -top-1 -right-1 bg-white dark:bg-slate-900 rounded-full" />
+                                  )}
+                                </div>
+                              </td>
+                              {!isMaternelle && p.code === 'EX1' && (
+                                <td className="py-2 px-1 text-center font-bold bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-200">
+                                  {totals.s1Max > 0 ? totals.s1 : '—'}
+                                </td>
+                              )}
+                              {!isMaternelle && p.code === 'EX2' && (
+                                <td className="py-2 px-1 text-center font-bold bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-200">
+                                  {totals.s2Max > 0 ? totals.s2 : '—'}
+                                </td>
+                              )}
+                            </React.Fragment>
                           );
                         })}
 
@@ -1102,8 +1199,21 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
         </div>
       )}
 
-      {/* 4. BULLETINS SCOLAIRES */}
+      {/* 4. BULLETINS SCOLAIRES (TITULAIRE PRINCIPAL UNIQUEMENT) */}
       {activeSection === 'bulletins' && (
+        !isTitulaireOfClass ? (
+          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 text-center space-y-2.5">
+            <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center mx-auto">
+              <Lock className="w-5 h-5" />
+            </div>
+            <h3 className="text-sm font-black text-slate-900 dark:text-white">
+              Consultation des bulletins restreinte
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Seul le <strong>titulaire principal</strong> de la salle <strong>{currentClass?.nom || ''}</strong> (ou la Direction) est autorisé à consulter les bulletins complets des élèves.
+            </p>
+          </div>
+        ) : (
         <div className="space-y-3">
           <MobileSelect
             label="Sélectionner un élève de votre salle"
@@ -1181,6 +1291,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
             </div>
           )}
         </div>
+        )
       )}
 
       {/* 5. DOCUMENTS & FICHES */}
@@ -1228,7 +1339,12 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
               Dossiers numériques élèves ({docsData?.studentDocuments.length || 0})
             </h3>
-            {!docsData?.studentDocuments.length ? (
+            {!isTitulaireOfClass ? (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs text-slate-500 flex items-center gap-2">
+                <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+                <span>Les dossiers confidentiels et contacts parents sont réservés au titulaire principal de la salle.</span>
+              </div>
+            ) : !docsData?.studentDocuments.length ? (
               <p className="text-xs text-slate-400 py-3 text-center">Aucun document numérisé attaché à cette salle.</p>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1248,6 +1364,93 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* 5b. MON PROFIL ENSEIGNANT */}
+      {activeSection === 'profile' && teacherProfile && (
+        <div className="space-y-3">
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-lg shrink-0">
+                {teacherProfile.nomComplet
+                  .split(' ')
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((w) => w[0]?.toUpperCase())
+                  .join('') || 'EN'}
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-black text-slate-900 dark:text-white truncate">
+                  {teacherProfile.nomComplet}
+                </h3>
+                <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                  {teacherProfile.role.replace(/_/g, ' ')} · {teacherProfile.specialite}
+                </p>
+                {teacherProfile.matricule && (
+                  <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                    Matricule : {teacherProfile.matricule}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 flex items-center gap-2 text-xs">
+                <Mail className="w-4 h-4 text-indigo-500 shrink-0" />
+                <span className="truncate text-slate-700 dark:text-slate-200">{teacherProfile.email || '—'}</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 flex items-center gap-2 text-xs">
+                <Phone className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span className="truncate text-slate-700 dark:text-slate-200">{teacherProfile.telephone || '—'}</span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                Mes salles attribuées ({classes.length})
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {classes.map((c) => (
+                  <span
+                    key={c.id}
+                    className={`px-2.5 py-1 rounded-xl text-xs font-bold border ${
+                      c.isTitulaire
+                        ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {c.nom} {c.isTitulaire ? '· Titulaire principal' : ''}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                Matières accessibles dans {currentClass?.nom || 'la salle'} ({subjects.length})
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {subjects.map((s) => (
+                  <span
+                    key={s.id}
+                    className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    {s.nom} (/{s.maxScore})
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('permissions')}
+            className="w-full py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-indigo-600 dark:text-indigo-400 flex items-center justify-center gap-2"
+          >
+            <UserCircle className="w-4 h-4" />
+            <span>Voir le détail de mes droits d'accès</span>
+          </button>
         </div>
       )}
 
