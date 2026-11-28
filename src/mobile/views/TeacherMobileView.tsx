@@ -31,7 +31,6 @@ export type TeacherSection =
   | 'dashboard'
   | 'attendance'
   | 'grades'
-  | 'bulletins'
   | 'documents'
   | 'profile'
   | 'permissions';
@@ -81,6 +80,8 @@ interface TeacherSubject {
   id: string;
   code: string;
   nom: string;
+  categorie?: string;
+  ordre?: number;
   maxScore: number;
   maxExamen?: number;
   cycleCode: string;
@@ -341,22 +342,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     setCorrectionDrafts({});
   }, [draftStorageKey]);
 
-  // Charger bulletin (uniquement si Titulaire principal ou Direction)
-  useEffect(() => {
-    if (activeSection !== 'bulletins' || !selectedClassId || !selectedStudentId || !isTitulaireOfClass) {
-      setBulletin(null);
-      return;
-    }
-    setBulletinLoading(true);
-    lanRequest<BulletinData>(
-      `/api/lan/teacher/bulletin?classId=${encodeURIComponent(selectedClassId)}&eleveId=${encodeURIComponent(selectedStudentId)}`
-    )
-      .then(setBulletin)
-      .catch(() => setBulletin(null))
-      .finally(() => setBulletinLoading(false));
-  }, [activeSection, selectedClassId, selectedStudentId, isTitulaireOfClass]);
-
-  // Charger documents
+  // Charger documents (les bulletins ne sont pas chargés sur l'interface enseignant mobile)
   useEffect(() => {
     if (activeSection !== 'documents' || !selectedClassId) return;
     lanRequest<DocumentsData>(`/api/lan/teacher/documents?classId=${encodeURIComponent(selectedClassId)}`)
@@ -440,16 +426,31 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     [classes]
   );
 
-  const subjectOptions: MobileSelectOption[] = useMemo(
-    () =>
-      subjects.map((s) => ({
+  const subjectOptions: MobileSelectOption[] = useMemo(() => {
+    const catLabels: Record<string, string> = {
+      LANGUES: 'Domaine des Langues',
+      SCIENCES_EXACTES: 'Mathématiques, Sciences & Technologie',
+      SCIENCES_HUMAINES: 'Univers Social & Environnement',
+      EVEIL_ART: 'Arts & Éveil',
+      PRATIQUE: 'Développement Personnel & Pratique',
+      RELIGIEUSE: 'Éducation Religieuse',
+      GENERAL: 'Cours Généraux',
+    };
+    const cotesCountBySubj: Record<string, number> = {};
+    for (const c of allCotes) {
+      if (c.matiere_id) cotesCountBySubj[c.matiere_id] = (cotesCountBySubj[c.matiere_id] || 0) + 1;
+    }
+    return subjects.map((s) => {
+      const cnt = cotesCountBySubj[s.id] || 0;
+      return {
         value: s.id,
         label: s.nom,
-        subtitle: s.code,
+        subtitle: cnt > 0 ? `${s.code} · ${cnt} cote(s) chargée(s)` : s.code,
         badge: `/${s.maxScore}`,
-      })),
-    [subjects]
-  );
+        group: catLabels[String(s.categorie || '').toUpperCase()] || 'Autres matières',
+      };
+    });
+  }, [subjects, allCotes]);
 
   const studentOptions: MobileSelectOption[] = useMemo(
     () =>
@@ -662,7 +663,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   return (
     <div className="p-3.5 pb-24 max-w-4xl mx-auto space-y-3">
       {/* Barre de sélection compacte de la salle affectée */}
-      <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2">
+      <div className="eco-card p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
@@ -810,51 +811,46 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
             <button
               type="button"
               onClick={() => onNavigate('attendance')}
-              className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-left space-y-1.5 active:scale-[0.98] transition"
+              className="eco-card p-3.5 text-left space-y-1.5 active:scale-[0.98] transition"
             >
-              <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center">
-                <UserCheck className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/12 text-emerald-600 flex items-center justify-center">
+                <UserCheck className="w-4 h-4" />
               </div>
-              <p className="text-xs font-black text-slate-900 dark:text-white">Registre de présence</p>
-              <p className="text-[10px] text-slate-500">Appel de la salle</p>
+              <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Registre de présence</p>
+              <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Appel quotidien de la salle</p>
             </button>
             <button
               type="button"
               onClick={() => onNavigate('grades')}
-              className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-left space-y-1.5 active:scale-[0.98] transition"
+              className="eco-card p-3.5 text-left space-y-1.5 active:scale-[0.98] transition"
             >
-              <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center">
-                <BookOpen className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-lg bg-indigo-500/12 text-indigo-600 flex items-center justify-center">
+                <BookOpen className="w-4 h-4" />
               </div>
-              <p className="text-xs font-black text-slate-900 dark:text-white">Grille de points EPST</p>
-              <p className="text-[10px] text-slate-500">P1 · P2 · EX1 · P3 · P4 · EX2</p>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('bulletins')}
-              className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-left space-y-1.5 active:scale-[0.98] transition relative"
-            >
-              <div className="flex items-center justify-between">
-                <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
-                  <Award className="w-5 h-5" />
-                </div>
-                {!isTitulaireOfClass && <Lock className="w-3.5 h-3.5 text-slate-400" />}
-              </div>
-              <p className="text-xs font-black text-slate-900 dark:text-white">Bulletins scolaires</p>
-              <p className="text-[10px] text-slate-500">
-                {isTitulaireOfClass ? 'Relevés de votre salle' : 'Titulaire principal uniquement'}
-              </p>
+              <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Grille de cotes EPST</p>
+              <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>P1 · P2 · EX1 · P3 · P4 · EX2</p>
             </button>
             <button
               type="button"
               onClick={() => onNavigate('documents')}
-              className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-left space-y-1.5 active:scale-[0.98] transition"
+              className="eco-card p-3.5 text-left space-y-1.5 active:scale-[0.98] transition"
             >
-              <div className="w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 flex items-center justify-center">
-                <FolderOpen className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-lg bg-sky-500/12 text-sky-600 flex items-center justify-center">
+                <FolderOpen className="w-4 h-4" />
               </div>
-              <p className="text-xs font-black text-slate-900 dark:text-white">Documents & Fiches</p>
-              <p className="text-[10px] text-slate-500">Liste nominative & dossiers</p>
+              <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Documents & Fiches</p>
+              <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Liste nominative & fiches élèves</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('profile')}
+              className="eco-card p-3.5 text-left space-y-1.5 active:scale-[0.98] transition"
+            >
+              <div className="w-8 h-8 rounded-lg bg-violet-500/12 text-violet-600 flex items-center justify-center">
+                <UserCircle className="w-4 h-4" />
+              </div>
+              <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Mon profil & droits</p>
+              <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Salles, cours & permissions</p>
             </button>
           </div>
         </div>
@@ -1083,7 +1079,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
           </div>
 
           {/* TABLEAU GRILLE EPST MULTI-COLONNES 100% SCROLLABLE HORIZONTALEMENT */}
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="eco-card overflow-hidden">
             <div className="px-3 py-1.5 bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
               <span className="flex items-center gap-1">
                 <MoveHorizontal className="w-3.5 h-3.5" />
@@ -1277,101 +1273,6 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
             </button>
           )}
         </div>
-      )}
-
-      {/* 4. BULLETINS SCOLAIRES (TITULAIRE PRINCIPAL UNIQUEMENT) */}
-      {activeSection === 'bulletins' && (
-        !isTitulaireOfClass ? (
-          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 text-center space-y-2.5">
-            <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center mx-auto">
-              <Lock className="w-5 h-5" />
-            </div>
-            <h3 className="text-sm font-black text-slate-900 dark:text-white">
-              Consultation des bulletins restreinte
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              Seul le <strong>titulaire principal</strong> de la salle <strong>{currentClass?.nom || ''}</strong> (ou la Direction) est autorisé à consulter les bulletins complets des élèves.
-            </p>
-          </div>
-        ) : (
-        <div className="space-y-3">
-          <MobileSelect
-            label="Sélectionner un élève de votre salle"
-            value={selectedStudentId}
-            options={studentOptions}
-            onChange={setSelectedStudentId}
-            placeholder="Choisir un élève..."
-            searchable
-            compact={false}
-            icon={<Award className="w-4 h-4" />}
-          />
-
-          {bulletinLoading ? (
-            <div className="p-6 text-center text-xs text-slate-500">Chargement du bulletin...</div>
-          ) : !bulletin ? (
-            <div className="p-6 text-center text-xs text-slate-500 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-              Sélectionnez un élève pour afficher son bulletin.
-            </div>
-          ) : (
-            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
-              <div className="p-4 bg-indigo-600 text-white flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-[10px] uppercase tracking-wider text-indigo-100 font-bold">
-                    {bulletin.school.schoolName} · {bulletin.school.activeSchoolYear?.nom || ''}
-                  </p>
-                  <p className="text-sm font-black mt-0.5">{bulletin.eleve.nomComplet}</p>
-                  <p className="text-[11px] text-indigo-100">
-                    {bulletin.classe.nom} · {bulletin.eleve.matricule || 'Sans matricule'}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="text-2xl font-black">{bulletin.summary.percentage}%</p>
-                  <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">
-                    {bulletin.summary.mention}
-                  </span>
-                </div>
-              </div>
-
-              {bulletin.lines.length === 0 ? (
-                <p className="p-6 text-center text-xs text-slate-500">Aucune cote enregistrée pour cet élève.</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 dark:bg-slate-800/60 text-[10px] uppercase text-slate-500 border-b border-slate-100 dark:border-slate-800">
-                        <th className="py-2 px-3 text-left font-black">Matière</th>
-                        <th className="py-2 px-1.5 text-center font-black">P1</th>
-                        <th className="py-2 px-1.5 text-center font-black">P2</th>
-                        <th className="py-2 px-1.5 text-center font-black">EX1</th>
-                        <th className="py-2 px-1.5 text-center font-black">P3</th>
-                        <th className="py-2 px-1.5 text-center font-black">P4</th>
-                        <th className="py-2 px-1.5 text-center font-black">EX2</th>
-                        <th className="py-2 px-3 text-right font-black">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {bulletin.lines.map((l) => (
-                        <tr key={l.matiereId}>
-                          <td className="py-2 px-3 font-semibold text-slate-800 dark:text-slate-100">{l.nom}</td>
-                          <td className="py-2 px-1.5 text-center text-slate-600 dark:text-slate-300">{l.p1 ?? '—'}</td>
-                          <td className="py-2 px-1.5 text-center text-slate-600 dark:text-slate-300">{l.p2 ?? '—'}</td>
-                          <td className="py-2 px-1.5 text-center text-slate-600 dark:text-slate-300">{l.ex1 ?? '—'}</td>
-                          <td className="py-2 px-1.5 text-center text-slate-600 dark:text-slate-300">{l.p3 ?? '—'}</td>
-                          <td className="py-2 px-1.5 text-center text-slate-600 dark:text-slate-300">{l.p4 ?? '—'}</td>
-                          <td className="py-2 px-1.5 text-center text-slate-600 dark:text-slate-300">{l.ex2 ?? '—'}</td>
-                          <td className="py-2 px-3 text-right font-black text-indigo-600 dark:text-indigo-400">
-                            {l.totalObtenu}/{l.totalMax}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-        )
       )}
 
       {/* 5. DOCUMENTS & FICHES */}

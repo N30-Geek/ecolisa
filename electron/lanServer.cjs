@@ -954,6 +954,8 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
               id: s.id,
               code: s.code,
               nom: s.nom,
+              categorie: s.categorie || d.categorie || 'GENERAL',
+              ordre: Number(d.ordre || 999),
               coefficient: s.coefficient || 1,
               maxScore: baseMax,
               maxExamen: Number(d.maxExamen || baseMax * 2),
@@ -961,7 +963,8 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
               optionCode: d.optionCode || '',
               enseignantId: d.enseignantId || '',
             };
-          });
+          })
+          .sort((a, b) => (a.ordre - b.ordre) || a.nom.localeCompare(b.nom));
 
         const isDirection = PROMOTER_ROLES.has(activeUser.role);
         if (isDirection) {
@@ -1239,11 +1242,18 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
             WHERE classe_id = ? AND date_jour = ?
           `).all(effectiveClassId, today);
 
-          existingCotes = db.prepare(`
-            SELECT id, eleve_id, matiere_id, periode, type, score, max_score, date_cote
-            FROM cotes
-            WHERE classe_id = ?
-          `).all(effectiveClassId);
+          // Charger TOUTES les cotes des élèves de cette salle (par eleve_id, toutes copies d'années confondues, la plus récente prioritaire)
+          if (fullStudents.length > 0) {
+            const stPh = fullStudents.map(() => '?').join(',');
+            existingCotes = db.prepare(`
+              SELECT id, eleve_id, matiere_id, classe_id, periode, type, score, max_score, date_cote
+              FROM cotes
+              WHERE eleve_id IN (${stPh})
+              ORDER BY COALESCE(date_cote, '') ASC, rowid ASC
+            `).all(...fullStudents.map((s) => s.id));
+          } else {
+            existingCotes = [];
+          }
 
           // Filtrage STRICT des matières selon le cycle et l'option de la classe active
           const classCycle = String(activeClass.cycle_id || '').toUpperCase();
@@ -1369,10 +1379,10 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
       }
 
-      // ── 6d. BULLETIN D'UN ÉLÈVE (ENSEIGNANT / DIRECTION) ───────────────────
+      // ── 6d. BULLETIN (DÉSACTIVÉ POUR LES ENSEIGNANTS SUR MOBILE — DIRECTION UNIQUEMENT)
       if (req.method === 'GET' && pathname === '/api/lan/teacher/bulletin') {
-        if (!TEACHER_ROLES.has(user.role)) {
-          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        if (!PROMOTER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'La consultation des bulletins n’est pas activée sur l’interface enseignant.' });
         }
         const classId = urlObj.searchParams.get('classId') || '';
         const eleveId = urlObj.searchParams.get('eleveId') || '';
@@ -1669,7 +1679,8 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         const today = new Date().toISOString().slice(0, 10);
         const findExisting = db.prepare(`
           SELECT id, score, data_json FROM cotes
-          WHERE eleve_id = ? AND matiere_id = ? AND classe_id = ? AND periode = ?
+          WHERE eleve_id = ? AND matiere_id = ? AND periode = ?
+          ORDER BY COALESCE(date_cote, '') DESC, rowid DESC
           LIMIT 1
         `);
         const insertCote = db.prepare(`
@@ -1693,7 +1704,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
             const numScore = Number(entry.score);
             if (Number.isNaN(numScore) || numScore < 0 || numScore > maxScore) continue;
 
-            const existing = findExisting.get(entry.eleveId, matiereId, classId, periode);
+            const existing = findExisting.get(entry.eleveId, matiereId, periode);
             if (existing) {
               if (!canModifyExisting && Number(existing.score) !== numScore) {
                 // PROTECTION STRICTE : cote déjà enregistrée verrouillée pour l'enseignant
