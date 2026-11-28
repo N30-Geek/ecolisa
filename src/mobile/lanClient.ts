@@ -134,10 +134,45 @@ export async function probeServer(baseUrl: string, timeoutMs = 1800): Promise<Di
   }
 }
 
+async function runNativeUdpDiscovery(): Promise<{ found: boolean; baseUrl?: string; localIps: string[] }> {
+  try {
+    const cap = (window as any)?.Capacitor;
+    const plugin = cap?.Plugins?.EcolisaDiscovery;
+    if (!plugin || typeof plugin.discover !== 'function') {
+      return { found: false, localIps: [] };
+    }
+    const res = await plugin.discover();
+    return {
+      found: Boolean(res?.found && res?.baseUrl),
+      baseUrl: res?.baseUrl || undefined,
+      localIps: Array.isArray(res?.localIps) ? res.localIps : [],
+    };
+  } catch {
+    return { found: false, localIps: [] };
+  }
+}
+
+async function scanSubnetPrefix(prefix: string, timeoutMs = 450): Promise<DiscoveredServer | null> {
+  // Scanner le sous-réseau /24 par lots parallèles de 32 IP (rapide et fluide sur mobile)
+  const ips: string[] = [];
+  for (let i = 1; i <= 254; i++) {
+    ips.push(`http://${prefix}.${i}:${LAN_PORT}`);
+  }
+  const batchSize = 32;
+  for (let start = 0; start < ips.length; start += batchSize) {
+    const batch = ips.slice(start, start + batchSize);
+    const results = await Promise.all(batch.map((u) => probeServer(u, timeoutMs)));
+    const hit = results.find((r) => r !== null);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 /**
- * Découverte automatique du PC central Ecolisa sur le réseau local (Wi-Fi ou Hotspot Android).
- * Teste d'abord : l'origine courante (si ouvert depuis le navigateur), la dernière IP connue,
- * puis les passerelles fréquentes Android Hotspot / Windows Hotspot / Wi-Fi local.
+ * Découverte automatique 3 niveaux du PC central Ecolisa (ecolisa.local) :
+ * 1. Découverte UDP native Android (port 47822 -> < 100ms sur n'importe quel Wi-Fi ou Hotspot)
+ * 2. Résolution directe mDNS (ecolisa.local:47821), dernière IP connue et passerelles courantes
+ * 3. Scan rapide du sous-réseau exact du téléphone (ex: 10.27.50.x / 192.168.43.x / 192.168.1.x)
  */
 export async function discoverLanServer(manualInput?: string): Promise<DiscoveredServer | null> {
   if (manualInput && manualInput.trim()) {
@@ -148,12 +183,20 @@ export async function discoverLanServer(manualInput?: string): Promise<Discovere
     return found;
   }
 
-  const candidates = new Set<string>();
+  // Niveau 1 : Découverte UDP native Capacitor Android (< 100ms)
+  const nativeRes = await runNativeUdpDiscovery();
+  if (nativeRes.found && nativeRes.baseUrl) {
+    const verified = await probeServer(nativeRes.baseUrl, 2200);
+    if (verified) {
+      saveServerUrl(verified.baseUrl);
+      return verified;
+    }
+  }
 
-  // 0. Priorité absolue : nom de domaine local fixe DNS/mDNS (ecolisa.local)
+  // Niveau 2 : mDNS ecolisa.local + origine HTTP + dernière IP + passerelles Hotspot/Wi-Fi
+  const candidates = new Set<string>();
   candidates.add(LAN_DOMAIN_URL);
 
-  // 1. Si l'app est servie directement par le PC LAN dans un navigateur mobile
   if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
     const host = window.location.hostname;
     if (host && host !== 'localhost' && host !== '127.0.0.1') {
@@ -163,16 +206,12 @@ export async function discoverLanServer(manualInput?: string): Promise<Discovere
     }
   }
 
-  // 2. Dernier serveur connu
   const saved = getSavedServerUrl();
   if (saved) candidates.add(saved);
 
-  // 3. Localhost (utile pour tests émulateur / dev)
   candidates.add(`http://127.0.0.1:${LAN_PORT}`);
-  // Emulateur Android Studio -> hôte PC
   candidates.add(`http://10.0.2.2:${LAN_PORT}`);
 
-  // 4. Plages fréquentes Point d'accès Android (192.168.43.x), Windows Hotspot (192.168.137.x), iOS (172.20.10.x)
   const commonHosts = [
     '192.168.43.1',
     '192.168.137.1',
@@ -184,9 +223,8 @@ export async function discoverLanServer(manualInput?: string): Promise<Discovere
     candidates.add(`http://${h}:${LAN_PORT}`);
   }
 
-  // Tester les candidats prioritaires en parallèle
   const results = await Promise.all(
-    Array.from(candidates).map((url) => probeServer(url, 1800))
+    Array.from(candidates).map((url) => probeServer(url, 1500))
   );
   const directHit = results.find((r) => r !== null);
   if (directHit) {
@@ -194,24 +232,26 @@ export async function discoverLanServer(manualInput?: string): Promise<Discovere
     return directHit;
   }
 
-  // 5. Si le dernier serveur connu avait un sous-réseau (ex: 192.168.43.x), scanner rapidement .2..30 et .100..130
+  // Niveau 3 : Scan du sous-réseau exact du téléphone (détecté par Android) ou du dernier serveur connu
+  const prefixesToScan = new Set<string>();
+  for (const ip of nativeRes.localIps) {
+    const parts = ip.split('.');
+    if (parts.length === 4) prefixesToScan.add(`${parts[0]}.${parts[1]}.${parts[2]}`);
+  }
   if (saved) {
     try {
       const host = new URL(saved).hostname;
       const parts = host.split('.');
-      if (parts.length === 4) {
-        const prefix = `${parts[0]}.${parts[1]}.${parts[2]}`;
-        const scanIps: string[] = [];
-        for (let i = 2; i <= 25; i++) scanIps.push(`http://${prefix}.${i}:${LAN_PORT}`);
-        for (let i = 100; i <= 125; i++) scanIps.push(`http://${prefix}.${i}:${LAN_PORT}`);
-        const scanResults = await Promise.all(scanIps.map((u) => probeServer(u, 1100)));
-        const hit = scanResults.find((r) => r !== null);
-        if (hit) {
-          saveServerUrl(hit.baseUrl);
-          return hit;
-        }
-      }
+      if (parts.length === 4) prefixesToScan.add(`${parts[0]}.${parts[1]}.${parts[2]}`);
     } catch {}
+  }
+
+  for (const prefix of prefixesToScan) {
+    const hit = await scanSubnetPrefix(prefix, 450);
+    if (hit) {
+      saveServerUrl(hit.baseUrl);
+      return hit;
+    }
   }
 
   return null;

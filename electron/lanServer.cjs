@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 
 const DEFAULT_LAN_PORT = 47821;
+const DISCOVERY_UDP_PORT = 47822;
 const MDNS_ADDR = '224.0.0.251';
 const MDNS_PORT = 5353;
 const DEFAULT_DOMAIN = 'ecolisa.local';
@@ -146,22 +147,54 @@ function buildMdnsAResponse(domainName, ipv4) {
   return Buffer.concat([header, nameBuf, tail]);
 }
 
-function startMdnsResponder(getDomains, getPrimaryIp) {
+function startMdnsResponder(getDomains, getAllIps) {
   let socket = null;
   let announceTimer = null;
   let active = false;
+  let joinedIps = new Set();
+  let lastIpSignature = '';
+
+  const getPrimaryIp = () => {
+    const list = getAllIps();
+    return list[0]?.address || '127.0.0.1';
+  };
+
+  const syncMemberships = () => {
+    if (!socket || !active) return;
+    const list = getAllIps();
+    const currentSet = new Set(list.map((x) => x.address));
+    const sig = Array.from(currentSet).sort().join(',');
+    for (const ip of currentSet) {
+      if (!joinedIps.has(ip)) {
+        try {
+          socket.addMembership(MDNS_ADDR, ip);
+          joinedIps.add(ip);
+        } catch {}
+      }
+    }
+    if (sig !== lastIpSignature) {
+      lastIpSignature = sig;
+      console.log(`[ECOLISA mDNS] Interfaces Wi-Fi/LAN mises à jour : ${sig || 'aucune'} -> ${getDomains().join(', ')}`);
+      announce();
+    }
+  };
 
   const announce = () => {
     if (!socket || !active) return;
-    const ip = getPrimaryIp();
-    if (!ip || ip === '127.0.0.1') return;
+    const ips = getAllIps();
+    if (!ips.length) return;
     const domains = getDomains();
-    for (const d of domains) {
-      const pkt = buildMdnsAResponse(d, ip);
-      if (pkt) {
-        try {
-          socket.send(pkt, 0, pkt.length, MDNS_PORT, MDNS_ADDR);
-        } catch {}
+    for (const ipObj of ips) {
+      for (const d of domains) {
+        const pkt = buildMdnsAResponse(d, ipObj.address);
+        if (pkt) {
+          try {
+            socket.setMulticastInterface(ipObj.address);
+          } catch {}
+          try {
+            socket.send(pkt, 0, pkt.length, MDNS_PORT, MDNS_ADDR);
+          } catch {}
+        }
       }
     }
   };
@@ -173,28 +206,36 @@ function startMdnsResponder(getDomains, getPrimaryIp) {
       active = false;
     });
 
-    socket.on('message', (msg) => {
+    socket.on('message', (msg, rinfo) => {
       if (msg.length < 12) return;
       const flags = msg.readUInt16BE(2);
-      // Ignorer les réponses (bit QR = 1)
       if ((flags & 0x8000) !== 0) return;
       const qdCount = msg.readUInt16BE(4);
       if (qdCount === 0) return;
 
-      const ip = getPrimaryIp();
-      if (!ip || ip === '127.0.0.1') return;
+      const ips = getAllIps();
+      if (!ips.length) return;
+      // Choisir l'IP sur le même sous-réseau /24 que le téléphone qui interroge !
+      const remotePrefix = String(rinfo?.address || '').split('.').slice(0, 3).join('.');
+      const matchedIp = ips.find((x) => x.address.startsWith(`${remotePrefix}.`))?.address || ips[0].address;
 
       const allowed = new Set(getDomains().map((d) => d.toLowerCase()));
       let offset = 12;
       for (let i = 0; i < qdCount && offset < msg.length; i++) {
         const { name, nextOffset } = parseDnsQuestionName(msg, offset);
-        offset = nextOffset + 4; // QTYPE (2) + QCLASS (2)
+        offset = nextOffset + 4;
         if (allowed.has(name)) {
-          const pkt = buildMdnsAResponse(name, ip);
+          const pkt = buildMdnsAResponse(name, matchedIp);
           if (pkt) {
             try {
               socket.send(pkt, 0, pkt.length, MDNS_PORT, MDNS_ADDR);
             } catch {}
+            // Réponse unicast directe au demandeur (plus fiable sur certains routeurs/hotspots)
+            if (rinfo && rinfo.address && rinfo.port) {
+              try {
+                socket.send(pkt, 0, pkt.length, rinfo.port, rinfo.address);
+              } catch {}
+            }
           }
         }
       }
@@ -202,12 +243,16 @@ function startMdnsResponder(getDomains, getPrimaryIp) {
 
     socket.bind(MDNS_PORT, () => {
       try {
-        socket.addMembership(MDNS_ADDR);
+        try { socket.addMembership(MDNS_ADDR); } catch {}
         socket.setMulticastTTL(255);
         socket.setMulticastLoopback(true);
         active = true;
+        syncMemberships();
         announce();
-        announceTimer = setInterval(announce, 15000);
+        announceTimer = setInterval(() => {
+          syncMemberships();
+          announce();
+        }, 5000);
         if (announceTimer.unref) announceTimer.unref();
         console.log(`[ECOLISA mDNS] Domaine local actif : ${getDomains().join(', ')} -> ${getPrimaryIp()}`);
       } catch (err) {
@@ -226,6 +271,66 @@ function startMdnsResponder(getDomains, getPrimaryIp) {
       try {
         if (socket) socket.close();
       } catch {}
+      active = false;
+    },
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  RÉPONDEUR UDP DÉCOUVERTE INSTANTANÉE (PORT 47822) POUR APK ANDROID
+//  Répond instantanément (< 20ms) à "ECOLISA_DISCOVER" sur n'importe quel Wi-Fi
+//  ou Hotspot Android et associe ecolisa.local à l'IP exacte du même sous-réseau.
+// ─────────────────────────────────────────────────────────────────────────────
+function startUdpDiscoveryResponder({ getAllIps, getSchoolName, port = DEFAULT_LAN_PORT }) {
+  let udpSock = null;
+  let active = false;
+
+  try {
+    udpSock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    udpSock.on('error', (err) => {
+      console.warn('[ECOLISA UDP Discovery] Erreur:', err.message);
+      active = false;
+    });
+
+    udpSock.on('message', (msg, rinfo) => {
+      const text = msg.toString('utf8').trim();
+      if (!text.startsWith('ECOLISA_DISCOVER')) return;
+
+      const ips = getAllIps();
+      if (!ips.length) return;
+      const remotePrefix = String(rinfo?.address || '').split('.').slice(0, 3).join('.');
+      const matchedIp = ips.find((x) => x.address.startsWith(`${remotePrefix}.`))?.address || ips[0].address;
+
+      const payload = JSON.stringify({
+        app: 'ECOLISA',
+        domain: DEFAULT_DOMAIN,
+        ip: matchedIp,
+        port,
+        baseUrl: `http://${matchedIp}:${port}`,
+        schoolName: getSchoolName(),
+        hostname: os.hostname(),
+      });
+      const buf = Buffer.from(payload, 'utf8');
+      try {
+        udpSock.send(buf, 0, buf.length, rinfo.port, rinfo.address);
+      } catch {}
+    });
+
+    udpSock.bind(DISCOVERY_UDP_PORT, '0.0.0.0', () => {
+      try {
+        udpSock.setBroadcast(true);
+      } catch {}
+      active = true;
+      console.log(`[ECOLISA UDP Discovery] Écoute permanente active sur UDP :${DISCOVERY_UDP_PORT} (ecolisa.local auto-résolution)`);
+    });
+  } catch (err) {
+    console.warn('[ECOLISA UDP Discovery] Impossible de démarrer:', err.message);
+  }
+
+  return {
+    isActive: () => active,
+    stop: () => {
+      try { if (udpSock) udpSock.close(); } catch {}
       active = false;
     },
   };
@@ -363,9 +468,11 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
     return schoolSlug === DEFAULT_DOMAIN ? [DEFAULT_DOMAIN] : [DEFAULT_DOMAIN, schoolSlug];
   };
 
-  const mdns = startMdnsResponder(getDomainNames, () => {
-    const ips = getLocalIPv4Addresses();
-    return ips[0]?.address || '127.0.0.1';
+  const mdns = startMdnsResponder(getDomainNames, getLocalIPv4Addresses);
+  const udpDiscovery = startUdpDiscoveryResponder({
+    getAllIps: getLocalIPv4Addresses,
+    getSchoolName: () => getSchoolSummary(getDb ? getDb() : null).schoolName,
+    port,
   });
 
   function pruneExpiredSessions() {
@@ -2034,6 +2141,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
     stop: () => {
       clearInterval(pruneTimer);
       mdns.stop();
+      udpDiscovery.stop();
       activeSessions.clear();
       try {
         server.close();

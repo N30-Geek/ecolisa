@@ -167,6 +167,15 @@ export const MobileApp: React.FC = () => {
     runDiscovery();
   }, [runDiscovery]);
 
+  // Recherche automatique continue (toutes les 8s) tant que le serveur ecolisa.local n'est pas encore trouvé
+  useEffect(() => {
+    if (user || server || discovering) return;
+    const timer = setInterval(() => {
+      runDiscovery();
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [user, server, discovering, runDiscovery]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetUrl = server?.baseUrl || manualHost.trim() || LAN_DOMAIN_URL;
