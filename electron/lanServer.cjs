@@ -2218,6 +2218,173 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         return sendJson(req, res, 200, { ok: true, evaluation: dataObj });
       }
 
+      // Helper : attribuer automatiquement les points d'une évaluation corrigée et retenue dans la grille de la période
+      // (UNIQUEMENT pour les élèves dont la cote de la période n'est pas encore remplie)
+      const attributeEvaluationToPeriodGrid = (row, d, scope, targetPeriod) => {
+        const notesObj = d.notes && typeof d.notes === 'object' ? d.notes : {};
+        const noteEntries = Object.entries(notesObj).filter(([, v]) => v !== '' && v !== null && !Number.isNaN(Number(v)));
+        if (!d.integreeRegistre || noteEntries.length === 0) {
+          return { attributedCount: 0, skippedExisting: 0 };
+        }
+        const sub = scope.subjects.find((s) => s.id === row.matiere_id);
+        const isExamPeriod = String(targetPeriod || '').toUpperCase().startsWith('EX');
+        const periodMax = isExamPeriod
+          ? Number(sub?.maxExamen || (sub?.maxScore || 20) * 2)
+          : Number(sub?.maxScore || 20);
+        const evalMax = Math.max(1, Number(d.maxPoints || periodMax));
+        const todayDate = new Date().toISOString().slice(0, 10);
+
+        const existingPeriodRows = db
+          .prepare('SELECT eleve_id, data_json FROM cotes WHERE matiere_id = ? AND periode = ?')
+          .all(row.matiere_id, targetPeriod);
+        const alreadyFilledEleves = new Set();
+        for (const r of existingPeriodRows) {
+          const rd = safeJsonParse(r.data_json, {});
+          // Une cote officielle de grille de période n'a pas d'evaluationId
+          if (!rd.evaluationId) {
+            alreadyFilledEleves.add(r.eleve_id);
+          }
+        }
+
+        const insertPeriodCote = db.prepare(`
+          INSERT INTO cotes (id, eleve_id, matiere_id, classe_id, periode, type, score, max_score, date_cote, data_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+
+        let attributedCount = 0;
+        let skippedExisting = 0;
+        const txAttr = db.transaction(() => {
+          for (const [elId, rawVal] of noteEntries) {
+            if (alreadyFilledEleves.has(elId)) {
+              skippedExisting += 1;
+              continue;
+            }
+            const rawNum = Number(rawVal);
+            const scaled = Math.min(periodMax, Math.max(0, Math.round((rawNum / evalMax) * periodMax * 10) / 10));
+            const cid = `cote_auto_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+            insertPeriodCote.run(
+              cid,
+              elId,
+              row.matiere_id,
+              row.classe_id,
+              targetPeriod,
+              isExamPeriod ? 'EXAMEN' : 'INTERROGATION',
+              scaled,
+              periodMax,
+              todayDate,
+              JSON.stringify({
+                source: 'AUTO_EVALUATION',
+                fromEvaluationId: row.id,
+                fromEvaluationTitre: d.titre || 'Évaluation',
+                createdBy: userDisplayName,
+                createdAt: new Date().toISOString(),
+              })
+            );
+            attributedCount += 1;
+          }
+        });
+        txAttr();
+
+        if (attributedCount > 0) {
+          writeAudit(db, {
+            userId: user.id,
+            userNom: userDisplayName,
+            userRole: user.role,
+            action: 'ATTRIBUTION_AUTO_PERIODE',
+            module: 'COTATION',
+            entite: 'CotesPeriode',
+            entiteId: row.id,
+            details: {
+              titre: d.titre || 'Évaluation',
+              matiere: d.nomMatiere || '',
+              classe: d.nomClasse || '',
+              periode: targetPeriod,
+              attributedCount,
+              skippedExisting,
+            },
+            ip,
+          });
+          emitSync('cotes', 'auto_attributed', { classId: row.classe_id, periode: targetPeriod, attributedCount });
+        }
+
+        return { attributedCount, skippedExisting };
+      };
+
+      // ── 6h-bis. MODIFIER UNE ÉVALUATION (UNIQUEMENT AVANT CORRECTION) ──────
+      if (req.method === 'POST' && pathname === '/api/lan/teacher/evaluations/update') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+        const body = await readJsonBody(req);
+        const evaluationId = String(body.evaluationId || '');
+        if (!evaluationId) return sendJson(req, res, 400, { ok: false, error: 'evaluationId requis.' });
+
+        const row = db.prepare('SELECT * FROM epreuves WHERE id = ?').get(evaluationId);
+        if (!row) return sendJson(req, res, 404, { ok: false, error: 'Évaluation introuvable.' });
+
+        const scope = resolveTeacherScope(db, user);
+        if (!scope.isDirection && !scope.allowedClassIds.has(row.classe_id)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+
+        const d = safeJsonParse(row.data_json, {});
+        const alreadyCorrected =
+          ['CORRIGEE', 'PUBLIEE'].includes(String(row.statut || d.statut || '').toUpperCase()) ||
+          Object.keys(d.notes || {}).length > 0;
+        if (alreadyCorrected && !scope.isDirection) {
+          return sendJson(req, res, 403, {
+            ok: false,
+            error: 'Cette évaluation est déjà corrigée et verrouillée : toute modification est impossible.',
+          });
+        }
+
+        const titre = String(body.titre || d.titre || '').trim();
+        if (!titre) return sendJson(req, res, 400, { ok: false, error: 'Titre requis.' });
+        const storageType = normalizeEvalTypeForStorage(body.type || d.type);
+        const storageStatut = normalizeEvalStatusForStorage(body.statut || d.statut || 'PLANIFIEE');
+        const nextPeriode = String(body.periode || row.periode || d.periode || 'P1').toUpperCase();
+        const nextDate = String(body.dateEpreuve || row.date_epreuve || d.dateEpreuve || '');
+        const nextMax = Math.max(1, Number(body.maxPoints || d.maxPoints || 10));
+
+        const updatedObj = {
+          ...d,
+          titre,
+          type: storageType,
+          periode: nextPeriode,
+          statut: storageStatut,
+          dateEmission: body.dateEmission !== undefined ? String(body.dateEmission || '') : d.dateEmission,
+          dateEpreuve: nextDate,
+          dateRemise: body.dateRemise !== undefined ? (String(body.dateRemise || '') || undefined) : d.dateRemise,
+          dateDerogation: body.dateDerogation !== undefined ? (String(body.dateDerogation || '') || undefined) : d.dateDerogation,
+          maxPoints: nextMax,
+          remarques: body.remarques !== undefined ? String(body.remarques || '').trim() : d.remarques,
+          updatedAt: new Date().toISOString(),
+        };
+
+        db.prepare('UPDATE epreuves SET periode = ?, statut = ?, date_epreuve = ?, data_json = ? WHERE id = ?').run(
+          nextPeriode,
+          storageStatut,
+          nextDate,
+          JSON.stringify(updatedObj),
+          evaluationId
+        );
+
+        writeAudit(db, {
+          userId: user.id,
+          userNom: userDisplayName,
+          userRole: user.role,
+          action: 'MODIFICATION_EVALUATION',
+          module: 'PEDAGOGIE',
+          entite: 'EpreuveScolaire',
+          entiteId: evaluationId,
+          details: { titre, type: storageType, periode: nextPeriode, maxPoints: nextMax, canal: 'MOBILE_LAN' },
+          ip,
+        });
+
+        emitSync('epreuves', 'updated', { id: evaluationId, classId: row.classe_id });
+        return sendJson(req, res, 200, { ok: true, evaluation: updatedObj });
+      }
+
       if (req.method === 'POST' && pathname === '/api/lan/teacher/evaluations/scores') {
         if (!TEACHER_ROLES.has(user.role)) {
           return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
@@ -2236,6 +2403,15 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         }
 
         const d = safeJsonParse(row.data_json, {});
+        const alreadyCorrected =
+          ['CORRIGEE', 'PUBLIEE'].includes(String(row.statut || d.statut || '').toUpperCase()) &&
+          Object.keys(d.notes || {}).length > 0;
+        if (alreadyCorrected && !scope.isDirection) {
+          return sendJson(req, res, 403, {
+            ok: false,
+            error: 'Cette évaluation est déjà corrigée et verrouillée : modification impossible.',
+          });
+        }
         const maxPoints = Number(d.maxPoints || 10);
         const cleanNotes = { ...(d.notes || {}) };
         let count = 0;
@@ -2331,15 +2507,25 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
 
         emitSync('epreuves', 'scores_updated', { id: evaluationId, classId: row.classe_id, count });
+        // Si l'évaluation est déjà retenue pour la période, attribuer automatiquement les points dans la grille (cellules vides uniquement)
+        const attr = attributeEvaluationToPeriodGrid(row, d, scope, row.periode || d.periode || 'P1');
         pushNotification(db, {
           severity: 'info',
           category: 'PEDAGOGIE',
           title: 'Évaluation corrigée',
-          message: `${userDisplayName} a encodé ${count} note(s) pour « ${d.titre || 'Évaluation'} ».`,
+          message: `${userDisplayName} a encodé ${count} note(s) pour « ${d.titre || 'Évaluation'} »${
+            attr.attributedCount > 0 ? ` (${attr.attributedCount} attribuée(s) en ${row.periode || d.periode || 'P1'})` : ''
+          }.`,
           targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES'],
           actorNom: userDisplayName,
         });
-        return sendJson(req, res, 200, { ok: true, saved: count, statut: nextStatut });
+        return sendJson(req, res, 200, {
+          ok: true,
+          saved: count,
+          statut: nextStatut,
+          attributedCount: attr.attributedCount,
+          skippedExisting: attr.skippedExisting,
+        });
       }
 
       // ── 6i. SÉLECTION DES ÉVALUATIONS COMPTABILISÉES POUR LA PÉRIODE (TRACÉ) ──
@@ -2403,8 +2589,20 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           details: { evaluationId, periode: targetPeriod, classe: d.nomClasse, matiere: d.nomMatiere },
         });
 
-        emitSync('epreuves', 'period_toggled', { id: evaluationId, includeInPeriod, targetPeriod });
-        return sendJson(req, res, 200, { ok: true, evaluationId, integreeRegistre: includeInPeriod, periode: targetPeriod });
+        // Si retenue pour la période et déjà corrigée, attribuer automatiquement les points dans la grille de la période (uniquement si non encore remplis)
+        const attr = includeInPeriod
+          ? attributeEvaluationToPeriodGrid(row, d, scope, targetPeriod)
+          : { attributedCount: 0, skippedExisting: 0 };
+
+        emitSync('epreuves', 'period_toggled', { id: evaluationId, includeInPeriod, targetPeriod, ...attr });
+        return sendJson(req, res, 200, {
+          ok: true,
+          evaluationId,
+          integreeRegistre: includeInPeriod,
+          periode: targetPeriod,
+          attributedCount: attr.attributedCount,
+          skippedExisting: attr.skippedExisting,
+        });
       }
 
       // ── 6d. BULLETIN (DÉSACTIVÉ POUR LES ENSEIGNANTS SUR MOBILE — DIRECTION UNIQUEMENT)

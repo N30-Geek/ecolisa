@@ -27,6 +27,7 @@ import {
   ChevronRight,
   ClipboardList,
   Plus,
+  Edit3,
 } from 'lucide-react';
 import { lanRequest } from '../lanClient';
 import {
@@ -263,6 +264,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   const [evalsLoading, setEvalsLoading] = useState(false);
   const [evalFilter, setEvalFilter] = useState<'ALL' | EvalCategory>('ALL');
   const [showNewEvalModal, setShowNewEvalModal] = useState(false);
+  const [editingEvalId, setEditingEvalId] = useState<string | null>(null);
   const [newEvalTitre, setNewEvalTitre] = useState('');
   const [newEvalType, setNewEvalType] = useState<EvalCategory>('INTERROGATION');
   const [newEvalPeriode, setNewEvalPeriode] = useState('P1');
@@ -455,6 +457,23 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     }
   }, [activeSection, selectedClassId, loadEvaluations]);
 
+  const openEditEvalModal = (e: React.MouseEvent, ev: EvaluationItem) => {
+    e.stopPropagation();
+    setEditingEvalId(ev.id);
+    setNewEvalTitre(ev.titre);
+    setNewEvalType(ev.type);
+    setNewEvalMatiereId(ev.matiereId);
+    setNewEvalPeriode(ev.periode);
+    setNewEvalStatut(ev.statut);
+    setNewEvalDateEmission(ev.dateEmission || ev.dateEpreuve || today);
+    setNewEvalDate(ev.dateEpreuve || today);
+    setNewEvalDateRemise(ev.dateRemise || '');
+    setNewEvalDateDerogation(ev.dateDerogation || '');
+    setNewEvalMax(String(ev.maxPoints || 10));
+    setNewEvalRemarques(ev.remarques || '');
+    setShowNewEvalModal(true);
+  };
+
   const handleCreateEvaluation = async (e: React.FormEvent) => {
     e.preventDefault();
     const matId = newEvalMatiereId || selectedSubjectId || subjects[0]?.id || '';
@@ -462,6 +481,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     setSaving(true);
     setFeedback(null);
     const payload = {
+      ...(editingEvalId ? { evaluationId: editingEvalId } : {}),
       classId: selectedClassId,
       matiereId: matId,
       titre: newEvalTitre.trim(),
@@ -475,33 +495,55 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       maxPoints: Number(newEvalMax) || 10,
       remarques: newEvalRemarques.trim(),
     };
+    const endpoint = editingEvalId ? '/api/lan/teacher/evaluations/update' : '/api/lan/teacher/evaluations';
 
     const queueOfflineEval = () => {
-      enqueueOfflineAction('/api/lan/teacher/evaluations', payload, `Épreuve : ${payload.titre}`);
+      enqueueOfflineAction(endpoint, payload, `${editingEvalId ? 'Modif.' : 'Épreuve'} : ${payload.titre}`);
       const subObj = subjects.find((s) => s.id === matId);
-      const localEval: EvaluationItem = {
-        id: `local_epr_${Date.now()}`,
-        classeId: selectedClassId,
-        matiereId: matId,
-        nomMatiere: subObj?.nom || 'Matière',
-        titre: payload.titre,
-        type: payload.type,
-        periode: payload.periode,
-        dateEmission: payload.dateEmission,
-        dateEpreuve: payload.dateEpreuve,
-        dateRemise: payload.dateRemise,
-        dateDerogation: payload.dateDerogation,
-        maxPoints: payload.maxPoints,
-        statut: payload.statut,
-        remarques: payload.remarques,
-        notes: {},
-        stats: { gradedCount: 0, passCount: 0, passRate: null, avgScore: null },
-      };
-      const updated = [localEval, ...evaluations];
+      const updated = editingEvalId
+        ? evaluations.map((ev) =>
+            ev.id === editingEvalId
+              ? {
+                  ...ev,
+                  titre: payload.titre,
+                  type: payload.type,
+                  periode: payload.periode,
+                  statut: payload.statut,
+                  dateEmission: payload.dateEmission,
+                  dateEpreuve: payload.dateEpreuve,
+                  dateRemise: payload.dateRemise,
+                  dateDerogation: payload.dateDerogation,
+                  maxPoints: payload.maxPoints,
+                  remarques: payload.remarques,
+                }
+              : ev
+          )
+        : [
+            {
+              id: `local_epr_${Date.now()}`,
+              classeId: selectedClassId,
+              matiereId: matId,
+              nomMatiere: subObj?.nom || 'Matière',
+              titre: payload.titre,
+              type: payload.type,
+              periode: payload.periode,
+              dateEmission: payload.dateEmission,
+              dateEpreuve: payload.dateEpreuve,
+              dateRemise: payload.dateRemise,
+              dateDerogation: payload.dateDerogation,
+              maxPoints: payload.maxPoints,
+              statut: payload.statut,
+              remarques: payload.remarques,
+              notes: {},
+              stats: { gradedCount: 0, passCount: 0, passRate: null, avgScore: null },
+            } as EvaluationItem,
+            ...evaluations,
+          ];
       setEvaluations(updated);
       saveOfflineEvaluations(selectedClassId, updated);
       onQueueChange?.();
       setShowNewEvalModal(false);
+      setEditingEvalId(null);
       setNewEvalTitre('');
       setNewEvalDateRemise('');
       setNewEvalDateDerogation('');
@@ -514,16 +556,22 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
         queueOfflineEval();
         return;
       }
-      await lanRequest('/api/lan/teacher/evaluations', {
+      await lanRequest(endpoint, {
         method: 'POST',
         body: JSON.stringify(payload),
       });
       setShowNewEvalModal(false);
+      setEditingEvalId(null);
       setNewEvalTitre('');
       setNewEvalDateRemise('');
       setNewEvalDateDerogation('');
       setNewEvalRemarques('');
-      setFeedback({ type: 'ok', text: 'Évaluation enregistrée et synchronisée avec le PC central.' });
+      setFeedback({
+        type: 'ok',
+        text: editingEvalId
+          ? 'Évaluation mise à jour et synchronisée avec le PC central.'
+          : 'Évaluation enregistrée et synchronisée avec le PC central.',
+      });
       await loadEvaluations(selectedClassId);
     } catch (err: any) {
       const msg = String(err?.message || '');
@@ -534,7 +582,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
           type: 'err',
           text: /route introuvable|404/i.test(msg)
             ? 'Redémarrez Ecolisa Desktop sur le PC central pour activer la synchronisation des évaluations.'
-            : msg || 'Impossible de créer l’évaluation.',
+            : msg || 'Impossible d’enregistrer l’évaluation.',
         });
       }
     } finally {
@@ -569,16 +617,28 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
         });
         return;
       }
-      await lanRequest('/api/lan/teacher/evaluations/toggle-period', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
+      const res = await lanRequest<{ attributedCount?: number; skippedExisting?: number }>(
+        '/api/lan/teacher/evaluations/toggle-period',
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }
+      );
+      const attrMsg =
+        res.attributedCount && res.attributedCount > 0
+          ? ` — ${res.attributedCount} note(s) attribuée(s) automatiquement dans la grille ${ev.periode}${
+              res.skippedExisting ? ` (${res.skippedExisting} déjà remplie(s) préservée(s))` : ''
+            }.`
+          : '.';
       setFeedback({
         type: 'ok',
         text: nextVal
-          ? `« ${ev.titre} » est désormais retenue pour la période ${ev.periode} (tracé et notifié à la Direction).`
+          ? `« ${ev.titre} » retenue pour la période ${ev.periode}${attrMsg}`
           : `« ${ev.titre} » retirée du calcul de la période ${ev.periode}.`,
       });
+      if (res.attributedCount && res.attributedCount > 0) {
+        await loadContext(selectedClassId);
+      }
     } catch (err: any) {
       if (/fetch|network|abort|timeout|OFFLINE/i.test(String(err?.message || ''))) {
         enqueueOfflineAction('/api/lan/teacher/evaluations/toggle-period', payload, `Période ${ev.periode} · ${ev.titre}`);
@@ -610,16 +670,28 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
           notesPayload[elId] = Number(val);
         }
       }
-      const res = await lanRequest<{ saved: number }>('/api/lan/teacher/evaluations/scores', {
-        method: 'POST',
-        body: JSON.stringify({
-          evaluationId: gradingEval.id,
-          notes: notesPayload,
-        }),
-      });
+      const res = await lanRequest<{ saved: number; attributedCount?: number; skippedExisting?: number }>(
+        '/api/lan/teacher/evaluations/scores',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            evaluationId: gradingEval.id,
+            notes: notesPayload,
+          }),
+        }
+      );
       setGradingEval(null);
-      setFeedback({ type: 'ok', text: `${res.saved} note(s) d’évaluation enregistrée(s).` });
+      const attrText =
+        res.attributedCount && res.attributedCount > 0
+          ? ` · ${res.attributedCount} attribuée(s) automatiquement dans la grille ${gradingEval.periode}${
+              res.skippedExisting ? ` (${res.skippedExisting} déjà remplie(s) préservée(s))` : ''
+            }`
+          : '';
+      setFeedback({ type: 'ok', text: `${res.saved} note(s) enregistrée(s) et verrouillée(s)${attrText}.` });
       await loadEvaluations(selectedClassId);
+      if (res.attributedCount && res.attributedCount > 0) {
+        await loadContext(selectedClassId);
+      }
     } catch (err: any) {
       setFeedback({ type: 'err', text: err?.message || 'Échec de l’enregistrement des notes.' });
     } finally {
@@ -1224,6 +1296,8 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               <button
                 type="button"
                 onClick={() => {
+                  setEditingEvalId(null);
+                  setNewEvalTitre('');
                   setNewEvalMatiereId(selectedSubjectId || subjects[0]?.id || '');
                   setNewEvalPeriode(activePeriodCodes[0] || (isMaternelle ? 'T1' : 'P1'));
                   setNewEvalStatut('PLANIFIEE');
@@ -1361,9 +1435,22 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                         </div>
 
                         <div className="pt-2 border-t flex items-center justify-between gap-2" style={{ borderColor: 'var(--border)' }}>
-                          <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                            Prise en compte officielle ({ev.periode})
-                          </span>
+                          {ev.statut !== 'CORRIGEE' && ev.statut !== 'PUBLIEE' && ev.stats.gradedCount === 0 ? (
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              onClick={(e) => openEditEvalModal(e, ev)}
+                              className="px-2 py-1 rounded-md text-[10px] font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 inline-flex items-center gap-1"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Modifier</span>
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 inline-flex items-center gap-1">
+                              <Lock className="w-3 h-3" />
+                              <span>Verrouillée</span>
+                            </span>
+                          )}
                           <span
                             role="button"
                             tabIndex={0}
@@ -2357,11 +2444,11 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
           >
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                Nouvelle évaluation
+                {editingEvalId ? 'Modifier l’évaluation' : 'Nouvelle évaluation'}
               </h4>
               <button
                 type="button"
-                onClick={() => setShowNewEvalModal(false)}
+                onClick={() => { setShowNewEvalModal(false); setEditingEvalId(null); }}
                 className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800"
               >
                 <X className="w-4 h-4" />
@@ -2564,55 +2651,77 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
             })()}
 
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 px-4">
-              {students.map((st, idx) => {
-                const raw = evalScoreDrafts[st.id] ?? '';
-                const num = raw !== '' ? Number(raw) : null;
-                const fail = num !== null && num < gradingEval.maxPoints / 2;
+              {(() => {
+                const isEvalLocked =
+                  !isDirection &&
+                  (gradingEval.statut === 'CORRIGEE' || gradingEval.statut === 'PUBLIEE') &&
+                  gradingEval.stats.gradedCount > 0;
                 return (
-                  <div key={st.id} className="py-2 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                        <span className="text-slate-400 mr-1">{idx + 1}.</span>
-                        {st.nom} {st.prenom}
-                      </p>
-                      <p className="text-[10px] font-mono text-slate-400">{st.registration_number || '—'}</p>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={raw}
-                        placeholder="—"
-                        onChange={(e) => {
-                          const clean = e.target.value.replace(/\s/g, '').replace(',', '.');
-                          if (clean !== '' && !/^\d{0,3}(\.\d{0,2})?$/.test(clean)) return;
-                          if (clean !== '' && Number(clean) > gradingEval.maxPoints) return;
-                          setEvalScoreDrafts((prev) => ({ ...prev, [st.id]: clean }));
-                        }}
-                        className={`w-14 h-8 text-center rounded-md border text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/40 ${
-                          fail
-                            ? 'bg-rose-500/10 border-rose-400 text-rose-600'
-                            : 'bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white'
-                        }`}
-                      />
-                      <span className="text-[10px] text-slate-400 w-7">/{gradingEval.maxPoints}</span>
-                    </div>
-                  </div>
+                  <>
+                    {isEvalLocked && (
+                      <div className="my-2 px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                        <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        <span>Évaluation déjà corrigée et verrouillée (consultation uniquement).</span>
+                      </div>
+                    )}
+                    {students.map((st, idx) => {
+                      const raw = evalScoreDrafts[st.id] ?? '';
+                      const num = raw !== '' ? Number(raw) : null;
+                      const fail = num !== null && num < gradingEval.maxPoints / 2;
+                      return (
+                        <div key={st.id} className="py-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                              <span className="text-slate-400 mr-1">{idx + 1}.</span>
+                              {st.nom} {st.prenom}
+                            </p>
+                            <p className="text-[10px] font-mono text-slate-400">{st.registration_number || '—'}</p>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              disabled={isEvalLocked}
+                              value={raw}
+                              placeholder="—"
+                              onChange={(e) => {
+                                if (isEvalLocked) return;
+                                const clean = e.target.value.replace(/\s/g, '').replace(',', '.');
+                                if (clean !== '' && !/^\d{0,3}(\.\d{0,2})?$/.test(clean)) return;
+                                if (clean !== '' && Number(clean) > gradingEval.maxPoints) return;
+                                setEvalScoreDrafts((prev) => ({ ...prev, [st.id]: clean }));
+                              }}
+                              className={`w-14 h-8 text-center rounded-md border text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/40 ${
+                                isEvalLocked
+                                  ? 'bg-slate-100 dark:bg-slate-800/60 border-slate-200 dark:border-slate-800 text-slate-500 cursor-not-allowed'
+                                  : fail
+                                  ? 'bg-rose-500/10 border-rose-400 text-rose-600'
+                                  : 'bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white'
+                              }`}
+                            />
+                            <span className="text-[10px] text-slate-400 w-7">/{gradingEval.maxPoints}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </>
                 );
-              })}
+              })()}
             </div>
 
-            <div className="p-3 border-t border-slate-200 dark:border-slate-800">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleSaveEvalScores}
-                className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                <Save className="w-4 h-4" />
-                <span>{saving ? 'Enregistrement...' : 'Enregistrer la correction'}</span>
-              </button>
-            </div>
+            {!(!isDirection && (gradingEval.statut === 'CORRIGEE' || gradingEval.statut === 'PUBLIEE') && gradingEval.stats.gradedCount > 0) && (
+              <div className="p-3 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleSaveEvalScores}
+                  className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{saving ? 'Enregistrement...' : 'Enregistrer et verrouiller la correction'}</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
