@@ -447,7 +447,14 @@ function readAppConfigJson(db, key, fallback = null) {
   }
 }
 
-function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobileDistDir = null }) {
+function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobileDistDir = null, onDataChange = null }) {
+  const emitSync = (entity, action, meta = {}) => {
+    if (typeof onDataChange === 'function') {
+      try {
+        onDataChange({ entity, action, timestamp: Date.now(), ...meta });
+      } catch {}
+    }
+  };
   // Secret éphémère régénéré à chaque démarrage du PC : impose une ré-authentification propre
   const hmacSecret = crypto.randomBytes(32);
 
@@ -1517,7 +1524,41 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
       }
 
-      // ── 6h. GESTION DES ÉVALUATIONS PAR CATÉGORIE (EPREUVES) ───────────────
+      // ── 6h. GESTION DES ÉVALUATIONS PAR CATÉGORIE (EPREUVES — SYNCHRO DESKTOP 1:1) ──
+      const ALLOWED_EVAL_TYPES = new Set([
+        'INTERROGATION',
+        'EXERCICE_CONTROLE',
+        'DEVOIR',
+        'TRAVAIL_PRATIQUE',
+        'PRATIQUE',
+        'EXAMEN',
+        'EXAMEN_BLANC',
+        'PROJET',
+        'COMPOSITION',
+      ]);
+      const normalizeEvalTypeForStorage = (raw) => {
+        const t = String(raw || 'INTERROGATION').toUpperCase();
+        if (t === 'PRATIQUE' || t === 'TP_PRATIQUE' || t === 'TP') return 'TRAVAIL_PRATIQUE';
+        return ALLOWED_EVAL_TYPES.has(t) ? t : 'INTERROGATION';
+      };
+      const normalizeEvalTypeForUi = (raw) => {
+        const t = String(raw || 'INTERROGATION').toUpperCase();
+        if (t === 'TRAVAIL_PRATIQUE' || t === 'TP_PRATIQUE' || t === 'TP') return 'PRATIQUE';
+        return ALLOWED_EVAL_TYPES.has(t) ? t : 'INTERROGATION';
+      };
+      const normalizeEvalStatusForStorage = (raw) => {
+        const s = String(raw || 'PLANIFIEE').toUpperCase();
+        if (s === 'PLANIFIEE' || s === 'PROGRAMMEE') return 'PROGRAMMEE';
+        if (['EN_COURS', 'CORRIGEE', 'PUBLIEE'].includes(s)) return s;
+        return 'PROGRAMMEE';
+      };
+      const normalizeEvalStatusForUi = (raw) => {
+        const s = String(raw || 'PROGRAMMEE').toUpperCase();
+        if (s === 'PROGRAMMEE') return 'PLANIFIEE';
+        if (['PLANIFIEE', 'EN_COURS', 'CORRIGEE', 'PUBLIEE'].includes(s)) return s;
+        return 'PLANIFIEE';
+      };
+
       if (req.method === 'GET' && pathname === '/api/lan/teacher/evaluations') {
         if (!TEACHER_ROLES.has(user.role)) {
           return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
@@ -1533,13 +1574,29 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         const rows = db.prepare('SELECT * FROM epreuves WHERE classe_id = ? ORDER BY date_epreuve DESC, rowid DESC').all(classId);
         const subjectsMap = new Map(scope.subjects.map((s) => [s.id, s]));
 
+        // Charger aussi les cotes liées par evaluationId dans la table cotes (compatibilité 100% Desktop)
+        const cotesByEval = new Map();
+        try {
+          const coteRows = db.prepare('SELECT eleve_id, score, data_json FROM cotes WHERE classe_id = ?').all(classId);
+          for (const cr of coteRows) {
+            const cd = safeJsonParse(cr.data_json, {});
+            if (cd.evaluationId) {
+              if (!cotesByEval.has(cd.evaluationId)) cotesByEval.set(cd.evaluationId, {});
+              cotesByEval.get(cd.evaluationId)[cr.eleve_id] = Number(cr.score);
+            }
+          }
+        } catch {}
+
         const evaluations = rows
           .filter((r) => scope.isDirection || subjectsMap.has(r.matiere_id))
           .map((r) => {
             const d = safeJsonParse(r.data_json, {});
-            const notes = d.notes && typeof d.notes === 'object' ? d.notes : {};
+            const mergedNotes = {
+              ...(d.notes && typeof d.notes === 'object' ? d.notes : {}),
+              ...(cotesByEval.get(r.id) || {}),
+            };
             const maxPoints = Number(d.maxPoints || subjectsMap.get(r.matiere_id)?.maxScore || 10);
-            const vals = Object.values(notes).filter((v) => v !== '' && v !== null && !Number.isNaN(Number(v))).map(Number);
+            const vals = Object.values(mergedNotes).filter((v) => v !== '' && v !== null && !Number.isNaN(Number(v))).map(Number);
             const passCount = vals.filter((v) => v >= maxPoints / 2).length;
             const avgScore = vals.length > 0 ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 : null;
             return {
@@ -1548,13 +1605,16 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
               matiereId: r.matiere_id,
               nomMatiere: d.nomMatiere || subjectsMap.get(r.matiere_id)?.nom || 'Matière',
               titre: d.titre || 'Évaluation',
-              type: d.type || 'INTERROGATION',
-              periode: r.periode || 'P1',
+              type: normalizeEvalTypeForUi(d.type),
+              periode: r.periode || d.periode || 'P1',
+              dateEmission: d.dateEmission || r.date_epreuve || d.dateEpreuve || '',
               dateEpreuve: r.date_epreuve || d.dateEpreuve || '',
+              dateRemise: d.dateRemise || '',
+              dateDerogation: d.dateDerogation || '',
               maxPoints,
-              statut: r.statut || d.statut || 'PROGRAMMEE',
+              statut: normalizeEvalStatusForUi(r.statut || d.statut),
               remarques: d.remarques || '',
-              notes,
+              notes: mergedNotes,
               stats: {
                 gradedCount: vals.length,
                 passCount,
@@ -1575,11 +1635,15 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         const classId = String(body.classId || '');
         const matiereId = String(body.matiereId || '');
         const titre = String(body.titre || '').trim();
-        const type = ['INTERROGATION', 'DEVOIR', 'TP_PRATIQUE', 'EXAMEN'].includes(String(body.type || '').toUpperCase())
-          ? String(body.type).toUpperCase()
-          : 'INTERROGATION';
-        const dateEpreuve = String(body.dateEpreuve || new Date().toISOString().slice(0, 10));
+        const storageType = normalizeEvalTypeForStorage(body.type);
+        const uiType = normalizeEvalTypeForUi(storageType);
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const dateEpreuve = String(body.dateEpreuve || todayStr);
+        const dateEmission = String(body.dateEmission || dateEpreuve || todayStr);
+        const dateRemise = body.dateRemise ? String(body.dateRemise) : undefined;
+        const dateDerogation = body.dateDerogation ? String(body.dateDerogation) : undefined;
         const maxPoints = Math.max(1, Number(body.maxPoints || 10));
+        const storageStatut = normalizeEvalStatusForStorage(body.statut || 'PLANIFIEE');
         const remarques = String(body.remarques || '').trim();
 
         if (!classId || !matiereId || !titre) {
@@ -1601,45 +1665,65 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         }
 
         const id = `epr_mob_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+        const cible = ['EXAMEN', 'EXAMEN_BLANC', 'COMPOSITION'].includes(uiType) ? 'EXAMEN' : 'PERIODE';
         const dataObj = {
           id,
           titre,
-          type,
-          cible: 'PERIODE',
+          type: storageType,
+          cible,
           periode,
           cycleId: cls?.cycle_id || '',
           classeId: classId,
           nomClasse: cls?.nom || '',
+          optionCode: cls?.option_code || undefined,
           matiereId,
           nomMatiere: sub?.nom || '',
           professeurId: user.id,
           nomProfesseur: userDisplayName,
           schoolYearId: scope.activeYear?.id || '',
+          dateEmission,
           dateEpreuve,
+          dateRemise,
+          dateDerogation,
           maxPoints,
-          statut: 'PROGRAMMEE',
+          statut: storageStatut,
+          validationStatut: 'EN_ATTENTE',
           integreeRegistre: false,
-          remarques,
+          remarques: remarques || undefined,
           notes: {},
+          source: 'MOBILE_LAN',
         };
 
         db.prepare(`
           INSERT INTO epreuves (id, classe_id, matiere_id, professeur_id, periode, statut, date_epreuve, data_json)
-          VALUES (?, ?, ?, ?, ?, 'PROGRAMMEE', ?, ?)
-        `).run(id, classId, matiereId, user.id, periode, dateEpreuve, JSON.stringify(dataObj));
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(id, classId, matiereId, user.id, periode, storageStatut, dateEpreuve, JSON.stringify(dataObj));
 
         writeAudit(db, {
           userId: user.id,
           userNom: userDisplayName,
           userRole: user.role,
           action: 'CREATION_EVALUATION',
-          module: 'EVALUATIONS',
-          entite: 'Epreuve',
+          module: 'PEDAGOGIE',
+          entite: 'EpreuveScolaire',
           entiteId: id,
-          details: { titre, type, periode, nomClasse: cls?.nom, nomMatiere: sub?.nom, maxPoints, canal: 'MOBILE_LAN' },
+          details: {
+            titre,
+            type: storageType,
+            periode,
+            nomClasse: cls?.nom,
+            nomMatiere: sub?.nom,
+            maxPoints,
+            dateEmission,
+            dateEpreuve,
+            dateRemise,
+            dateDerogation,
+            canal: 'MOBILE_LAN',
+          },
           ip,
         });
 
+        emitSync('epreuves', 'created', { id, classId });
         return sendJson(req, res, 200, { ok: true, evaluation: dataObj });
       }
 
@@ -1675,22 +1759,87 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         const nextStatut = Object.keys(cleanNotes).length > 0 ? 'CORRIGEE' : row.statut;
         d.notes = cleanNotes;
         d.statut = nextStatut;
+        d.validationStatut = d.validationStatut || 'EN_ATTENTE';
         d.updatedAt = new Date().toISOString();
 
-        db.prepare('UPDATE epreuves SET statut = ?, data_json = ? WHERE id = ?').run(nextStatut, JSON.stringify(d), evaluationId);
+        const evalTypeForCote = normalizeEvalTypeForUi(d.type);
+        const evalDate = row.date_epreuve || d.dateEpreuve || new Date().toISOString().slice(0, 10);
+
+        // Synchroniser à la fois dans epreuves ET dans cotes (evaluationId) pour visibilité immédiate sur Desktop
+        const tx = db.transaction(() => {
+          db.prepare('UPDATE epreuves SET statut = ?, data_json = ? WHERE id = ?').run(nextStatut, JSON.stringify(d), evaluationId);
+
+          const existingEvalCotes = db.prepare('SELECT id, eleve_id, data_json FROM cotes WHERE classe_id = ?').all(row.classe_id);
+          const existingByEleve = new Map();
+          for (const ec of existingEvalCotes) {
+            const ecd = safeJsonParse(ec.data_json, {});
+            if (ecd.evaluationId === evaluationId) {
+              existingByEleve.set(ec.eleve_id, ec.id);
+            }
+          }
+
+          const insertCoteStmt = db.prepare(`
+            INSERT INTO cotes (id, eleve_id, matiere_id, classe_id, periode, type, score, max_score, date_cote, data_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `);
+          const updateCoteStmt = db.prepare(`
+            UPDATE cotes SET score = ?, max_score = ?, date_cote = ?, data_json = ? WHERE id = ?
+          `);
+
+          for (const [elId, numScore] of Object.entries(cleanNotes)) {
+            const coteData = {
+              evaluationId,
+              eleveId: elId,
+              anneeScolaireId: d.schoolYearId || scope.activeYear?.id || '',
+              matiereId: row.matiere_id,
+              classeId: row.classe_id,
+              enseignantId: user.id,
+              optionCode: d.optionCode || '',
+              periode: row.periode || d.periode || 'P1',
+              type: evalTypeForCote,
+              score: numScore,
+              maxScore: maxPoints,
+              dateCote: evalDate,
+              titre: d.titre || 'Évaluation',
+              libelle: d.titre || 'Évaluation',
+              statut: 'SOUMIS',
+              source: 'MOBILE_LAN',
+            };
+            const existingId = existingByEleve.get(elId);
+            if (existingId) {
+              updateCoteStmt.run(numScore, maxPoints, evalDate, JSON.stringify(coteData), existingId);
+            } else {
+              const cid = `cote_epr_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+              insertCoteStmt.run(
+                cid,
+                elId,
+                row.matiere_id,
+                row.classe_id,
+                row.periode || d.periode || 'P1',
+                evalTypeForCote,
+                numScore,
+                maxPoints,
+                evalDate,
+                JSON.stringify(coteData)
+              );
+            }
+          }
+        });
+        tx();
 
         writeAudit(db, {
           userId: user.id,
           userNom: userDisplayName,
           userRole: user.role,
           action: 'CORRECTION_EVALUATION',
-          module: 'EVALUATIONS',
-          entite: 'Epreuve',
+          module: 'PEDAGOGIE',
+          entite: 'EpreuveScolaire',
           entiteId: evaluationId,
           details: { titre: d.titre, count, statut: nextStatut, canal: 'MOBILE_LAN' },
           ip,
         });
 
+        emitSync('epreuves', 'scores_updated', { id: evaluationId, classId: row.classe_id, count });
         return sendJson(req, res, 200, { ok: true, saved: count, statut: nextStatut });
       }
 
@@ -1873,6 +2022,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           ip,
         });
 
+        emitSync('cotes', 'unlock_requested', { id: newReq.id, classId: classeId });
         return sendJson(req, res, 200, { ok: true, request: newReq });
       }
 
@@ -1946,6 +2096,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           ip,
         });
 
+        emitSync('presences', 'saved', { classId, dateJour, presents, absents });
         return sendJson(req, res, 200, { ok: true, saved: items.length, presents, absents });
       }
 
@@ -2067,6 +2218,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           ip,
         });
 
+        emitSync('cotes', 'saved', { classId, savedCount });
         return sendJson(req, res, 200, {
           ok: true,
           savedCount,

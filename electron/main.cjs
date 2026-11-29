@@ -4556,6 +4556,15 @@ if (!gotTheLock) {
       verifyPassword,
       port: DEFAULT_LAN_PORT,
       mobileDistDir,
+      onDataChange: (payload) => {
+        try {
+          for (const win of BrowserWindow.getAllWindows()) {
+            if (win && !win.isDestroyed()) {
+              win.webContents.send('lan:data-changed', payload);
+            }
+          }
+        } catch {}
+      },
     });
     console.log('[ECOLISA] registerIpcHandlers() OK - Creation de la fenetre...');
     createWindow();

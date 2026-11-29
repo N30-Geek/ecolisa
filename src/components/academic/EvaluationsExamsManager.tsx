@@ -784,9 +784,13 @@ export const EvaluationsExamsManager: React.FC = () => {
       setStudents(filteredSts);
       setTeachers(stf || []);
       setAllCotes(filteredCots);
-      setSavedEpreuves(isTeacher && staffMatch
-        ? (storedEpreuves || []).filter(ep => ep.professeurId === staffMatch!.id)
-        : isTeacher ? [] : (storedEpreuves || []));
+      setSavedEpreuves(isTeacher
+        ? (storedEpreuves || []).filter(ep =>
+            (staffMatch && ep.professeurId === staffMatch.id) ||
+            (user?.id && ep.professeurId === user.id) ||
+            filteredCls.some(fc => fc.id === ep.classeId)
+          )
+        : (storedEpreuves || []));
 
       if (filteredCls.length > 0) {
         setQuotaClassId(prev => prev || filteredCls[0].id);
@@ -796,6 +800,18 @@ export const EvaluationsExamsManager: React.FC = () => {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // Synchronisation automatique en temps réel depuis Ecolisa Mobile (LAN)
+  useEffect(() => {
+    const api = (window as any)?.electronAPI;
+    if (!api?.onLanDataChanged) return;
+    const unsub = api.onLanDataChanged((ev: { entity?: string }) => {
+      if (ev?.entity === 'epreuves' || ev?.entity === 'cotes') {
+        load();
+      }
+    });
+    return () => { if (typeof unsub === 'function') unsub(); };
+  }, [load]);
 
   const isTeacherView = currentUser?.role === 'ENSEIGNANT' || currentUser?.role === 'TITULAIRE';
   const isAdminView = !isTeacherView;
