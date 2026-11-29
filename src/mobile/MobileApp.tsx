@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
+import jsQR from 'jsqr';
 import {
   Wifi,
   WifiOff,
@@ -26,6 +27,7 @@ import {
   KeyRound,
   CloudOff,
   CheckCircle2,
+  Camera,
 } from 'lucide-react';
 import {
   discoverLanServer,
@@ -91,6 +93,8 @@ export const MobileApp: React.FC = () => {
   const [scannerOpen, setScannerOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const scanTimerRef = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Découverte automatique silencieuse (zéro exposition de domaine/IP)
   const [discovering, setDiscovering] = useState(true);
@@ -124,6 +128,10 @@ export const MobileApp: React.FC = () => {
   }, [darkMode]);
 
   const stopCamera = useCallback(() => {
+    if (scanTimerRef.current !== null) {
+      window.clearInterval(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -251,50 +259,111 @@ export const MobileApp: React.FC = () => {
     }
   }, [deviceCustomName, stopCamera]);
 
-  // Ouverture caméra QR native (BarcodeDetector)
+  // Ouverture caméra QR fluide et sans freeze (permission Android native + jsQR toutes les 300ms)
   const openQrScanner = async () => {
     setPairingError('');
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setPairingError('Caméra indisponible sur cet appareil. Utilisez le code à 6 chiffres affiché sur Ecolisa Desktop.');
-      return;
-    }
     try {
+      // Demander proprement la permission CAMERA sur Android si on tourne dans l'APK
+      const cap = (window as any)?.Capacitor;
+      const plugin = cap?.Plugins?.EcolisaDiscovery;
+      if (plugin && typeof plugin.ensureCameraPermission === 'function') {
+        const perm = await plugin.ensureCameraPermission();
+        if (!perm?.granted) {
+          setPairingError('Permission caméra refusée. Autorisez la caméra ou utilisez le code à 6 chiffres.');
+          return;
+        }
+      }
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setPairingError('Caméra directe indisponible. Utilisez « Photo du QR » ou le code à 6 chiffres.');
+        return;
+      }
+
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 640 },
+          height: { ideal: 640 },
+        },
         audio: false,
       });
       streamRef.current = stream;
       setScannerOpen(true);
 
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
       setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
+        if (videoRef.current && streamRef.current) {
+          videoRef.current.srcObject = streamRef.current;
           videoRef.current.play().catch(() => {});
         }
-      }, 100);
+      }, 120);
 
-      const BarcodeDetectorCtor = (window as any).BarcodeDetector;
-      if (!BarcodeDetectorCtor) {
-        setPairingError('Lecteur QR caméra non supporté sur ce navigateur. Saisissez le code à 6 chiffres ci-dessous.');
+      // Scan doux toutes les 300ms sur un canvas réduit (320px) : zéro freeze sur Android
+      scanTimerRef.current = window.setInterval(() => {
+        const video = videoRef.current;
+        if (!video || !ctx || video.readyState < 2 || video.videoWidth === 0) return;
+        const size = 320;
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        const ratio = Math.min(size / vw, size / vh);
+        const w = Math.max(120, Math.round(vw * ratio));
+        const h = Math.max(120, Math.round(vh * ratio));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        ctx.drawImage(video, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const decoded = jsQR(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
+        if (decoded?.data) {
+          handleQrPayload(decoded.data);
+        }
+      }, 300);
+    } catch {
+      setPairingError('Impossible d’ouvrir la caméra en direct. Essayez « Photo du QR » ou saisissez le code à 6 chiffres.');
+    }
+  };
+
+  // Fallback 100% fiable : décoder un QR depuis l'appareil photo système Android
+  const handleQrPhotoCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPairingError('');
+    setPairingLoading(true);
+    try {
+      const imgUrl = URL.createObjectURL(file);
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('Image illisible'));
+        img.src = imgUrl;
+      });
+      URL.revokeObjectURL(imgUrl);
+
+      const maxDim = 900;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Décodeur indisponible');
+      ctx.drawImage(img, 0, 0, w, h);
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const decoded = jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
+      if (!decoded?.data) {
+        setPairingError('QR code non détecté sur la photo. Rapprochez-vous de l’écran ou saisissez le code à 6 chiffres.');
+        setPairingLoading(false);
         return;
       }
-      const detector = new BarcodeDetectorCtor({ formats: ['qr_code'] });
-      const scanLoop = async () => {
-        if (!streamRef.current) return;
-        try {
-          if (videoRef.current && videoRef.current.readyState >= 2) {
-            const codes = await detector.detect(videoRef.current);
-            if (codes?.length && codes[0]?.rawValue) {
-              handleQrPayload(codes[0].rawValue);
-              return;
-            }
-          }
-        } catch {}
-        if (streamRef.current) requestAnimationFrame(scanLoop);
-      };
-      requestAnimationFrame(scanLoop);
+      await handleQrPayload(decoded.data);
     } catch {
-      setPairingError('Autorisez l’accès à la caméra ou saisissez le code à 6 chiffres affiché sur Ecolisa Desktop.');
+      setPairingError('Impossible de lire le QR code. Utilisez le code à 6 chiffres affiché sur Ecolisa Desktop.');
+      setPairingLoading(false);
     }
   };
 
@@ -461,15 +530,35 @@ export const MobileApp: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                disabled={pairingLoading}
-                onClick={openQrScanner}
-                className="w-full py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
-              >
-                <QrCode className="w-4 h-4" />
-                <span>{pairingLoading ? 'Vérification...' : 'Scanner le QR code Ecolisa Desktop'}</span>
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={pairingLoading}
+                  onClick={openQrScanner}
+                  className="w-full py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+                >
+                  <QrCode className="w-4 h-4" />
+                  <span>{pairingLoading ? 'Vérification...' : 'Scanner le QR code'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={pairingLoading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full py-3 rounded-lg border font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                >
+                  <Camera className="w-4 h-4 text-indigo-600" />
+                  <span>Photo du QR</span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleQrPhotoCapture}
+                  className="hidden"
+                />
+              </div>
             )}
 
             <div className="relative flex items-center py-1">

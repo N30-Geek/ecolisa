@@ -1,11 +1,16 @@
 package cd.ecolisa.mobile;
 
+import android.Manifest;
+
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import org.json.JSONObject;
 
@@ -32,12 +37,35 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-@CapacitorPlugin(name = "EcolisaDiscovery")
+@CapacitorPlugin(
+    name = "EcolisaDiscovery",
+    permissions = {
+        @Permission(alias = "camera", strings = { Manifest.permission.CAMERA })
+    }
+)
 public class EcolisaDiscoveryPlugin extends Plugin {
 
     private static final int LAN_HTTP_PORT = 47821;
     private static final int DISCOVERY_UDP_PORT = 47822;
     private static final String DISCOVERY_MSG = "ECOLISA_DISCOVER";
+
+    @PluginMethod
+    public void ensureCameraPermission(PluginCall call) {
+        if (getPermissionState("camera") == PermissionState.GRANTED) {
+            JSObject res = new JSObject();
+            res.put("granted", true);
+            call.resolve(res);
+            return;
+        }
+        requestPermissionForAlias("camera", call, "cameraPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void cameraPermissionCallback(PluginCall call) {
+        JSObject res = new JSObject();
+        res.put("granted", getPermissionState("camera") == PermissionState.GRANTED);
+        call.resolve(res);
+    }
 
     @PluginMethod
     public void discover(PluginCall call) {

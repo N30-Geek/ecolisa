@@ -222,16 +222,24 @@ export const LanMobilePanel: React.FC = () => {
                 <span>QR d'autorisation</span>
               </div>
               <QRCode value={info.pairing?.qrPayload || info.primaryUrl} size={144} />
-              {info.pairing?.code && (
+              {info.pairing?.code ? (
                 <button
                   type="button"
-                  onClick={() => handleCopy(info.pairing!.code, 'Code d’appairage copié.')}
-                  className="w-full py-1 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-mono text-xs font-black tracking-widest flex items-center justify-center gap-1.5 cursor-pointer"
-                  title="Code d'appairage manuel (valable 5 min)"
+                  onClick={() => handleCopy(info.pairing!.code, 'Code d’appairage à 6 chiffres copié.')}
+                  className="w-full py-2 px-2.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+                  title="Cliquer pour copier le code d'appairage (valable 5 min)"
                 >
-                  <KeyRound className="w-3 h-3 text-indigo-600" />
-                  <span>{info.pairing.code}</span>
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-indigo-500 flex items-center gap-1">
+                    <KeyRound className="w-3 h-3" /> Code 6 chiffres
+                  </span>
+                  <span className="font-mono text-lg font-black tracking-[0.18em]">
+                    {info.pairing.code}
+                  </span>
                 </button>
+              ) : (
+                <p className="text-[10px] text-amber-600 text-center font-semibold">
+                  Redémarrez Ecolisa Desktop pour activer le code à 6 chiffres.
+                </p>
               )}
               <button
                 type="button"
