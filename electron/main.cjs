@@ -4568,6 +4568,11 @@ if (!gotTheLock) {
     ipcMain.handle('lan-sync-peer', (_, args) => {
       return lanServer ? lanServer.syncWithPeer(args?.ip, args?.port) : { ok: false, error: 'Serveur LAN inactif.' };
     });
+    ipcMain.handle('lan-eval-period-decision', (_, args) => {
+      return lanServer
+        ? lanServer.decideEvaluationPeriod(args?.evaluationId, Boolean(args?.approved), args?.deciderNom, args?.note)
+        : { ok: false, error: 'Serveur LAN inactif.' };
+    });
     const mobileDistDir = path.join(__dirname, '..', 'dist-mobile');
     lanServer = startLanServer({
       getDb: () => db,

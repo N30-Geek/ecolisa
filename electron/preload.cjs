@@ -250,6 +250,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getLanNotifications:      ()         => ipcRenderer.invoke('lan-get-notifications'),
   markLanNotificationsRead: (args)     => ipcRenderer.invoke('lan-mark-notifications-read', args),
   syncLanPeer:              (args)     => ipcRenderer.invoke('lan-sync-peer', args),
+  decideLanEvalPeriod:      (args)     => ipcRenderer.invoke('lan-eval-period-decision', args),
   onLanDataChanged:         (callback) => {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('lan:data-changed', handler);

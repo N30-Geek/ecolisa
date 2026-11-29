@@ -909,6 +909,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
     time?: string;
     category?: string;
     needsApproval?: boolean;
+    evaluationId?: string;
     actionLabel?: string;
     onAction?: () => void;
   } | null>(null);
@@ -1014,6 +1015,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
             time: new Date(n.createdAt).toLocaleString('fr-FR'),
             category: n.category,
             needsApproval: needsApp,
+            evaluationId: (n as any).details?.evaluationId,
             actionLabel: needsApp ? 'Ouvrir les validations' : 'Voir Réseau & Sessions',
             onAction: () => {
               setSelectedActivityModal(null);
@@ -2287,6 +2289,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                             time: fu._notif ? new Date(fu._notif.createdAt).toLocaleString('fr-FR') : fu.ilYA,
                             category: fu._notif?.category || 'ACTIVITÉ',
                             needsApproval: Boolean(fu._notif?.needsApproval),
+                            evaluationId: fu._notif?.details?.evaluationId,
                             actionLabel: fu._notif?.needsApproval ? 'Ouvrir pour validation' : 'Voir le journal d’audit',
                             onAction: () => {
                               setSelectedActivityModal(null);
@@ -3098,7 +3101,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
               <span className="font-mono">{selectedActivityModal.time || ''}</span>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
               <button
                 type="button"
                 onClick={() => setSelectedActivityModal(null)}
@@ -3107,14 +3110,57 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
               >
                 Fermer
               </button>
-              {selectedActivityModal.onAction && (
-                <button
-                  type="button"
-                  onClick={selectedActivityModal.onAction}
-                  className="px-3.5 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
-                >
-                  {selectedActivityModal.actionLabel || 'Ouvrir'}
-                </button>
+              {selectedActivityModal.needsApproval && selectedActivityModal.evaluationId && !isTeacherRole ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await (window as any)?.electronAPI?.decideLanEvalPeriod?.({
+                        evaluationId: selectedActivityModal.evaluationId,
+                        approved: false,
+                        deciderNom: currentUser?.nom || 'Direction',
+                      });
+                      setSelectedActivityModal(null);
+                      if (res?.ok) showToast('Refusé', 'L’évaluation ne sera pas comptabilisée pour cette période.', 'info');
+                    }}
+                    className="px-3 py-1.5 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                  >
+                    Refuser
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await (window as any)?.electronAPI?.decideLanEvalPeriod?.({
+                        evaluationId: selectedActivityModal.evaluationId,
+                        approved: true,
+                        deciderNom: currentUser?.nom || 'Direction',
+                      });
+                      setSelectedActivityModal(null);
+                      if (res?.ok) {
+                        showToast(
+                          'Évaluation approuvée',
+                          res.attributedCount > 0
+                            ? `${res.attributedCount} note(s) attribuée(s) automatiquement dans la grille de la période.`
+                            : 'Évaluation validée pour la période.',
+                          'success'
+                        );
+                      }
+                    }}
+                    className="px-3.5 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                  >
+                    Approuver pour la période
+                  </button>
+                </>
+              ) : (
+                selectedActivityModal.onAction && (
+                  <button
+                    type="button"
+                    onClick={selectedActivityModal.onAction}
+                    className="px-3.5 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                  >
+                    {selectedActivityModal.actionLabel || 'Ouvrir'}
+                  </button>
+                )
               )}
             </div>
           </div>

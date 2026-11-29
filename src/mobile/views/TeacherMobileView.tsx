@@ -162,6 +162,7 @@ interface EvaluationItem {
   maxPoints: number;
   statut: EvalStatut;
   integreeRegistre?: boolean;
+  validationStatut?: 'EN_ATTENTE' | 'VALIDEE' | 'REFUSEE' | null;
   remarques?: string;
   notes: Record<string, number>;
   stats: {
@@ -617,24 +618,32 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
         });
         return;
       }
-      const res = await lanRequest<{ attributedCount?: number; skippedExisting?: number }>(
+      const res = await lanRequest<{ attributedCount?: number; skippedExisting?: number; validationStatut?: string }>(
         '/api/lan/teacher/evaluations/toggle-period',
         {
           method: 'POST',
           body: JSON.stringify(payload),
         }
       );
+      const nextValStatut = (res.validationStatut as any) || (nextVal ? (isDirection ? 'VALIDEE' : 'EN_ATTENTE') : null);
+      setEvaluations((prev) =>
+        prev.map((item) =>
+          item.id === ev.id ? { ...item, integreeRegistre: nextVal, validationStatut: nextValStatut } : item
+        )
+      );
       const attrMsg =
         res.attributedCount && res.attributedCount > 0
           ? ` — ${res.attributedCount} note(s) attribuée(s) automatiquement dans la grille ${ev.periode}${
               res.skippedExisting ? ` (${res.skippedExisting} déjà remplie(s) préservée(s))` : ''
             }.`
+          : !isDirection && nextVal
+          ? ' — en attente d’approbation par la Direction / Préfet.'
           : '.';
       setFeedback({
         type: 'ok',
         text: nextVal
-          ? `« ${ev.titre} » retenue pour la période ${ev.periode}${attrMsg}`
-          : `« ${ev.titre} » retirée du calcul de la période ${ev.periode}.`,
+          ? `« ${ev.titre} » proposée pour la période ${ev.periode}${attrMsg}`
+          : `« ${ev.titre} » retirée de la période ${ev.periode}.`,
       });
       if (res.attributedCount && res.attributedCount > 0) {
         await loadContext(selectedClassId);
@@ -1456,13 +1465,25 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                             tabIndex={0}
                             onClick={(e) => handleToggleEvalPeriod(e, ev)}
                             className={`px-2.5 py-1 rounded-md text-[10px] font-semibold border transition inline-flex items-center gap-1 ${
-                              ev.integreeRegistre
+                              ev.integreeRegistre && ev.validationStatut === 'VALIDEE'
                                 ? 'bg-emerald-500/12 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                                : ev.integreeRegistre && ev.validationStatut === 'EN_ATTENTE'
+                                ? 'bg-amber-500/12 border-amber-500/40 text-amber-700 dark:text-amber-300'
+                                : ev.validationStatut === 'REFUSEE'
+                                ? 'bg-rose-500/10 border-rose-500/35 text-rose-600 dark:text-rose-300'
                                 : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                             }`}
                           >
-                            {ev.integreeRegistre && <Check className="w-3 h-3" />}
-                            <span>{ev.integreeRegistre ? `Retenue (${ev.periode})` : `Inclure dans ${ev.periode}`}</span>
+                            {ev.integreeRegistre && ev.validationStatut === 'VALIDEE' && <Check className="w-3 h-3" />}
+                            <span>
+                              {ev.integreeRegistre && ev.validationStatut === 'VALIDEE'
+                                ? `Approuvée (${ev.periode})`
+                                : ev.integreeRegistre && ev.validationStatut === 'EN_ATTENTE'
+                                ? `En attente (${ev.periode})`
+                                : ev.validationStatut === 'REFUSEE'
+                                ? `Refusée · Reproposer`
+                                : `Proposer pour ${ev.periode}`}
+                            </span>
                           </span>
                         </div>
                       </button>

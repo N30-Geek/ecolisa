@@ -705,6 +705,131 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
     }
   }
 
+  function handleEvaluationPeriodDecision(db, evaluationId, approved, deciderNom = 'Direction', deciderId = null, deciderRole = 'PROMOTEUR_ADMIN', note = '', ip = 'DESKTOP') {
+    if (!db || !evaluationId) return { ok: false, error: 'evaluationId requis.' };
+    const row = db.prepare('SELECT * FROM epreuves WHERE id = ?').get(evaluationId);
+    if (!row) return { ok: false, error: 'Évaluation introuvable.' };
+
+    const d = safeJsonParse(row.data_json, {});
+    const targetPeriod = String(row.periode || d.periode || 'P1').toUpperCase();
+    const nowIso = new Date().toISOString();
+
+    d.validationStatut = approved ? 'VALIDEE' : 'REFUSEE';
+    d.integreeRegistre = Boolean(approved);
+    d.valideParNom = deciderNom;
+    d.valideLe = nowIso;
+    if (!approved && note) d.refusMotif = note;
+
+    db.prepare('UPDATE epreuves SET data_json = ? WHERE id = ?').run(JSON.stringify(d), evaluationId);
+
+    // Si approuvée et déjà corrigée, attribuer automatiquement les notes dans les cellules encore vides de la période
+    let attributedCount = 0;
+    let skippedExisting = 0;
+    if (approved) {
+      const notesObj = d.notes && typeof d.notes === 'object' ? d.notes : {};
+      const noteEntries = Object.entries(notesObj).filter(([, v]) => v !== '' && v !== null && !Number.isNaN(Number(v)));
+      if (noteEntries.length > 0) {
+        const subRow = db.prepare('SELECT max_score, data_json FROM subjects WHERE id = ?').get(row.matiere_id);
+        const subData = safeJsonParse(subRow?.data_json, {});
+        const baseMax = Number(subRow?.max_score || subData.maxScore || 20);
+        const isExamPeriod = targetPeriod.startsWith('EX');
+        const periodMax = isExamPeriod ? Number(subData.maxExamen || baseMax * 2) : baseMax;
+        const evalMax = Math.max(1, Number(d.maxPoints || periodMax));
+        const todayDate = nowIso.slice(0, 10);
+
+        const existingPeriodRows = db
+          .prepare('SELECT eleve_id, data_json FROM cotes WHERE matiere_id = ? AND periode = ?')
+          .all(row.matiere_id, targetPeriod);
+        const alreadyFilled = new Set();
+        for (const r of existingPeriodRows) {
+          const rd = safeJsonParse(r.data_json, {});
+          if (!rd.evaluationId) alreadyFilled.add(r.eleve_id);
+        }
+
+        const insertStmt = db.prepare(`
+          INSERT INTO cotes (id, eleve_id, matiere_id, classe_id, periode, type, score, max_score, date_cote, data_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        const tx = db.transaction(() => {
+          for (const [elId, rawVal] of noteEntries) {
+            if (alreadyFilled.has(elId)) {
+              skippedExisting += 1;
+              continue;
+            }
+            const scaled = Math.min(periodMax, Math.max(0, Math.round((Number(rawVal) / evalMax) * periodMax * 10) / 10));
+            const cid = `cote_auto_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+            insertStmt.run(
+              cid,
+              elId,
+              row.matiere_id,
+              row.classe_id,
+              targetPeriod,
+              isExamPeriod ? 'EXAMEN' : 'INTERROGATION',
+              scaled,
+              periodMax,
+              todayDate,
+              JSON.stringify({
+                source: 'AUTO_EVALUATION',
+                fromEvaluationId: row.id,
+                fromEvaluationTitre: d.titre || 'Évaluation',
+                approvedBy: deciderNom,
+                createdAt: nowIso,
+              })
+            );
+            attributedCount += 1;
+          }
+        });
+        tx();
+      }
+    }
+
+    // Marquer les notifications en attente liées à cette évaluation comme traitées
+    try {
+      const notifs = readNotifications(db);
+      let changed = false;
+      for (const n of notifs) {
+        if (n?.needsApproval && n?.details?.evaluationId === evaluationId) {
+          n.needsApproval = false;
+          changed = true;
+        }
+      }
+      if (changed) {
+        db.prepare(`
+          INSERT INTO app_config (key, value) VALUES ('lan_notifications_v1', ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value
+        `).run(JSON.stringify(notifs));
+      }
+    } catch {}
+
+    writeAudit(db, {
+      userId: deciderId,
+      userNom: deciderNom,
+      userRole: deciderRole,
+      action: approved ? 'APPROBATION_EVALUATION_PERIODE' : 'REJET_EVALUATION_PERIODE',
+      module: 'PEDAGOGIE',
+      entite: 'EpreuveScolaire',
+      entiteId: evaluationId,
+      details: { titre: d.titre, periode: targetPeriod, approved, attributedCount, skippedExisting, note },
+      ip,
+    });
+
+    pushNotification(db, {
+      severity: approved ? 'success' : 'warning',
+      category: 'PEDAGOGIE',
+      title: approved ? `Évaluation approuvée pour ${targetPeriod}` : `Évaluation refusée pour ${targetPeriod}`,
+      message: approved
+        ? `${deciderNom} a approuvé « ${d.titre || 'Évaluation'} » pour ${targetPeriod}${attributedCount > 0 ? ` (${attributedCount} note(s) attribuée(s) automatiquement)` : ''}.`
+        : `${deciderNom} a refusé l’intégration de « ${d.titre || 'Évaluation'} » en ${targetPeriod}${note ? ` — ${note}` : ''}.`,
+      targetRoles: ['ENSEIGNANT', 'TITULAIRE'],
+      targetUserId: row.professeur_id || null,
+      actorNom: deciderNom,
+    });
+
+    emitSync('epreuves', 'period_decided', { id: evaluationId, approved, attributedCount });
+    if (attributedCount > 0) emitSync('cotes', 'auto_attributed', { classId: row.classe_id, periode: targetPeriod, attributedCount });
+    return { ok: true, evaluationId, validationStatut: d.validationStatut, attributedCount, skippedExisting };
+  }
+
   function markNotificationsRead(db, userId, ids = null) {
     if (!db) return;
     try {
@@ -2096,6 +2221,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
               maxPoints,
               statut: normalizeEvalStatusForUi(r.statut || d.statut),
               integreeRegistre: Boolean(d.integreeRegistre),
+              validationStatut: d.validationStatut || null,
               remarques: d.remarques || '',
               notes: mergedNotes,
               stats: {
@@ -2507,8 +2633,11 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
 
         emitSync('epreuves', 'scores_updated', { id: evaluationId, classId: row.classe_id, count });
-        // Si l'évaluation est déjà retenue pour la période, attribuer automatiquement les points dans la grille (cellules vides uniquement)
-        const attr = attributeEvaluationToPeriodGrid(row, d, scope, row.periode || d.periode || 'P1');
+        // Si l'évaluation est déjà VALIDÉE pour la période, attribuer automatiquement les points dans la grille (cellules vides uniquement)
+        const attr =
+          d.integreeRegistre && (d.validationStatut === 'VALIDEE' || scope.isDirection)
+            ? attributeEvaluationToPeriodGrid(row, d, scope, row.periode || d.periode || 'P1')
+            : { attributedCount: 0, skippedExisting: 0 };
         pushNotification(db, {
           severity: 'info',
           category: 'PEDAGOGIE',
@@ -2552,6 +2681,15 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         d.periode = targetPeriod;
         d.periodeSelectionneePar = userDisplayName;
         d.periodeSelectionneeLe = new Date().toISOString();
+        if (includeInPeriod) {
+          d.validationStatut = scope.isDirection ? 'VALIDEE' : 'EN_ATTENTE';
+          if (scope.isDirection) {
+            d.valideParNom = userDisplayName;
+            d.valideLe = new Date().toISOString();
+          }
+        } else {
+          d.validationStatut = null;
+        }
 
         db.prepare('UPDATE epreuves SET periode = ?, data_json = ? WHERE id = ?').run(
           targetPeriod,
@@ -2563,7 +2701,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           userId: user.id,
           userNom: userDisplayName,
           userRole: user.role,
-          action: includeInPeriod ? 'INTEGRATION_EVALUATION_PERIODE' : 'RETRAIT_EVALUATION_PERIODE',
+          action: includeInPeriod ? 'PROPOSITION_EVALUATION_PERIODE' : 'RETRAIT_EVALUATION_PERIODE',
           module: 'PEDAGOGIE',
           entite: 'EpreuveScolaire',
           entiteId: evaluationId,
@@ -2573,36 +2711,62 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
             classe: d.nomClasse || '',
             periode: targetPeriod,
             incluse: includeInPeriod,
+            validationStatut: d.validationStatut,
             canal: 'MOBILE_LAN',
           },
           ip,
         });
 
         pushNotification(db, {
-          severity: includeInPeriod ? 'success' : 'info',
+          severity: includeInPeriod && !scope.isDirection ? 'warning' : includeInPeriod ? 'success' : 'info',
           category: 'PEDAGOGIE',
-          title: includeInPeriod ? `Évaluation retenue pour ${targetPeriod}` : `Évaluation retirée de ${targetPeriod}`,
-          message: `${userDisplayName} a ${includeInPeriod ? 'intégré' : 'retiré'} « ${d.titre || 'Évaluation'} » (${d.nomMatiere || ''}) pour la période ${targetPeriod}.`,
+          title: includeInPeriod
+            ? scope.isDirection
+              ? `Évaluation validée pour ${targetPeriod}`
+              : `Approbation requise : évaluation pour ${targetPeriod}`
+            : `Évaluation retirée de ${targetPeriod}`,
+          message: `${userDisplayName} ${
+            includeInPeriod
+              ? scope.isDirection
+                ? `a validé « ${d.titre || 'Évaluation'} » (${d.nomMatiere || ''}) pour la période ${targetPeriod}.`
+                : `propose « ${d.titre || 'Évaluation'} » (${d.nomMatiere || ''} · ${d.nomClasse || ''}) pour la période ${targetPeriod}.`
+              : `a retiré « ${d.titre || 'Évaluation'} » de la période ${targetPeriod}.`
+          }`,
           targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES'],
           actorNom: userDisplayName,
-          needsApproval: includeInPeriod,
-          details: { evaluationId, periode: targetPeriod, classe: d.nomClasse, matiere: d.nomMatiere },
+          needsApproval: Boolean(includeInPeriod && !scope.isDirection),
+          details: { evaluationId, periode: targetPeriod, classe: d.nomClasse, matiere: d.nomMatiere, titre: d.titre },
         });
 
-        // Si retenue pour la période et déjà corrigée, attribuer automatiquement les points dans la grille de la période (uniquement si non encore remplis)
-        const attr = includeInPeriod
-          ? attributeEvaluationToPeriodGrid(row, d, scope, targetPeriod)
-          : { attributedCount: 0, skippedExisting: 0 };
+        // Attribution automatique immédiate uniquement si déjà validée par la Direction
+        const attr =
+          includeInPeriod && scope.isDirection
+            ? attributeEvaluationToPeriodGrid(row, d, scope, targetPeriod)
+            : { attributedCount: 0, skippedExisting: 0 };
 
-        emitSync('epreuves', 'period_toggled', { id: evaluationId, includeInPeriod, targetPeriod, ...attr });
+        emitSync('epreuves', 'period_toggled', { id: evaluationId, includeInPeriod, targetPeriod, validationStatut: d.validationStatut, ...attr });
         return sendJson(req, res, 200, {
           ok: true,
           evaluationId,
           integreeRegistre: includeInPeriod,
+          validationStatut: d.validationStatut,
           periode: targetPeriod,
           attributedCount: attr.attributedCount,
           skippedExisting: attr.skippedExisting,
         });
+      }
+
+      // ── 6j. APPROBATION / REFUS DIRECTION D'UNE ÉVALUATION POUR LA PÉRIODE ──
+      if (req.method === 'POST' && pathname === '/api/lan/promoter/evaluation-period-decision') {
+        if (!PROMOTER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès réservé à la Direction / Préfet.' });
+        }
+        const body = await readJsonBody(req);
+        const evaluationId = String(body.evaluationId || '');
+        const approved = body.decision === 'APPROVED' || body.decision === 'VALIDEE' || body.approved === true;
+        const note = String(body.note || '').trim();
+        const result = handleEvaluationPeriodDecision(db, evaluationId, approved, userDisplayName, user.id, user.role, note, ip);
+        return sendJson(req, res, result.ok ? 200 : 400, result);
       }
 
       // ── 6d. BULLETIN (DÉSACTIVÉ POUR LES ENSEIGNANTS SUR MOBILE — DIRECTION UNIQUEMENT)
@@ -3295,6 +3459,10 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
       const db = getDb ? getDb() : null;
       markNotificationsRead(db, userId || 'DESKTOP', ids);
       return { ok: true };
+    },
+    decideEvaluationPeriod: (evaluationId, approved, deciderNom, note) => {
+      const db = getDb ? getDb() : null;
+      return handleEvaluationPeriodDecision(db, evaluationId, approved, deciderNom || 'Direction', null, 'PROMOTEUR_ADMIN', note || '', 'DESKTOP');
     },
     syncWithPeer: (peerIp, peerPort = DEFAULT_LAN_PORT) =>
       new Promise((resolve) => {
