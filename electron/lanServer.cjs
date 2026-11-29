@@ -375,7 +375,7 @@ function setCorsHeaders(req, res) {
   const origin = req.headers.origin || '*';
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Ecolisa-Device');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Ecolisa-Device, X-Ecolisa-Device-Id, X-Ecolisa-Device-Key');
   res.setHeader('Access-Control-Max-Age', '600');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -464,9 +464,113 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
   // Rate limiting anti brute-force par IP : ip -> { count, resetAt }
   const failedAttempts = new Map();
 
+  // Jetons d'appairage QR temporaires (5 min) pour enrôler un nouvel appareil mobile
+  const PAIRING_TTL_MS = 5 * 60 * 1000;
+  let activePairing = null; // { token, code, createdAt, expiresAt }
+
+  function hashSecret(str) {
+    return crypto.createHash('sha256').update(String(str || '')).digest('hex');
+  }
+
+  function readPairedDevices(db) {
+    const list = readAppConfigJson(db, 'lan_paired_devices', []);
+    return Array.isArray(list) ? list : [];
+  }
+
+  function writePairedDevices(db, list) {
+    if (!db) return;
+    db.prepare(`
+      INSERT INTO app_config (key, value) VALUES ('lan_paired_devices', ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run(JSON.stringify(list));
+  }
+
+  function createPairingToken() {
+    const token = crypto.randomBytes(18).toString('hex');
+    const codeNum = String(crypto.randomInt(100000, 999999));
+    const code = `${codeNum.slice(0, 3)}-${codeNum.slice(3)}`;
+    const now = Date.now();
+    activePairing = {
+      token,
+      code,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: now + PAIRING_TTL_MS,
+    };
+    emitSync('lan', 'pairing_created', { code, expiresAt: activePairing.expiresAt });
+    return getPairingSnapshot();
+  }
+
+  function getPairingSnapshot() {
+    if (!activePairing || Date.now() > activePairing.expiresAt) {
+      activePairing = null;
+      return null;
+    }
+    const db = getDb ? getDb() : null;
+    const summary = getSchoolSummary(db);
+    const ips = getLocalIPv4Addresses();
+    const primaryIp = ips[0]?.address || '127.0.0.1';
+    const primaryUrl = `http://${primaryIp}:${port}`;
+    return {
+      token: activePairing.token,
+      code: activePairing.code,
+      expiresAt: new Date(activePairing.expiresAt).toISOString(),
+      qrPayload: JSON.stringify({
+        app: 'ECOLISA_PAIR',
+        v: 1,
+        url: primaryUrl,
+        token: activePairing.token,
+        code: activePairing.code,
+        school: summary.schoolName,
+      }),
+    };
+  }
+
+  function verifyPairedDevice(db, req, touchUserName = null) {
+    const deviceId = String(req.headers['x-ecolisa-device-id'] || '').trim();
+    const deviceKey = String(req.headers['x-ecolisa-device-key'] || '').trim();
+    if (!deviceId || !deviceKey) {
+      return { ok: false, reason: 'MISSING_DEVICE_AUTH' };
+    }
+    const devices = readPairedDevices(db);
+    const idx = devices.findIndex((d) => d && d.deviceId === deviceId);
+    if (idx === -1) {
+      return { ok: false, reason: 'UNKNOWN_DEVICE' };
+    }
+    const dev = devices[idx];
+    if (dev.status !== 'ACTIVE') {
+      return { ok: false, reason: 'REVOKED_DEVICE' };
+    }
+    const expectedHash = String(dev.secretHash || '');
+    const actualHash = hashSecret(deviceKey);
+    const a = Buffer.from(actualHash, 'utf8');
+    const b = Buffer.from(expectedHash, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return { ok: false, reason: 'INVALID_DEVICE_KEY' };
+    }
+    // Mettre à jour discrètement la dernière activité
+    const nowIso = new Date().toISOString();
+    const changed =
+      !dev.lastSeen ||
+      Date.now() - new Date(dev.lastSeen).getTime() > 60 * 1000 ||
+      (touchUserName && dev.lastUser !== touchUserName);
+    if (changed) {
+      devices[idx] = {
+        ...dev,
+        lastSeen: nowIso,
+        lastIp: getClientIp(req),
+        lastUser: touchUserName || dev.lastUser || '',
+      };
+      try {
+        writePairedDevices(db, devices);
+      } catch {}
+    }
+    return { ok: true, device: devices[idx] };
+  }
+
   let isListening = false;
   let startedAt = null;
   let lastError = null;
+  let lastNetworkSig = getLocalIPv4Addresses().map((x) => x.address).sort().join(',');
 
   const getDomainNames = () => {
     const db = getDb ? getDb() : null;
@@ -481,6 +585,24 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
     getSchoolName: () => getSchoolSummary(getDb ? getDb() : null).schoolName,
     port,
   });
+
+  // Surveillance automatique des changements de réseau (Wi-Fi / Hotspot / DHCP) toutes les 4s
+  const networkWatchTimer = setInterval(() => {
+    try {
+      const ips = getLocalIPv4Addresses();
+      const sig = ips.map((x) => x.address).sort().join(',');
+      if (sig !== lastNetworkSig) {
+        lastNetworkSig = sig;
+        const primary = ips[0]?.address || '127.0.0.1';
+        console.log(`[ECOLISA LAN] Changement de réseau détecté -> http://${primary}:${port} (${ips.length} interface(s))`);
+        emitSync('lan', 'network_changed', {
+          primaryUrl: `http://${primary}:${port}`,
+          ips,
+        });
+      }
+    } catch {}
+  }, 4000);
+  if (networkWatchTimer.unref) networkWatchTimer.unref();
 
   function pruneExpiredSessions() {
     const now = Date.now();
@@ -652,12 +774,107 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
       }
 
-      // ── 2. AUTHENTIFICATION OBLIGATOIRE À CHAQUE CONNEXION / RECONNEXION ───
+      // ── 1b. ENRÔLEMENT SÉCURISÉ D'UN NOUVEL APPAREIL VIA QR CODE / CODE 6 CHIFFRES ──
+      if (req.method === 'POST' && pathname === '/api/lan/pair/enroll') {
+        if (isRateLimited(ip)) {
+          return sendJson(req, res, 429, {
+            ok: false,
+            error: 'Trop de tentatives. Veuillez patienter quelques minutes.',
+          });
+        }
+        const body = await readJsonBody(req);
+        const rawToken = String(body.pairingToken || '').trim();
+        const rawCode = String(body.pairingCode || '').replace(/\s+/g, '').replace(/-/g, '').trim();
+        const deviceName = String(body.deviceName || req.headers['x-ecolisa-device'] || 'Appareil Mobile').slice(0, 80);
+        const platform = String(body.platform || 'Android').slice(0, 40);
+
+        if (!activePairing || Date.now() > activePairing.expiresAt) {
+          activePairing = null;
+          return sendJson(req, res, 403, {
+            ok: false,
+            error: 'Code d’appairage expiré ou absent. Générez un nouveau QR code sur Ecolisa Desktop.',
+          });
+        }
+
+        const expectedCodeClean = activePairing.code.replace(/-/g, '');
+        const tokenMatches = Boolean(rawToken && rawToken === activePairing.token);
+        const codeMatches = Boolean(rawCode && rawCode === expectedCodeClean);
+        if (!tokenMatches && !codeMatches) {
+          recordFailedAttempt(ip);
+          writeAudit(db, {
+            userNom: deviceName,
+            action: 'ECHEC_APPAIRAGE_APPAREIL',
+            module: 'MOBILE_LAN',
+            details: { deviceName, platform, raison: 'Jeton ou code QR invalide' },
+            ip,
+          });
+          return sendJson(req, res, 403, {
+            ok: false,
+            error: 'QR code ou code d’appairage invalide.',
+          });
+        }
+
+        const deviceId = `dev_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
+        const deviceSecret = crypto.randomBytes(24).toString('hex');
+        const nowIso = new Date().toISOString();
+
+        const devices = readPairedDevices(db);
+        devices.unshift({
+          deviceId,
+          deviceName,
+          platform,
+          pairedAt: nowIso,
+          lastSeen: nowIso,
+          lastIp: ip,
+          lastUser: '',
+          status: 'ACTIVE',
+          secretHash: hashSecret(deviceSecret),
+        });
+        writePairedDevices(db, devices);
+
+        const summary = getSchoolSummary(db);
+        const ips = getLocalIPv4Addresses();
+        const primaryUrl = `http://${ips[0]?.address || '127.0.0.1'}:${port}`;
+
+        writeAudit(db, {
+          userNom: deviceName,
+          action: 'ENROLEMENT_APPAREIL_MOBILE',
+          module: 'MOBILE_LAN',
+          entite: 'PairedDevice',
+          entiteId: deviceId,
+          details: { deviceName, platform, ip },
+          ip,
+        });
+
+        emitSync('lan', 'device_paired', { deviceId, deviceName });
+        return sendJson(req, res, 200, {
+          ok: true,
+          deviceId,
+          deviceSecret,
+          schoolName: summary.schoolName,
+          serverUrl: primaryUrl,
+          pairedAt: nowIso,
+        });
+      }
+
+      // ── 2. AUTHENTIFICATION OBLIGATOIRE + CONTRÔLE STRICT DE L'APPAREIL ───
       if (req.method === 'POST' && pathname === '/api/lan/auth/login') {
         if (isRateLimited(ip)) {
           return sendJson(req, res, 429, {
             ok: false,
             error: 'Trop de tentatives échouées. Veuillez patienter 5 minutes.',
+          });
+        }
+
+        const devCheck = verifyPairedDevice(db, req);
+        if (!devCheck.ok) {
+          return sendJson(req, res, 403, {
+            ok: false,
+            code: 'DEVICE_NOT_AUTHORIZED',
+            error:
+              devCheck.reason === 'REVOKED_DEVICE'
+                ? 'Cet appareil a été révoqué par la Direction. Scannez un nouveau QR code d’autorisation.'
+                : 'Appareil non reconnu. Scannez le QR code d’appairage depuis Ecolisa Desktop pour autoriser cet appareil.',
           });
         }
 
@@ -753,11 +970,16 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
         activeSessions.set(sessionId, {
           user: safeUser,
+          deviceId: devCheck.device.deviceId,
           createdAt: Date.now(),
           lastSeen: Date.now(),
           ip,
-          deviceName,
+          deviceName: devCheck.device.deviceName || deviceName,
         });
+
+        // Enregistrer le dernier utilisateur connecté sur l'appareil autorisé
+        verifyPairedDevice(db, req, `${safeUser.prenom || ''} ${safeUser.nom || ''}`.trim() || safeUser.nom);
+        emitSync('lan', 'session_started', { deviceId: devCheck.device.deviceId });
 
         try {
           db.prepare("UPDATE users SET derniere_connexion = datetime('now','localtime') WHERE id = ?").run(user.id);
@@ -785,13 +1007,23 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
       }
 
-      // ── MIDDLEWARE AUTH POUR TOUTES LES AUTRES ROUTES ──────────────────────
+      // ── MIDDLEWARE AUTH + CONTRÔLE APPAREIL POUR TOUTES LES AUTRES ROUTES ──
       const session = verifyAndGetSession(req);
       if (!session) {
         return sendJson(req, res, 401, {
           ok: false,
           code: 'AUTH_REQUIRED',
           error: 'Session expirée ou non authentifiée. Veuillez vous reconnecter.',
+        });
+      }
+
+      const devCheck = verifyPairedDevice(db, req);
+      if (!devCheck.ok) {
+        activeSessions.delete(session.sessionId);
+        return sendJson(req, res, 403, {
+          ok: false,
+          code: 'DEVICE_NOT_AUTHORIZED',
+          error: 'Appareil révoqué ou non autorisé. Contactez la Direction.',
         });
       }
 
@@ -2462,8 +2694,14 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
     server,
     getInfo: () => {
       pruneExpiredSessions();
+      const db = getDb ? getDb() : null;
       const ips = getLocalIPv4Addresses();
       const primaryIp = ips[0]?.address || '127.0.0.1';
+      // Générer automatiquement un QR d'appairage actif si aucun n'est en cours
+      if (!activePairing || Date.now() > activePairing.expiresAt) {
+        createPairingToken();
+      }
+      const pairedDevices = readPairedDevices(db).map(({ secretHash, ...pub }) => pub);
       return {
         running: isListening,
         port,
@@ -2477,18 +2715,47 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           userNom: `${s.user.prenom || ''} ${s.user.nom || ''}`.trim() || s.user.nom,
           userRole: s.user.role,
           ip: s.ip,
+          deviceId: s.deviceId || '',
           deviceName: s.deviceName,
           lastSeen: new Date(s.lastSeen).toISOString(),
         })),
+        pairedDevices,
+        pairing: getPairingSnapshot(),
         startedAt,
         lastError,
       };
     },
+    createPairing: () => createPairingToken(),
+    revokeDevice: (deviceId) => {
+      const db = getDb ? getDb() : null;
+      const devices = readPairedDevices(db);
+      const next = devices.map((d) =>
+        d && d.deviceId === deviceId ? { ...d, status: 'REVOKED', revokedAt: new Date().toISOString() } : d
+      );
+      writePairedDevices(db, next);
+      for (const [sid, sess] of activeSessions.entries()) {
+        if (sess.deviceId === deviceId) activeSessions.delete(sid);
+      }
+      emitSync('lan', 'device_revoked', { deviceId });
+      return { ok: true };
+    },
+    deleteDevice: (deviceId) => {
+      const db = getDb ? getDb() : null;
+      const devices = readPairedDevices(db).filter((d) => d && d.deviceId !== deviceId);
+      writePairedDevices(db, devices);
+      for (const [sid, sess] of activeSessions.entries()) {
+        if (sess.deviceId === deviceId) activeSessions.delete(sid);
+      }
+      emitSync('lan', 'device_deleted', { deviceId });
+      return { ok: true };
+    },
     disconnectAll: () => {
       activeSessions.clear();
+      emitSync('lan', 'sessions_cleared', {});
     },
     stop: () => {
       clearInterval(pruneTimer);
+      clearInterval(networkWatchTimer);
       mdns.stop();
       udpDiscovery.stop();
       activeSessions.clear();

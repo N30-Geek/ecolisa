@@ -16,29 +16,39 @@ import {
   Receipt,
   Sun,
   Moon,
-  Server,
   Menu,
   X,
-  Award,
   FolderOpen,
   Shield,
-  Globe,
   UserCircle,
   ClipboardList,
+  QrCode,
+  KeyRound,
+  CloudOff,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   discoverLanServer,
   lanLogin,
   lanLogout,
+  enrollDevice,
+  isDevicePaired,
+  getPairedDevice,
+  clearPairedDevice,
   clearSessionToken,
   setOnUnauthorized,
-  getSavedServerUrl,
-  LAN_DOMAIN,
-  LAN_DOMAIN_URL,
+  setOnDeviceRevoked,
+  flushOfflineQueue,
   DiscoveredServer,
   MobileUser,
   SchoolSummary,
 } from './lanClient';
+import {
+  saveOfflineAuth,
+  verifyOfflineLogin,
+  getSavedOfflineAuth,
+  getOfflineQueueCount,
+} from './offlineStore';
 import { PromoterMobileView } from './views/PromoterMobileView';
 import { TeacherMobileView, TeacherSection } from './views/TeacherMobileView';
 import { FinanceMobileView } from './views/FinanceMobileView';
@@ -72,25 +82,34 @@ export const MobileApp: React.FC = () => {
     }
   });
 
-  // Découverte automatique via domaine local DNS (ecolisa.local) + fallback IP
+  // État d'enrôlement de l'appareil (obligatoire au 1er lancement)
+  const [paired, setPaired] = useState(() => isDevicePaired());
+  const [pairingCode, setPairingCode] = useState('');
+  const [deviceCustomName, setDeviceCustomName] = useState('');
+  const [pairingLoading, setPairingLoading] = useState(false);
+  const [pairingError, setPairingError] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  // Découverte automatique silencieuse (zéro exposition de domaine/IP)
   const [discovering, setDiscovering] = useState(true);
   const [server, setServer] = useState<DiscoveredServer | null>(null);
-  const [manualHost, setManualHost] = useState(() => getSavedServerUrl() || LAN_DOMAIN_URL);
-  const [showAdvancedHost, setShowAdvancedHost] = useState(false);
 
-  // Authentification (RAM uniquement — requise à chaque connexion / reconnexion)
+  // Authentification & mode hors-ligne
   const [user, setUser] = useState<MobileUser | null>(null);
   const [school, setSchool] = useState<SchoolSummary | null>(null);
-  const [identifier, setIdentifier] = useState('');
+  const [isOfflineSession, setIsOfflineSession] = useState(false);
+  const [offlineQueueCount, setOfflineQueueCount] = useState(() => getOfflineQueueCount());
+  const [syncBanner, setSyncBanner] = useState('');
+  const [identifier, setIdentifier] = useState(() => getSavedOfflineAuth()?.identifierNorm || '');
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
   const [lockNotice, setLockNotice] = useState('');
 
-  // Menu Hamburger (tiroir latéral)
+  // Menu Hamburger & onglets
   const [drawerOpen, setDrawerOpen] = useState(false);
-
-  // Sections actives par rôle
   const [promoterTab, setPromoterTab] = useState<'overview' | 'cycles' | 'approvals' | 'audit'>('overview');
   const [teacherTab, setTeacherTab] = useState<TeacherSection>('dashboard');
   const [financeTab, setFinanceTab] = useState<'collect' | 'history'>('collect');
@@ -104,28 +123,58 @@ export const MobileApp: React.FC = () => {
     } catch {}
   }, [darkMode]);
 
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setScannerOpen(false);
+  }, []);
+
   const forceRelogin = useCallback((reason: string) => {
     clearSessionToken();
     setUser(null);
+    setIsOfflineSession(false);
     setPassword('');
     setDrawerOpen(false);
     setLockNotice(reason);
   }, []);
 
+  const refreshQueueCount = useCallback(() => {
+    setOfflineQueueCount(getOfflineQueueCount());
+  }, []);
+
+  const runDiscovery = useCallback(async (silent = false) => {
+    if (!silent) setDiscovering(true);
+    const found = await discoverLanServer();
+    setServer(found);
+    if (!silent) setDiscovering(false);
+    return found;
+  }, []);
+
   useEffect(() => {
     setOnUnauthorized(() => {
-      forceRelogin('Session expirée. Veuillez vous ré-authentifier.');
+      forceRelogin('Session expirée. Veuillez vous reconnecter.');
+    });
+    setOnDeviceRevoked((reason) => {
+      clearSessionToken();
+      clearPairedDevice();
+      setPaired(false);
+      setUser(null);
+      setIsOfflineSession(false);
+      setPairingError(reason || 'Cet appareil a été révoqué par la Direction.');
     });
 
-    const handleOffline = () => {
-      if (user) {
-        forceRelogin('Réseau local interrompu. Reconnectez-vous au Wi-Fi puis authentifiez-vous.');
+    const handleOnline = async () => {
+      const found = await runDiscovery(true);
+      if (found && user && !isOfflineSession) {
+        const res = await flushOfflineQueue();
+        refreshQueueCount();
+        if (res.synced > 0) {
+          setSyncBanner(`${res.synced} modification(s) locale(s) synchronisée(s) avec l'école.`);
+          setTimeout(() => setSyncBanner(''), 5000);
+        }
       }
-    };
-
-    const handleOnline = () => {
-      // Auto-re-détection immédiate dès que le Wi-Fi revient
-      runDiscovery();
     };
 
     const handleVisibility = () => {
@@ -133,61 +182,187 @@ export const MobileApp: React.FC = () => {
         hiddenSinceRef.current = Date.now();
       } else if (hiddenSinceRef.current && user) {
         if (Date.now() - hiddenSinceRef.current > IDLE_LOCK_MS) {
-          forceRelogin('Verrouillage de sécurité après inactivité. Authentifiez-vous à nouveau.');
+          forceRelogin('Verrouillage de sécurité après inactivité.');
         }
         hiddenSinceRef.current = null;
       }
     };
 
-    window.addEventListener('offline', handleOffline);
     window.addEventListener('online', handleOnline);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       setOnUnauthorized(null);
-      window.removeEventListener('offline', handleOffline);
+      setOnDeviceRevoked(null);
       window.removeEventListener('online', handleOnline);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [user, forceRelogin]);
-
-  const runDiscovery = useCallback(async (customUrl?: string) => {
-    setDiscovering(true);
-    setAuthError('');
-    const found = await discoverLanServer(customUrl);
-    setServer(found);
-    if (found) {
-      setManualHost(found.baseUrl);
-      setShowAdvancedHost(false);
-    } else if (customUrl) {
-      setAuthError('Serveur Ecolisa introuvable. Vérifiez que le PC Admin est sur le même Wi-Fi.');
-    }
-    setDiscovering(false);
-  }, []);
+  }, [user, isOfflineSession, forceRelogin, runDiscovery, refreshQueueCount]);
 
   useEffect(() => {
     runDiscovery();
   }, [runDiscovery]);
 
-  // Recherche automatique continue (toutes les 8s) tant que le serveur ecolisa.local n'est pas encore trouvé
+  // Détection rapide en arrière-plan (toutes les 6s si serveur non encore trouvé, ou 15s si file d'attente hors-ligne)
   useEffect(() => {
-    if (user || server || discovering) return;
-    const timer = setInterval(() => {
-      runDiscovery();
-    }, 8000);
+    if (server && offlineQueueCount === 0) return;
+    const intervalMs = server ? 15000 : 6000;
+    const timer = setInterval(async () => {
+      const found = await runDiscovery(true);
+      if (found && user && !isOfflineSession && getOfflineQueueCount() > 0) {
+        const res = await flushOfflineQueue();
+        refreshQueueCount();
+        if (res.synced > 0) {
+          setSyncBanner(`${res.synced} modification(s) locale(s) synchronisée(s) avec l'école.`);
+          setTimeout(() => setSyncBanner(''), 5000);
+        }
+      }
+    }, intervalMs);
     return () => clearInterval(timer);
-  }, [user, server, discovering, runDiscovery]);
+  }, [server, user, isOfflineSession, offlineQueueCount, runDiscovery, refreshQueueCount]);
+
+  // Traitement d'un QR code scanné
+  const handleQrPayload = useCallback(async (rawText: string) => {
+    stopCamera();
+    setPairingLoading(true);
+    setPairingError('');
+    try {
+      let parsed: any = null;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {}
+
+      if (parsed?.app === 'ECOLISA_PAIR' && (parsed.token || parsed.code)) {
+        const res = await enrollDevice({
+          serverUrl: parsed.url,
+          pairingToken: parsed.token,
+          pairingCode: parsed.code,
+          deviceName: deviceCustomName,
+        });
+        setPaired(true);
+        if (res.server) setServer(res.server);
+        setLockNotice('Appareil autorisé et reconnu. Vous pouvez maintenant vous connecter.');
+      } else {
+        setPairingError('QR code non reconnu. Scannez le QR d’autorisation affiché dans Ecolisa Desktop.');
+      }
+    } catch (err: any) {
+      setPairingError(err?.message || 'Échec de l’enregistrement de l’appareil.');
+    } finally {
+      setPairingLoading(false);
+    }
+  }, [deviceCustomName, stopCamera]);
+
+  // Ouverture caméra QR native (BarcodeDetector)
+  const openQrScanner = async () => {
+    setPairingError('');
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setPairingError('Caméra indisponible sur cet appareil. Utilisez le code à 6 chiffres affiché sur Ecolisa Desktop.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setScannerOpen(true);
+
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      }, 100);
+
+      const BarcodeDetectorCtor = (window as any).BarcodeDetector;
+      if (!BarcodeDetectorCtor) {
+        setPairingError('Lecteur QR caméra non supporté sur ce navigateur. Saisissez le code à 6 chiffres ci-dessous.');
+        return;
+      }
+      const detector = new BarcodeDetectorCtor({ formats: ['qr_code'] });
+      const scanLoop = async () => {
+        if (!streamRef.current) return;
+        try {
+          if (videoRef.current && videoRef.current.readyState >= 2) {
+            const codes = await detector.detect(videoRef.current);
+            if (codes?.length && codes[0]?.rawValue) {
+              handleQrPayload(codes[0].rawValue);
+              return;
+            }
+          }
+        } catch {}
+        if (streamRef.current) requestAnimationFrame(scanLoop);
+      };
+      requestAnimationFrame(scanLoop);
+    } catch {
+      setPairingError('Autorisez l’accès à la caméra ou saisissez le code à 6 chiffres affiché sur Ecolisa Desktop.');
+    }
+  };
+
+  useEffect(() => () => stopCamera(), [stopCamera]);
+
+  const handleManualCodePair = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pairingCode.trim()) return;
+    setPairingLoading(true);
+    setPairingError('');
+    try {
+      const res = await enrollDevice({
+        pairingCode: pairingCode.trim(),
+        deviceName: deviceCustomName,
+      });
+      setPaired(true);
+      if (res.server) setServer(res.server);
+      setPairingCode('');
+      setLockNotice('Appareil autorisé et reconnu. Vous pouvez maintenant vous connecter.');
+    } catch (err: any) {
+      setPairingError(err?.message || 'Code invalide ou serveur de l’école introuvable sur le Wi-Fi.');
+    } finally {
+      setPairingLoading(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targetUrl = server?.baseUrl || manualHost.trim() || LAN_DOMAIN_URL;
     setAuthLoading(true);
     setAuthError('');
     setLockNotice('');
+
     try {
-      const res = await lanLogin(targetUrl, identifier.trim(), password);
-      setUser(res.user);
-      setSchool(res.school);
-      setPassword('');
+      // 1. Tenter la connexion au serveur de l'école (avec redécouverte rapide si nécessaire)
+      const activeSrv = server || (await runDiscovery(true));
+      if (activeSrv) {
+        const res = await lanLogin(activeSrv.baseUrl, identifier.trim(), password);
+        await saveOfflineAuth(identifier.trim(), password, res.user, res.school);
+        setUser(res.user);
+        setSchool(res.school);
+        setIsOfflineSession(false);
+        setPassword('');
+
+        // Synchroniser automatiquement les données saisies hors-ligne (à la maison)
+        const syncRes = await flushOfflineQueue();
+        refreshQueueCount();
+        if (syncRes.synced > 0) {
+          setSyncBanner(`${syncRes.synced} modification(s) enregistrée(s) hors-ligne synchronisée(s) avec l'école.`);
+          setTimeout(() => setSyncBanner(''), 6000);
+        }
+        return;
+      }
+
+      // 2. Hors réseau école (ex: enseignant à la maison) -> authentification locale hors-ligne
+      const offlineMatch = await verifyOfflineLogin(identifier.trim(), password);
+      if (offlineMatch) {
+        setUser(offlineMatch.user);
+        setSchool(offlineMatch.school);
+        setIsOfflineSession(true);
+        setPassword('');
+        return;
+      }
+
+      setAuthError(
+        getSavedOfflineAuth()
+          ? 'Serveur de l’école hors de portée et identifiants hors-ligne incorrects.'
+          : 'Serveur de l’école non détecté. Connectez-vous une première fois à l’école pour activer le travail hors-ligne.'
+      );
     } catch (err: any) {
       setAuthError(err?.message || 'Identifiants invalides.');
     } finally {
@@ -198,14 +373,150 @@ export const MobileApp: React.FC = () => {
   const handleLogout = async () => {
     await lanLogout();
     setUser(null);
+    setIsOfflineSession(false);
     setPassword('');
     setDrawerOpen(false);
-    setLockNotice('Vous avez été déconnecté en toute sécurité.');
+    setLockNotice('Session fermée en toute sécurité.');
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // ÉCRAN DE CONNEXION (DOMAINE UNIQUE ecolisa.local + AUTO-DÉTECTION)
+  // 1. ÉCRAN D'APPAIRAGE OBLIGATOIRE AU PREMIER LANCEMENT (QR CODE / CODE 6 CHIFFRES)
   // ═══════════════════════════════════════════════════════════════════════════
+  if (!paired) {
+    return (
+      <div
+        className="min-h-screen flex flex-col justify-between p-4 safe-top safe-bottom"
+        style={{ backgroundColor: 'var(--bg-base)' }}
+      >
+        <div className="flex items-center justify-between max-w-md w-full mx-auto pt-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">
+              EC
+            </div>
+            <div>
+              <h1 className="text-sm font-bold tracking-tight leading-none" style={{ color: 'var(--text-primary)' }}>
+                ECOLISA MOBILE
+              </h1>
+              <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Autorisation de l'appareil
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDarkMode((d) => !d)}
+            className="p-2 rounded-lg border"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+            aria-label="Thème"
+          >
+            {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        </div>
+
+        <div className="max-w-md w-full mx-auto my-6 space-y-3">
+          <div className="eco-card p-5 space-y-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
+                <ShieldCheck className="w-4 h-4" />
+                <span className="text-[11px] font-bold uppercase tracking-wider">Enregistrement obligatoire</span>
+              </div>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                Pour protéger les données de l'établissement, cet appareil doit être reconnu par Ecolisa Desktop avant toute connexion.
+              </p>
+            </div>
+
+            {pairingError && (
+              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-300 text-xs font-medium">
+                {pairingError}
+              </div>
+            )}
+
+            <div>
+              <label className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                Nom de cet appareil (optionnel)
+              </label>
+              <input
+                type="text"
+                value={deviceCustomName}
+                onChange={(e) => setDeviceCustomName(e.target.value)}
+                placeholder="Ex: Téléphone de Mme Pauline"
+                className="mt-1 w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              />
+            </div>
+
+            {scannerOpen ? (
+              <div className="space-y-2">
+                <div className="relative rounded-xl overflow-hidden bg-black aspect-square border border-indigo-500/40">
+                  <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
+                  <div className="absolute inset-8 border-2 border-indigo-400/80 rounded-xl pointer-events-none" />
+                </div>
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="w-full py-2 rounded-lg border text-xs font-semibold"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                >
+                  Fermer la caméra
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={pairingLoading}
+                onClick={openQrScanner}
+                className="w-full py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+              >
+                <QrCode className="w-4 h-4" />
+                <span>{pairingLoading ? 'Vérification...' : 'Scanner le QR code Ecolisa Desktop'}</span>
+              </button>
+            )}
+
+            <div className="relative flex items-center py-1">
+              <div className="flex-grow border-t" style={{ borderColor: 'var(--border)' }} />
+              <span className="px-2 text-[10px] uppercase font-semibold" style={{ color: 'var(--text-muted)' }}>
+                ou code à 6 chiffres
+              </span>
+              <div className="flex-grow border-t" style={{ borderColor: 'var(--border)' }} />
+            </div>
+
+            <form onSubmit={handleManualCodePair} className="flex gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={pairingCode}
+                onChange={(e) => setPairingCode(e.target.value)}
+                placeholder="ex: 482-915"
+                className="flex-1 px-3 py-2 rounded-lg border text-xs font-mono tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+              />
+              <button
+                type="submit"
+                disabled={pairingLoading || !pairingCode.trim()}
+                className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Valider</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div className="max-w-md w-full mx-auto text-center pb-2">
+          <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            Demandez le QR code d'autorisation à l'administration (Paramètres → Ecolisa Mobile).
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 2. ÉCRAN DE CONNEXION (ZÉRO INFO RÉSEAU SENSIBLE + SUPPORT HORS-LIGNE)
+  // ═══════════════════════════════════════════════════════════════════════════
+  const pairedInfo = getPairedDevice();
+  const hasOfflineAccount = Boolean(getSavedOfflineAuth());
+
   if (!user) {
     return (
       <div
@@ -214,16 +525,16 @@ export const MobileApp: React.FC = () => {
       >
         <div className="flex items-center justify-between max-w-md w-full mx-auto pt-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-black text-sm shadow-md shadow-indigo-600/25">
+            <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">
               EC
             </div>
             <div>
               <h1 className="text-sm font-bold tracking-tight leading-none" style={{ color: 'var(--text-primary)' }}>
-                ECOLISA MOBILE
+                {server?.schoolName || pairedInfo?.schoolName || 'ECOLISA MOBILE'}
               </h1>
               <p className="text-[11px] flex items-center gap-1 mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                <Globe className="w-3 h-3 text-indigo-500" />
-                <span>{server?.domain || LAN_DOMAIN}</span>
+                <ShieldCheck className="w-3 h-3 text-emerald-500" />
+                <span>Appareil reconnu</span>
               </p>
             </div>
           </div>
@@ -239,74 +550,45 @@ export const MobileApp: React.FC = () => {
         </div>
 
         <div className="max-w-md w-full mx-auto my-6 space-y-3">
-          {/* Bandeau statut connexion automatique DNS local */}
-          <div className="eco-card p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                {discovering ? (
-                  <RefreshCw className="w-4 h-4 text-indigo-600 animate-spin shrink-0" />
-                ) : server ? (
-                  <Wifi className="w-4 h-4 text-emerald-500 shrink-0" />
-                ) : (
-                  <WifiOff className="w-4 h-4 text-amber-500 shrink-0" />
-                )}
-                <div className="min-w-0">
-                  <p className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
-                    {discovering
-                      ? `Connexion automatique à ${LAN_DOMAIN}...`
-                      : server
-                      ? `${server.schoolName} · Connecté`
-                      : `En attente du serveur ${LAN_DOMAIN}`}
-                  </p>
-                  <p className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
-                    {server
-                      ? `Domaine : ${server.domain} (${server.activeSchoolYear?.nom || 'Serveur prêt'})`
-                      : 'Placez le téléphone sur le même Wi-Fi / Hotspot que le PC'}
-                  </p>
-                </div>
+          {/* Statut discret de connexion (sans domaine ni IP exposés) */}
+          <div className="eco-card p-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {discovering ? (
+                <RefreshCw className="w-4 h-4 text-indigo-600 animate-spin shrink-0" />
+              ) : server ? (
+                <Wifi className="w-4 h-4 text-emerald-500 shrink-0" />
+              ) : (
+                <CloudOff className="w-4 h-4 text-amber-500 shrink-0" />
+              )}
+              <div className="min-w-0">
+                <p className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                  {discovering
+                    ? 'Recherche du serveur de l’école...'
+                    : server
+                    ? 'Connecté au serveur de l’école'
+                    : hasOfflineAccount
+                    ? 'Mode hors-ligne disponible'
+                    : 'Hors du réseau de l’école'}
+                </p>
+                <p className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                  {server
+                    ? server.activeSchoolYear?.nom || 'Synchronisation temps réel active'
+                    : hasOfflineAccount
+                    ? 'Vos saisies se synchroniseront dès retour à l’école'
+                    : 'Connectez-vous au Wi-Fi de l’école'}
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => runDiscovery()}
-                disabled={discovering}
-                className="px-2.5 py-1.5 rounded-lg bg-indigo-500/10 text-xs font-bold text-indigo-600 dark:text-indigo-400 shrink-0"
-              >
-                Auto
-              </button>
             </div>
-
-            {showAdvancedHost ? (
-              <div className="flex gap-2 pt-1">
-                <input
-                  type="text"
-                  value={manualHost}
-                  onChange={(e) => setManualHost(e.target.value)}
-                  placeholder="ecolisa.local ou IP du PC"
-                  className="flex-1 px-3 py-2 rounded-lg border text-xs font-mono"
-                  style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
-                />
-                <button
-                  type="button"
-                  onClick={() => runDiscovery(manualHost)}
-                  className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold"
-                >
-                  Relier
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowAdvancedHost(true)}
-                className="text-[11px] font-medium hover:text-indigo-600 flex items-center gap-1"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <Server className="w-3 h-3" />
-                <span>Saisie manuelle (secours)</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => runDiscovery()}
+              disabled={discovering}
+              className="px-2.5 py-1.5 rounded-lg bg-indigo-500/10 text-xs font-semibold text-indigo-600 dark:text-indigo-400 shrink-0"
+            >
+              Actualiser
+            </button>
           </div>
 
-          {/* Formulaire de connexion style Ecolisa Desktop */}
           <form onSubmit={handleLogin} className="eco-card p-5 space-y-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
@@ -314,18 +596,18 @@ export const MobileApp: React.FC = () => {
                 <span className="text-[11px] font-bold uppercase tracking-wider">Connexion sécurisée</span>
               </div>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                Authentifiez-vous avec votre compte Ecolisa (Promoteur, Enseignant ou Comptable).
+                Identifiez-vous pour accéder à votre espace personnel.
               </p>
             </div>
 
             {lockNotice && (
-              <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-medium">
+              <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-medium">
                 {lockNotice}
               </div>
             )}
 
             {authError && (
-              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-300 text-xs font-semibold">
+              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-300 text-xs font-medium">
                 {authError}
               </div>
             )}
@@ -341,7 +623,7 @@ export const MobileApp: React.FC = () => {
                   autoComplete="username"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="ex: prof.kavira@ecolisa.edu"
+                  placeholder="Votre identifiant"
                   className="mt-1 w-full px-3 py-2.5 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                   style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
                 />
@@ -367,17 +649,22 @@ export const MobileApp: React.FC = () => {
             <button
               type="submit"
               disabled={authLoading}
-              className="w-full py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-600/20 disabled:opacity-50 transition active:scale-[0.99]"
+              className="w-full py-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm disabled:opacity-50 transition active:scale-[0.99]"
             >
-              {authLoading ? 'Connexion en cours...' : 'Se connecter'}
+              {authLoading
+                ? 'Connexion...'
+                : server
+                ? 'Se connecter'
+                : hasOfflineAccount
+                ? 'Ouvrir en mode hors-ligne'
+                : 'Se connecter'}
             </button>
           </form>
         </div>
 
         <div className="max-w-md w-full mx-auto text-center pb-2">
-          <p className="text-[11px] flex items-center justify-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Domaine local automatique · Session éphémère sécurisée</span>
+          <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            Session sécurisée · Synchronisation automatique
           </p>
         </div>
       </div>
@@ -385,7 +672,7 @@ export const MobileApp: React.FC = () => {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // ESPACE AUTHENTIFIÉ AVEC MENU HAMBURGER + NAVIGATION BASSE
+  // 3. ESPACE AUTHENTIFIÉ (EN LIGNE OU HORS-LIGNE)
   // ═══════════════════════════════════════════════════════════════════════════
   const workspace = resolveWorkspace(user.role);
 
@@ -401,7 +688,7 @@ export const MobileApp: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-base)' }}>
-      {/* En-tête fixe style Ecolisa Desktop */}
+      {/* En-tête fixe propre sans exposition de domaine/IP */}
       <header
         className="sticky top-0 z-30 backdrop-blur-md border-b safe-top"
         style={{
@@ -432,10 +719,17 @@ export const MobileApp: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-semibold">
-              <Wifi className="w-3 h-3" />
-              {server?.domain || LAN_DOMAIN}
-            </span>
+            {isOfflineSession ? (
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-500/12 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
+                <WifiOff className="w-3 h-3" />
+                <span>Hors-ligne{offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ''}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-semibold">
+                <Wifi className="w-3 h-3" />
+                <span>Connecté</span>
+              </span>
+            )}
             <button
               type="button"
               onClick={() => setDarkMode((d) => !d)}
@@ -448,6 +742,16 @@ export const MobileApp: React.FC = () => {
           </div>
         </div>
       </header>
+
+      {/* Bandeau de synchronisation automatique */}
+      {syncBanner && (
+        <div className="max-w-4xl w-full mx-auto px-3.5 pt-2">
+          <div className="px-3 py-2 rounded-lg bg-emerald-500/12 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{syncBanner}</span>
+          </div>
+        </div>
+      )}
 
       {/* Tiroir Latéral (Menu Hamburger) */}
       {drawerOpen && (
@@ -462,14 +766,14 @@ export const MobileApp: React.FC = () => {
             <div className="p-4 space-y-4 overflow-y-auto">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-xs">
+                  <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs">
                     EC
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-black text-slate-900 dark:text-white truncate">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
                       {user.prenom} {user.nom}
                     </p>
-                    <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                    <p className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
                       {user.role.replace(/_/g, ' ')}
                     </p>
                   </div>
@@ -484,12 +788,22 @@ export const MobileApp: React.FC = () => {
                 </button>
               </div>
 
-              <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-900 flex items-center gap-2 text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">
-                <Wifi className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Connecté · {server?.domain || LAN_DOMAIN}</span>
+              <div
+                className={`p-2.5 rounded-lg border flex items-center gap-2 text-[11px] font-semibold ${
+                  isOfflineSession
+                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200/70 dark:border-amber-900 text-amber-700 dark:text-amber-300'
+                    : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200/70 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {isOfflineSession ? <CloudOff className="w-3.5 h-3.5 shrink-0" /> : <Wifi className="w-3.5 h-3.5 shrink-0" />}
+                <span className="truncate">
+                  {isOfflineSession
+                    ? `Mode hors-ligne${offlineQueueCount > 0 ? ` · ${offlineQueueCount} en attente` : ''}`
+                    : 'Connecté au serveur de l’école'}
+                </span>
               </div>
 
-              {/* Navigation par rôle dans le menu hamburger */}
+              {/* Navigation par rôle */}
               <div className="space-y-1">
                 {workspace === 'teacher' &&
                   teacherMenuItems.map((item) => {
@@ -503,9 +817,9 @@ export const MobileApp: React.FC = () => {
                           setTeacherTab(item.id);
                           setDrawerOpen(false);
                         }}
-                        className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold transition ${
+                        className={`w-full px-3 py-2.5 rounded-lg flex items-center gap-3 text-xs font-semibold transition ${
                           active
-                            ? 'bg-indigo-600 text-white shadow-sm'
+                            ? 'bg-indigo-600 text-white'
                             : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                         }`}
                       >
@@ -515,71 +829,65 @@ export const MobileApp: React.FC = () => {
                     );
                   })}
 
-                {workspace === 'promoter' && (
-                  <>
-                    {(
-                      [
-                        { id: 'overview', label: 'Tableau de bord', icon: LayoutDashboard },
-                        { id: 'cycles', label: 'Finances par cycle', icon: Layers },
-                        { id: 'approvals', label: 'Approbations cotes', icon: CheckSquare },
-                        { id: 'audit', label: 'Journal d’audit', icon: FileSearch },
-                      ] as const
-                    ).map((item) => {
-                      const Icon = item.icon;
-                      const active = promoterTab === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            setPromoterTab(item.id);
-                            setDrawerOpen(false);
-                          }}
-                          className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold transition ${
-                            active
-                              ? 'bg-indigo-600 text-white shadow-sm'
-                              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          <Icon className="w-4 h-4 shrink-0" />
-                          <span>{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </>
-                )}
+                {workspace === 'promoter' &&
+                  (
+                    [
+                      { id: 'overview', label: 'Tableau de bord', icon: LayoutDashboard },
+                      { id: 'cycles', label: 'Finances par cycle', icon: Layers },
+                      { id: 'approvals', label: 'Approbations cotes', icon: CheckSquare },
+                      { id: 'audit', label: 'Journal d’audit', icon: FileSearch },
+                    ] as const
+                  ).map((item) => {
+                    const Icon = item.icon;
+                    const active = promoterTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setPromoterTab(item.id);
+                          setDrawerOpen(false);
+                        }}
+                        className={`w-full px-3 py-2.5 rounded-lg flex items-center gap-3 text-xs font-semibold transition ${
+                          active
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
 
-                {workspace === 'finance' && (
-                  <>
-                    {(
-                      [
-                        { id: 'collect', label: 'Encaissement frais', icon: Wallet },
-                        { id: 'history', label: 'Caisse du jour', icon: Receipt },
-                      ] as const
-                    ).map((item) => {
-                      const Icon = item.icon;
-                      const active = financeTab === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            setFinanceTab(item.id);
-                            setDrawerOpen(false);
-                          }}
-                          className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-xs font-bold transition ${
-                            active
-                              ? 'bg-indigo-600 text-white shadow-sm'
-                              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          <Icon className="w-4 h-4 shrink-0" />
-                          <span>{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </>
-                )}
+                {workspace === 'finance' &&
+                  (
+                    [
+                      { id: 'collect', label: 'Encaissement frais', icon: Wallet },
+                      { id: 'history', label: 'Caisse du jour', icon: Receipt },
+                    ] as const
+                  ).map((item) => {
+                    const Icon = item.icon;
+                    const active = financeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setFinanceTab(item.id);
+                          setDrawerOpen(false);
+                        }}
+                        className={`w-full px-3 py-2.5 rounded-lg flex items-center gap-3 text-xs font-semibold transition ${
+                          active
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
               </div>
             </div>
 
@@ -587,7 +895,7 @@ export const MobileApp: React.FC = () => {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="w-full py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-center gap-2"
+                className="w-full py-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center justify-center gap-2"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Déconnexion sécurisée</span>
@@ -605,12 +913,14 @@ export const MobileApp: React.FC = () => {
             activeSection={teacherTab}
             onNavigate={setTeacherTab}
             userRole={user.role}
+            isOffline={isOfflineSession}
+            onQueueChange={refreshQueueCount}
           />
         )}
         {workspace === 'finance' && <FinanceMobileView activeSection={financeTab} />}
       </main>
 
-      {/* Barre de navigation inférieure style Ecolisa */}
+      {/* Barre de navigation inférieure */}
       <nav
         className="fixed bottom-0 inset-x-0 z-30 backdrop-blur-md border-t safe-bottom"
         style={{

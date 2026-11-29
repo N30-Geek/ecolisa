@@ -242,8 +242,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveFile: (opts) => ipcRenderer.invoke('save-file', opts),
 
   // Serveur Réseau Local (Ecolisa Mobile APK)
-  getLanInfo:        () => ipcRenderer.invoke('lan-get-info'),
-  disconnectLanAll:  () => ipcRenderer.invoke('lan-disconnect-all'),
+  getLanInfo:        ()         => ipcRenderer.invoke('lan-get-info'),
+  disconnectLanAll:  ()         => ipcRenderer.invoke('lan-disconnect-all'),
+  createLanPairing:  ()         => ipcRenderer.invoke('lan-create-pairing'),
+  revokeLanDevice:   (deviceId) => ipcRenderer.invoke('lan-revoke-device', deviceId),
+  deleteLanDevice:   (deviceId) => ipcRenderer.invoke('lan-delete-device', deviceId),
   onLanDataChanged:  (callback) => {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('lan:data-changed', handler);

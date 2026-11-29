@@ -4544,11 +4544,20 @@ if (!gotTheLock) {
     registerIpcHandlers();
     // Démarrage automatique du serveur Réseau Local sécurisé pour Ecolisa Mobile (APK)
     ipcMain.handle('lan-get-info', () => {
-      return lanServer ? lanServer.getInfo() : { running: false, port: DEFAULT_LAN_PORT, primaryUrl: '', ips: [], activeSessionsCount: 0, activeSessions: [], startedAt: null, lastError: 'Non démarré' };
+      return lanServer ? lanServer.getInfo() : { running: false, port: DEFAULT_LAN_PORT, primaryUrl: '', ips: [], activeSessionsCount: 0, activeSessions: [], pairedDevices: [], pairing: null, startedAt: null, lastError: 'Non démarré' };
     });
     ipcMain.handle('lan-disconnect-all', () => {
       if (lanServer) lanServer.disconnectAll();
       return { ok: true };
+    });
+    ipcMain.handle('lan-create-pairing', () => {
+      return lanServer ? lanServer.createPairing() : null;
+    });
+    ipcMain.handle('lan-revoke-device', (_, deviceId) => {
+      return lanServer ? lanServer.revokeDevice(deviceId) : { ok: false };
+    });
+    ipcMain.handle('lan-delete-device', (_, deviceId) => {
+      return lanServer ? lanServer.deleteDevice(deviceId) : { ok: false };
     });
     const mobileDistDir = path.join(__dirname, '..', 'dist-mobile');
     lanServer = startLanServer({

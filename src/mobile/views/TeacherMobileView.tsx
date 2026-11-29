@@ -29,6 +29,13 @@ import {
   Plus,
 } from 'lucide-react';
 import { lanRequest } from '../lanClient';
+import {
+  saveOfflineTeacherContext,
+  loadOfflineTeacherContext,
+  saveOfflineEvaluations,
+  loadOfflineEvaluations,
+  enqueueOfflineAction,
+} from '../offlineStore';
 import { MobileSelect, MobileSelectOption } from '../components/MobileSelect';
 
 export type TeacherSection =
@@ -185,6 +192,8 @@ interface Props {
   activeSection: TeacherSection;
   onNavigate: (section: TeacherSection) => void;
   userRole: string;
+  isOffline?: boolean;
+  onQueueChange?: () => void;
 }
 
 interface PeriodDef {
@@ -229,7 +238,7 @@ function normalizePeriodCode(raw: string): string {
   return p;
 }
 
-export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, userRole }) => {
+export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, userRole, isOffline = false, onQueueChange }) => {
   const [classes, setClasses] = useState<TeacherClass[]>([]);
   const [subjects, setSubjects] = useState<TeacherSubject[]>([]);
   const [students, setStudents] = useState<StudentItem[]>([]);
@@ -313,10 +322,55 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     [selectedClassId]
   );
 
+  const applyContextData = useCallback((res: any) => {
+    setClasses(res.classes || []);
+    setSubjects(res.subjects || []);
+    setStudents(res.students || []);
+    setAllCotes(res.existingCotes || []);
+    setAssignedOnly(Boolean(res.assignedOnly));
+    setIsTitulaireOfClass(Boolean(res.isTitulaireOfClass));
+    if (Array.isArray(res.activePeriodCodes) && res.activePeriodCodes.length > 0) {
+      setActivePeriodCodes(res.activePeriodCodes);
+    }
+    if (res.teacherProfile) setTeacherProfile(res.teacherProfile);
+    setPendingUnlocksCount(res.pendingUnlocksCount || 0);
+    setPermissions(res.permissions || []);
+
+    if (res.selectedClassId && res.selectedClassId !== selectedClassId) {
+      setSelectedClassId(res.selectedClassId || '');
+    }
+    if ((!selectedSubjectId || !(res.subjects || []).some((s: any) => s.id === selectedSubjectId)) && res.subjects?.length) {
+      setSelectedSubjectId(res.subjects[0].id);
+    }
+    if ((!selectedStudentId || !(res.students || []).some((s: any) => s.id === selectedStudentId)) && res.students?.length) {
+      setSelectedStudentId(res.students[0].id);
+    }
+
+    const pMap: Record<string, 'PRESENT' | 'ABSENT' | 'RETARD' | 'EXCUSE'> = {};
+    const mMap: Record<string, string> = {};
+    for (const s of res.students || []) pMap[s.id] = 'PRESENT';
+    for (const p of res.todayPresences || []) {
+      pMap[p.eleve_id] = p.statut || 'PRESENT';
+      if (p.motif) mMap[p.eleve_id] = p.motif;
+    }
+    setPresenceMap(pMap);
+    setPresenceMotifs(mMap);
+  }, [selectedClassId, selectedSubjectId, selectedStudentId]);
+
   const loadContext = useCallback(async (clsId = selectedClassId) => {
     setLoading(true);
     setFeedback(null);
     try {
+      if (isOffline) {
+        const cached = loadOfflineTeacherContext(clsId);
+        if (cached) {
+          applyContextData(cached);
+        } else {
+          setFeedback({ type: 'err', text: 'Aucune donnée locale en cache pour cette classe.' });
+        }
+        return;
+      }
+
       const qs = new URLSearchParams({ date: today });
       if (clsId) qs.set('classId', clsId);
       const res = await lanRequest<{
@@ -334,44 +388,19 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
         permissions: PermissionItem[];
       }>(`/api/lan/teacher/context?${qs.toString()}`);
 
-      setClasses(res.classes || []);
-      setSubjects(res.subjects || []);
-      setStudents(res.students || []);
-      setAllCotes(res.existingCotes || []);
-      setAssignedOnly(Boolean(res.assignedOnly));
-      setIsTitulaireOfClass(Boolean(res.isTitulaireOfClass));
-      if (Array.isArray(res.activePeriodCodes) && res.activePeriodCodes.length > 0) {
-        setActivePeriodCodes(res.activePeriodCodes);
-      }
-      if (res.teacherProfile) setTeacherProfile(res.teacherProfile);
-      setPendingUnlocksCount(res.pendingUnlocksCount || 0);
-      setPermissions(res.permissions || []);
-
-      if (res.selectedClassId !== selectedClassId) {
-        setSelectedClassId(res.selectedClassId || '');
-      }
-      if ((!selectedSubjectId || !res.subjects.some((s) => s.id === selectedSubjectId)) && res.subjects?.length) {
-        setSelectedSubjectId(res.subjects[0].id);
-      }
-      if ((!selectedStudentId || !res.students.some((s) => s.id === selectedStudentId)) && res.students?.length) {
-        setSelectedStudentId(res.students[0].id);
-      }
-
-      const pMap: Record<string, 'PRESENT' | 'ABSENT' | 'RETARD' | 'EXCUSE'> = {};
-      const mMap: Record<string, string> = {};
-      for (const s of res.students || []) pMap[s.id] = 'PRESENT';
-      for (const p of res.todayPresences || []) {
-        pMap[p.eleve_id] = p.statut || 'PRESENT';
-        if (p.motif) mMap[p.eleve_id] = p.motif;
-      }
-      setPresenceMap(pMap);
-      setPresenceMotifs(mMap);
+      saveOfflineTeacherContext(res.selectedClassId || clsId, res);
+      applyContextData(res);
     } catch (e: any) {
-      setFeedback({ type: 'err', text: e?.message || 'Erreur de chargement.' });
+      const cached = loadOfflineTeacherContext(clsId);
+      if (cached) {
+        applyContextData(cached);
+      } else {
+        setFeedback({ type: 'err', text: e?.message || 'Erreur de chargement.' });
+      }
     } finally {
       setLoading(false);
     }
-  }, [selectedClassId, selectedSubjectId, selectedStudentId, today]);
+  }, [selectedClassId, today, isOffline, applyContextData]);
 
   useEffect(() => {
     loadContext(selectedClassId);
@@ -402,16 +431,22 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     if (!clsId) return;
     setEvalsLoading(true);
     try {
+      if (isOffline) {
+        setEvaluations(loadOfflineEvaluations(clsId));
+        return;
+      }
       const res = await lanRequest<{ evaluations: EvaluationItem[] }>(
         `/api/lan/teacher/evaluations?classId=${encodeURIComponent(clsId)}`
       );
-      setEvaluations(res.evaluations || []);
+      const list = res.evaluations || [];
+      setEvaluations(list);
+      saveOfflineEvaluations(clsId, list);
     } catch {
-      setEvaluations([]);
+      setEvaluations(loadOfflineEvaluations(clsId));
     } finally {
       setEvalsLoading(false);
     }
-  }, [selectedClassId]);
+  }, [selectedClassId, isOffline]);
 
   useEffect(() => {
     if (activeSection === 'evaluations' && selectedClassId) {
@@ -425,23 +460,62 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     if (!selectedClassId || !matId || !newEvalTitre.trim()) return;
     setSaving(true);
     setFeedback(null);
+    const payload = {
+      classId: selectedClassId,
+      matiereId: matId,
+      titre: newEvalTitre.trim(),
+      type: newEvalType,
+      periode: newEvalPeriode || activePeriodCodes[0] || (isMaternelle ? 'T1' : 'P1'),
+      statut: newEvalStatut,
+      dateEmission: newEvalDateEmission || newEvalDate,
+      dateEpreuve: newEvalDate,
+      dateRemise: newEvalDateRemise || undefined,
+      dateDerogation: newEvalDateDerogation || undefined,
+      maxPoints: Number(newEvalMax) || 10,
+      remarques: newEvalRemarques.trim(),
+    };
+
+    const queueOfflineEval = () => {
+      enqueueOfflineAction('/api/lan/teacher/evaluations', payload, `Épreuve : ${payload.titre}`);
+      const subObj = subjects.find((s) => s.id === matId);
+      const localEval: EvaluationItem = {
+        id: `local_epr_${Date.now()}`,
+        classeId: selectedClassId,
+        matiereId: matId,
+        nomMatiere: subObj?.nom || 'Matière',
+        titre: payload.titre,
+        type: payload.type,
+        periode: payload.periode,
+        dateEmission: payload.dateEmission,
+        dateEpreuve: payload.dateEpreuve,
+        dateRemise: payload.dateRemise,
+        dateDerogation: payload.dateDerogation,
+        maxPoints: payload.maxPoints,
+        statut: payload.statut,
+        remarques: payload.remarques,
+        notes: {},
+        stats: { gradedCount: 0, passCount: 0, passRate: null, avgScore: null },
+      };
+      const updated = [localEval, ...evaluations];
+      setEvaluations(updated);
+      saveOfflineEvaluations(selectedClassId, updated);
+      onQueueChange?.();
+      setShowNewEvalModal(false);
+      setNewEvalTitre('');
+      setNewEvalDateRemise('');
+      setNewEvalDateDerogation('');
+      setNewEvalRemarques('');
+      setFeedback({ type: 'ok', text: 'Épreuve enregistrée en local — synchronisation automatique dès reconnexion à l’école.' });
+    };
+
     try {
+      if (isOffline) {
+        queueOfflineEval();
+        return;
+      }
       await lanRequest('/api/lan/teacher/evaluations', {
         method: 'POST',
-        body: JSON.stringify({
-          classId: selectedClassId,
-          matiereId: matId,
-          titre: newEvalTitre.trim(),
-          type: newEvalType,
-          periode: newEvalPeriode || activePeriodCodes[0] || (isMaternelle ? 'T1' : 'P1'),
-          statut: newEvalStatut,
-          dateEmission: newEvalDateEmission || newEvalDate,
-          dateEpreuve: newEvalDate,
-          dateRemise: newEvalDateRemise || undefined,
-          dateDerogation: newEvalDateDerogation || undefined,
-          maxPoints: Number(newEvalMax) || 10,
-          remarques: newEvalRemarques.trim(),
-        }),
+        body: JSON.stringify(payload),
       });
       setShowNewEvalModal(false);
       setNewEvalTitre('');
@@ -452,12 +526,16 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       await loadEvaluations(selectedClassId);
     } catch (err: any) {
       const msg = String(err?.message || '');
-      setFeedback({
-        type: 'err',
-        text: /route introuvable|404/i.test(msg)
-          ? 'Redémarrez Ecolisa Desktop sur le PC central pour activer la synchronisation des évaluations.'
-          : msg || 'Impossible de créer l’évaluation.',
-      });
+      if (/fetch|network|abort|timeout|OFFLINE/i.test(msg)) {
+        queueOfflineEval();
+      } else {
+        setFeedback({
+          type: 'err',
+          text: /route introuvable|404/i.test(msg)
+            ? 'Redémarrez Ecolisa Desktop sur le PC central pour activer la synchronisation des évaluations.'
+            : msg || 'Impossible de créer l’évaluation.',
+        });
+      }
     } finally {
       setSaving(false);
     }
@@ -669,17 +747,32 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     if (!selectedClassId || students.length === 0) return;
     setSaving(true);
     setFeedback(null);
+    const items = students.map((s) => ({
+      eleveId: s.id,
+      statut: presenceMap[s.id] || 'PRESENT',
+      motif: presenceMotifs[s.id] || undefined,
+    }));
+    const payload = { classId: selectedClassId, date: today, items };
+
+    const queueOffline = () => {
+      enqueueOfflineAction('/api/lan/teacher/presences', payload, `Appel du ${today}`);
+      onQueueChange?.();
+      setFeedback({
+        type: 'ok',
+        text: 'Appel enregistré en local — synchronisation automatique dès retour sur le Wi-Fi de l’école.',
+      });
+    };
+
     try {
-      const items = students.map((s) => ({
-        eleveId: s.id,
-        statut: presenceMap[s.id] || 'PRESENT',
-        motif: presenceMotifs[s.id] || undefined,
-      }));
+      if (isOffline) {
+        queueOffline();
+        return;
+      }
       const res = await lanRequest<{ saved: number; presents: number; absents: number }>(
         '/api/lan/teacher/presences',
         {
           method: 'POST',
-          body: JSON.stringify({ classId: selectedClassId, date: today, items }),
+          body: JSON.stringify(payload),
         }
       );
       setFeedback({
@@ -687,7 +780,11 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
         text: `Registre synchronisé : ${res.presents} présent(s), ${res.absents} absent(s).`,
       });
     } catch (e: any) {
-      setFeedback({ type: 'err', text: e?.message || 'Échec de l’enregistrement.' });
+      if (/fetch|network|abort|timeout|OFFLINE/i.test(String(e?.message || ''))) {
+        queueOffline();
+      } else {
+        setFeedback({ type: 'err', text: e?.message || 'Échec de l’enregistrement.' });
+      }
     } finally {
       setSaving(false);
     }
@@ -697,31 +794,60 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     if (!selectedClassId || pendingNewCount === 0) return;
     setSaving(true);
     setFeedback(null);
-    try {
-      const entries = Object.entries(newCellDrafts)
-        .filter(([, v]) => v !== '' && !Number.isNaN(Number(v)))
-        .map(([key, v]) => {
-          const [eleveId, matiereId, periode] = key.split('::');
-          const subjObj = subjects.find((s) => s.id === matiereId);
-          const pDef = allPeriods.find((p) => p.code === periode);
-          return {
-            eleveId,
-            matiereId,
-            periode,
-            score: Number(v),
-            maxScore: pDef ? getMaxForPeriod(pDef, subjObj) : (subjObj?.maxScore || 20),
-          };
-        });
+    const entries = Object.entries(newCellDrafts)
+      .filter(([, v]) => v !== '' && !Number.isNaN(Number(v)))
+      .map(([key, v]) => {
+        const [eleveId, matiereId, periode] = key.split('::');
+        const subjObj = subjects.find((s) => s.id === matiereId);
+        const pDef = allPeriods.find((p) => p.code === periode);
+        return {
+          eleveId,
+          matiereId,
+          periode,
+          score: Number(v),
+          maxScore: pDef ? getMaxForPeriod(pDef, subjObj) : (subjObj?.maxScore || 20),
+        };
+      });
+    const payload = {
+      classId: selectedClassId,
+      matiereId: selectedSubjectId,
+      entries,
+    };
 
+    const queueOffline = () => {
+      enqueueOfflineAction('/api/lan/teacher/grades', payload, `${entries.length} cote(s)`);
+      // Mettre à jour l'affichage local immédiatement
+      const optimistic: CoteItem[] = entries.map((en) => ({
+        id: `local_cote_${Date.now()}_${en.eleveId}_${en.periode}`,
+        eleve_id: en.eleveId,
+        matiere_id: en.matiereId,
+        periode: en.periode,
+        type: en.periode.startsWith('EX') ? 'EXAMEN' : 'INTERROGATION',
+        score: en.score,
+        max_score: en.maxScore,
+      }));
+      setAllCotes((prev) => [...prev, ...optimistic]);
+      try {
+        localStorage.removeItem(draftStorageKey);
+      } catch {}
+      setNewCellDrafts({});
+      onQueueChange?.();
+      setFeedback({
+        type: 'ok',
+        text: `${entries.length} cote(s) enregistrée(s) en local — synchronisation automatique dès reconnexion à l’école.`,
+      });
+    };
+
+    try {
+      if (isOffline) {
+        queueOffline();
+        return;
+      }
       const res = await lanRequest<{ savedCount: number; lockedSkipped: number }>(
         '/api/lan/teacher/grades',
         {
           method: 'POST',
-          body: JSON.stringify({
-            classId: selectedClassId,
-            matiereId: selectedSubjectId,
-            entries,
-          }),
+          body: JSON.stringify(payload),
         }
       );
 
@@ -738,7 +864,11 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       });
       await loadContext(selectedClassId);
     } catch (e: any) {
-      setFeedback({ type: 'err', text: e?.message || 'Erreur lors de la synchronisation.' });
+      if (/fetch|network|abort|timeout|OFFLINE/i.test(String(e?.message || ''))) {
+        queueOffline();
+      } else {
+        setFeedback({ type: 'err', text: e?.message || 'Erreur lors de la synchronisation.' });
+      }
     } finally {
       setSaving(false);
     }

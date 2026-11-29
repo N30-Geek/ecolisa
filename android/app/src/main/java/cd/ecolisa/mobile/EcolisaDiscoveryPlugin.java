@@ -9,22 +9,33 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
+import java.net.HttpURLConnection;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
+import java.net.Socket;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 @CapacitorPlugin(name = "EcolisaDiscovery")
 public class EcolisaDiscoveryPlugin extends Plugin {
 
+    private static final int LAN_HTTP_PORT = 47821;
     private static final int DISCOVERY_UDP_PORT = 47822;
     private static final String DISCOVERY_MSG = "ECOLISA_DISCOVER";
 
@@ -66,17 +77,17 @@ public class EcolisaDiscoveryPlugin extends Plugin {
             }
             result.put("localIps", ipArray);
 
+            // 1. Découverte UDP ultra-rapide (double envoi, timeout 650ms)
             DatagramSocket socket = null;
             try {
                 socket = new DatagramSocket();
                 socket.setBroadcast(true);
-                socket.setSoTimeout(1500);
+                socket.setSoTimeout(650);
 
                 byte[] sendData = DISCOVERY_MSG.getBytes(StandardCharsets.UTF_8);
                 for (InetAddress target : broadcastTargets) {
                     try {
-                        DatagramPacket sendPacket = new DatagramPacket(sendData, sendData.length, target, DISCOVERY_UDP_PORT);
-                        socket.send(sendPacket);
+                        socket.send(new DatagramPacket(sendData, sendData.length, target, DISCOVERY_UDP_PORT));
                     } catch (Exception ignored) {}
                 }
 
@@ -88,26 +99,105 @@ public class EcolisaDiscoveryPlugin extends Plugin {
                 JSONObject json = new JSONObject(response);
                 if ("ECOLISA".equals(json.optString("app"))) {
                     String ip = json.optString("ip", recvPacket.getAddress().getHostAddress());
-                    int port = json.optInt("port", 47821);
+                    int port = json.optInt("port", LAN_HTTP_PORT);
                     result.put("found", true);
                     result.put("ip", ip);
                     result.put("port", port);
                     result.put("baseUrl", "http://" + ip + ":" + port);
-                    result.put("domain", json.optString("domain", "ecolisa.local"));
                     result.put("schoolName", json.optString("schoolName", "Ecolisa"));
                     call.resolve(result);
                     return;
                 }
             } catch (Exception ignored) {
-                // Timeout ou UDP filtré : le client JS utilisera localIps pour scanner le sous-réseau exact
+                // Basculer immédiatement sur le scan TCP natif ultra-rapide
             } finally {
                 if (socket != null) {
                     try { socket.close(); } catch (Exception ignored) {}
                 }
             }
 
+            // 2. Scan TCP natif multi-thread du sous-réseau /24 (port 47821, < 700ms)
+            Set<String> prefixes = new HashSet<>();
+            for (String ip : localIps) {
+                String[] parts = ip.split("\\.");
+                if (parts.length == 4) {
+                    prefixes.add(parts[0] + "." + parts[1] + "." + parts[2]);
+                }
+            }
+
+            for (String prefix : prefixes) {
+                JSONObject hit = scanSubnetNativeTcp(prefix);
+                if (hit != null) {
+                    String ip = hit.optString("ip", "");
+                    int port = hit.optInt("port", LAN_HTTP_PORT);
+                    result.put("found", true);
+                    result.put("ip", ip);
+                    result.put("port", port);
+                    result.put("baseUrl", "http://" + ip + ":" + port);
+                    result.put("schoolName", hit.optString("schoolName", "Ecolisa"));
+                    call.resolve(result);
+                    return;
+                }
+            }
+
             result.put("found", false);
             call.resolve(result);
         }).start();
+    }
+
+    private JSONObject scanSubnetNativeTcp(String prefix) {
+        AtomicReference<JSONObject> found = new AtomicReference<>(null);
+        ExecutorService pool = Executors.newFixedThreadPool(36);
+        try {
+            for (int i = 1; i <= 254; i++) {
+                final String candidateIp = prefix + "." + i;
+                pool.execute(() -> {
+                    if (found.get() != null) return;
+                    try (Socket s = new Socket()) {
+                        s.connect(new InetSocketAddress(candidateIp, LAN_HTTP_PORT), 180);
+                    } catch (Exception e) {
+                        return;
+                    }
+                    if (found.get() != null) return;
+                    JSONObject verified = verifyEcolisaHttp(candidateIp, LAN_HTTP_PORT);
+                    if (verified != null) {
+                        found.compareAndSet(null, verified);
+                    }
+                });
+            }
+            pool.shutdown();
+            pool.awaitTermination(1800, TimeUnit.MILLISECONDS);
+        } catch (Exception ignored) {
+        } finally {
+            pool.shutdownNow();
+        }
+        return found.get();
+    }
+
+    private JSONObject verifyEcolisaHttp(String ip, int port) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL("http://" + ip + ":" + port + "/api/lan/discover");
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(450);
+            conn.setReadTimeout(450);
+            conn.setRequestMethod("GET");
+            if (conn.getResponseCode() != 200) return null;
+            BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) sb.append(line);
+            reader.close();
+            JSONObject json = new JSONObject(sb.toString());
+            if (json.optBoolean("ok") && "ECOLISA".equals(json.optString("app"))) {
+                json.put("ip", ip);
+                json.put("port", port);
+                return json;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        return null;
     }
 }

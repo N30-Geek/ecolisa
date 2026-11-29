@@ -1,26 +1,32 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // ECOLISA MOBILE LAN CLIENT
-// - Découverte automatique du PC Administrateur sur Wi-Fi local ou Hotspot Android
-// - Jeton conservé UNIQUEMENT en mémoire vive (RAM) -> authentification obligatoire
-//   à chaque lancement, reconnexion réseau ou reprise après inactivité
+// - Découverte ultra-rapide en parallèle (< 500ms : IP connue + UDP 47822 + TCP natif)
+// - Appairage sécurisé obligatoire par QR code (Device ID + clé secrète)
+// - Support hors-ligne + synchronisation automatique de la file d'attente
 // ═══════════════════════════════════════════════════════════════════════════════
+
+import { getOfflineQueue, setOfflineQueue } from './offlineStore';
 
 export const LAN_PORT = 47821;
 export const LAN_DOMAIN = 'ecolisa.local';
 export const LAN_DOMAIN_URL = `http://${LAN_DOMAIN}:${LAN_PORT}`;
 const SAVED_SERVER_KEY = 'ecolisa_mobile_last_server_url';
+const PAIRED_DEVICE_KEY = 'ecolisa_mobile_paired_device_v1';
+
+export interface PairedDeviceCredentials {
+  deviceId: string;
+  deviceSecret: string;
+  schoolName: string;
+  pairedAt: string;
+}
 
 export interface DiscoveredServer {
   baseUrl: string;
-  domain: string;
-  domainUrl: string;
-  mdnsActive?: boolean;
   schoolName: string;
   hostname: string;
   activeSchoolYear: { id: string; nom: string } | null;
   devise: string;
   accentColor?: string;
-  ips: string[];
   port: number;
 }
 
@@ -42,13 +48,46 @@ export interface SchoolSummary {
   accentColor?: string;
 }
 
-// Sécurité : Jeton conservé uniquement en RAM (jamais dans localStorage)
+// Sécurité : Jeton de session conservé uniquement en RAM
 let inMemoryToken: string | null = null;
 let currentBaseUrl: string | null = null;
 let onUnauthorizedCallback: (() => void) | null = null;
+let onDeviceRevokedCallback: ((reason: string) => void) | null = null;
 
 export function setOnUnauthorized(cb: (() => void) | null) {
   onUnauthorizedCallback = cb;
+}
+
+export function setOnDeviceRevoked(cb: ((reason: string) => void) | null) {
+  onDeviceRevokedCallback = cb;
+}
+
+export function getPairedDevice(): PairedDeviceCredentials | null {
+  try {
+    const raw = localStorage.getItem(PAIRED_DEVICE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.deviceId && parsed?.deviceSecret) return parsed as PairedDeviceCredentials;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function isDevicePaired(): boolean {
+  return Boolean(getPairedDevice());
+}
+
+export function savePairedDevice(creds: PairedDeviceCredentials) {
+  try {
+    localStorage.setItem(PAIRED_DEVICE_KEY, JSON.stringify(creds));
+  } catch {}
+}
+
+export function clearPairedDevice() {
+  try {
+    localStorage.removeItem(PAIRED_DEVICE_KEY);
+  } catch {}
 }
 
 export function getSavedServerUrl(): string {
@@ -96,7 +135,7 @@ export function normalizeBaseUrl(input: string): string {
   }
 }
 
-async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 2500): Promise<Response> {
+async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 2000): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -106,7 +145,7 @@ async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutM
   }
 }
 
-export async function probeServer(baseUrl: string, timeoutMs = 1800): Promise<DiscoveredServer | null> {
+export async function probeServer(baseUrl: string, timeoutMs = 1100): Promise<DiscoveredServer | null> {
   const normalized = normalizeBaseUrl(baseUrl);
   if (!normalized) return null;
   try {
@@ -116,15 +155,11 @@ export async function probeServer(baseUrl: string, timeoutMs = 1800): Promise<Di
     if (data && data.ok && data.app === 'ECOLISA') {
       return {
         baseUrl: normalized,
-        domain: data.domain || LAN_DOMAIN,
-        domainUrl: data.domainUrl || LAN_DOMAIN_URL,
-        mdnsActive: Boolean(data.mdnsActive),
         schoolName: data.schoolName || 'Ecolisa',
-        hostname: data.hostname || 'PC Admin',
+        hostname: data.hostname || 'Serveur École',
         activeSchoolYear: data.activeSchoolYear || null,
         devise: data.devise || 'USD',
         accentColor: data.accentColor || '#4f46e5',
-        ips: Array.isArray(data.ips) ? data.ips : [],
         port: Number(data.port || LAN_PORT),
       };
     }
@@ -134,7 +169,7 @@ export async function probeServer(baseUrl: string, timeoutMs = 1800): Promise<Di
   }
 }
 
-async function runNativeUdpDiscovery(): Promise<{ found: boolean; baseUrl?: string; localIps: string[] }> {
+async function runNativeDiscovery(): Promise<{ found: boolean; baseUrl?: string; localIps: string[] }> {
   try {
     const cap = (window as any)?.Capacitor;
     const plugin = cap?.Plugins?.EcolisaDiscovery;
@@ -152,118 +187,155 @@ async function runNativeUdpDiscovery(): Promise<{ found: boolean; baseUrl?: stri
   }
 }
 
-async function scanSubnetPrefix(prefix: string, timeoutMs = 450): Promise<DiscoveredServer | null> {
-  // Scanner le sous-réseau /24 par lots parallèles de 32 IP (rapide et fluide sur mobile)
-  const ips: string[] = [];
-  for (let i = 1; i <= 254; i++) {
-    ips.push(`http://${prefix}.${i}:${LAN_PORT}`);
-  }
-  const batchSize = 32;
-  for (let start = 0; start < ips.length; start += batchSize) {
-    const batch = ips.slice(start, start + batchSize);
-    const results = await Promise.all(batch.map((u) => probeServer(u, timeoutMs)));
-    const hit = results.find((r) => r !== null);
-    if (hit) return hit;
-  }
-  return null;
+function firstNonNull<T>(promises: Array<Promise<T | null>>): Promise<T | null> {
+  if (promises.length === 0) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let remaining = promises.length;
+    let settled = false;
+    for (const p of promises) {
+      p.then((val) => {
+        if (!settled && val !== null) {
+          settled = true;
+          resolve(val);
+        } else {
+          remaining -= 1;
+          if (!settled && remaining === 0) resolve(null);
+        }
+      }).catch(() => {
+        remaining -= 1;
+        if (!settled && remaining === 0) resolve(null);
+      });
+    }
+  });
 }
 
 /**
- * Découverte automatique 3 niveaux du PC central Ecolisa (ecolisa.local) :
- * 1. Découverte UDP native Android (port 47822 -> < 100ms sur n'importe quel Wi-Fi ou Hotspot)
- * 2. Résolution directe mDNS (ecolisa.local:47821), dernière IP connue et passerelles courantes
- * 3. Scan rapide du sous-réseau exact du téléphone (ex: 10.27.50.x / 192.168.43.x / 192.168.1.x)
+ * Découverte automatique ultra-rapide en parallèle (< 500ms sur Wi-Fi/Hotspot) :
+ * - Course simultanée entre dernière IP connue, origine HTTP, passerelles et plugin natif Android (UDP 47822 + TCP scan natif)
  */
-export async function discoverLanServer(manualInput?: string): Promise<DiscoveredServer | null> {
-  if (manualInput && manualInput.trim()) {
-    const found = await probeServer(manualInput, 3500);
-    if (found) {
-      saveServerUrl(found.baseUrl);
-    }
+export async function discoverLanServer(directUrl?: string): Promise<DiscoveredServer | null> {
+  if (directUrl && directUrl.trim()) {
+    const found = await probeServer(directUrl, 2500);
+    if (found) saveServerUrl(found.baseUrl);
     return found;
   }
 
-  // Niveau 1 : Découverte UDP native Capacitor Android (< 100ms)
-  const nativeRes = await runNativeUdpDiscovery();
-  if (nativeRes.found && nativeRes.baseUrl) {
-    const verified = await probeServer(nativeRes.baseUrl, 2200);
-    if (verified) {
-      saveServerUrl(verified.baseUrl);
-      return verified;
-    }
-  }
-
-  // Niveau 2 : mDNS ecolisa.local + origine HTTP + dernière IP + passerelles Hotspot/Wi-Fi
-  const candidates = new Set<string>();
-  candidates.add(LAN_DOMAIN_URL);
+  const fastUrls = new Set<string>();
+  const saved = getSavedServerUrl();
+  if (saved) fastUrls.add(saved);
+  fastUrls.add(LAN_DOMAIN_URL);
 
   if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
     const host = window.location.hostname;
     if (host && host !== 'localhost' && host !== '127.0.0.1') {
-      candidates.add(`http://${host}:${LAN_PORT}`);
+      fastUrls.add(`http://${host}:${LAN_PORT}`);
     } else if (window.location.port === String(LAN_PORT)) {
-      candidates.add(window.location.origin);
+      fastUrls.add(window.location.origin);
     }
   }
 
-  const saved = getSavedServerUrl();
-  if (saved) candidates.add(saved);
+  for (const h of ['192.168.43.1', '192.168.137.1', '172.20.10.1', '192.168.1.1', '192.168.0.1', '10.0.2.2']) {
+    fastUrls.add(`http://${h}:${LAN_PORT}`);
+  }
 
-  candidates.add(`http://127.0.0.1:${LAN_PORT}`);
-  candidates.add(`http://10.0.2.2:${LAN_PORT}`);
+  const nativePromise: Promise<DiscoveredServer | null> = runNativeDiscovery().then(async (res) => {
+    if (res.found && res.baseUrl) {
+      return probeServer(res.baseUrl, 1200);
+    }
+    return null;
+  });
 
-  const commonHosts = [
-    '192.168.43.1',
-    '192.168.137.1',
-    '172.20.10.1',
-    '192.168.1.1',
-    '192.168.0.1',
+  const probes: Array<Promise<DiscoveredServer | null>> = [
+    ...Array.from(fastUrls).map((u) => probeServer(u, 900)),
+    nativePromise,
   ];
-  for (const h of commonHosts) {
-    candidates.add(`http://${h}:${LAN_PORT}`);
-  }
 
-  const results = await Promise.all(
-    Array.from(candidates).map((url) => probeServer(url, 1500))
-  );
-  const directHit = results.find((r) => r !== null);
-  if (directHit) {
-    saveServerUrl(directHit.baseUrl);
-    return directHit;
-  }
-
-  // Niveau 3 : Scan du sous-réseau exact du téléphone (détecté par Android) ou du dernier serveur connu
-  const prefixesToScan = new Set<string>();
-  for (const ip of nativeRes.localIps) {
-    const parts = ip.split('.');
-    if (parts.length === 4) prefixesToScan.add(`${parts[0]}.${parts[1]}.${parts[2]}`);
-  }
-  if (saved) {
-    try {
-      const host = new URL(saved).hostname;
-      const parts = host.split('.');
-      if (parts.length === 4) prefixesToScan.add(`${parts[0]}.${parts[1]}.${parts[2]}`);
-    } catch {}
-  }
-
-  for (const prefix of prefixesToScan) {
-    const hit = await scanSubnetPrefix(prefix, 450);
-    if (hit) {
-      saveServerUrl(hit.baseUrl);
-      return hit;
-    }
+  const winner = await firstNonNull(probes);
+  if (winner) {
+    saveServerUrl(winner.baseUrl);
+    return winner;
   }
 
   return null;
 }
 
-function getDeviceLabel(): string {
+export function getDeviceLabel(): string {
   if (typeof navigator === 'undefined') return 'Mobile';
   const ua = navigator.userAgent || '';
   if (/Android/i.test(ua)) return 'Android';
   if (/iPad/i.test(ua)) return 'iPad';
   if (/iPhone/i.test(ua)) return 'iPhone';
-  return 'Tablette / Mobile';
+  return 'Mobile';
+}
+
+function getDeviceAuthHeaders(): Record<string, string> {
+  const dev = getPairedDevice();
+  const headers: Record<string, string> = {
+    'X-Ecolisa-Device': getDeviceLabel(),
+  };
+  if (dev) {
+    headers['X-Ecolisa-Device-Id'] = dev.deviceId;
+    headers['X-Ecolisa-Device-Key'] = dev.deviceSecret;
+  }
+  return headers;
+}
+
+/**
+ * Enrôler l'appareil via QR code (JSON payload) ou code d'appairage 6 chiffres
+ */
+export async function enrollDevice(params: {
+  serverUrl?: string;
+  pairingToken?: string;
+  pairingCode?: string;
+  deviceName?: string;
+}): Promise<{ creds: PairedDeviceCredentials; server: DiscoveredServer | null }> {
+  let targetUrl = params.serverUrl ? normalizeBaseUrl(params.serverUrl) : '';
+  let discovered: DiscoveredServer | null = null;
+
+  if (targetUrl) {
+    discovered = await probeServer(targetUrl, 2500);
+  }
+  if (!discovered) {
+    discovered = await discoverLanServer();
+    if (discovered) targetUrl = discovered.baseUrl;
+  }
+  if (!targetUrl) {
+    throw new Error('Serveur de l’école introuvable sur le Wi-Fi. Vérifiez que vous êtes sur le réseau de l’école.');
+  }
+
+  const res = await fetchWithTimeout(
+    `${targetUrl}/api/lan/pair/enroll`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Ecolisa-Device': getDeviceLabel(),
+      },
+      body: JSON.stringify({
+        pairingToken: params.pairingToken || '',
+        pairingCode: params.pairingCode || '',
+        deviceName: (params.deviceName || '').trim() || getDeviceLabel(),
+        platform: getDeviceLabel(),
+      }),
+    },
+    6000
+  );
+
+  const data = await res.json().catch(() => ({ ok: false, error: 'Réponse invalide du serveur.' }));
+  if (!res.ok || !data.ok || !data.deviceId || !data.deviceSecret) {
+    throw new Error(data.error || 'Appairage refusé.');
+  }
+
+  const creds: PairedDeviceCredentials = {
+    deviceId: data.deviceId,
+    deviceSecret: data.deviceSecret,
+    schoolName: data.schoolName || discovered?.schoolName || 'Ecolisa',
+    pairedAt: data.pairedAt || new Date().toISOString(),
+  };
+  savePairedDevice(creds);
+  saveServerUrl(targetUrl);
+
+  return { creds, server: discovered };
 }
 
 export async function lanLogin(
@@ -278,7 +350,7 @@ export async function lanLogin(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Ecolisa-Device': getDeviceLabel(),
+        ...getDeviceAuthHeaders(),
       },
       body: JSON.stringify({
         identifier,
@@ -290,6 +362,11 @@ export async function lanLogin(
   );
 
   const data = await res.json().catch(() => ({ ok: false, error: 'Réponse invalide du serveur.' }));
+  if (res.status === 403 && data?.code === 'DEVICE_NOT_AUTHORIZED') {
+    clearPairedDevice();
+    if (onDeviceRevokedCallback) onDeviceRevokedCallback(data.error || 'Appareil non autorisé.');
+    throw new Error(data.error || 'Appareil non autorisé.');
+  }
   if (!res.ok || !data.ok || !data.token) {
     throw new Error(data.error || 'Connexion refusée.');
   }
@@ -312,22 +389,24 @@ export async function lanLogout(): Promise<void> {
       `${base}/api/lan/auth/logout`,
       {
         method: 'POST',
-        headers: { Authorization: `Bearer ${tok}` },
+        headers: {
+          Authorization: `Bearer ${tok}`,
+          ...getDeviceAuthHeaders(),
+        },
       },
-      2500
+      2000
     );
   } catch {}
 }
 
 export async function lanRequest<T = any>(path: string, options: RequestInit = {}): Promise<T> {
   if (!currentBaseUrl || !inMemoryToken) {
-    if (onUnauthorizedCallback) onUnauthorizedCallback();
-    throw new Error('Authentification requise.');
+    throw new Error('OFFLINE_OR_NO_SESSION');
   }
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${inMemoryToken}`,
-    'X-Ecolisa-Device': getDeviceLabel(),
+    ...getDeviceAuthHeaders(),
     ...(options.headers as Record<string, string> | undefined),
   };
   if (options.body && !headers['Content-Type']) {
@@ -347,8 +426,50 @@ export async function lanRequest<T = any>(path: string, options: RequestInit = {
   }
 
   const data = await res.json().catch(() => ({ ok: false, error: 'Réponse invalide.' }));
+  if (res.status === 403 && data?.code === 'DEVICE_NOT_AUTHORIZED') {
+    inMemoryToken = null;
+    clearPairedDevice();
+    if (onDeviceRevokedCallback) onDeviceRevokedCallback(data.error || 'Appareil révoqué.');
+    throw new Error(data.error || 'Appareil révoqué.');
+  }
   if (!res.ok || !data.ok) {
     throw new Error(data.error || `Erreur serveur (${res.status}).`);
   }
   return data as T;
+}
+
+/**
+ * Synchronise automatiquement toutes les opérations enregistrées hors-ligne dès le retour sur le réseau de l'école.
+ */
+export async function flushOfflineQueue(): Promise<{ synced: number; remaining: number }> {
+  if (!currentBaseUrl || !inMemoryToken) {
+    return { synced: 0, remaining: getOfflineQueue().length };
+  }
+  const queue = getOfflineQueue();
+  if (queue.length === 0) return { synced: 0, remaining: 0 };
+
+  const remaining = [];
+  let synced = 0;
+
+  for (const item of queue) {
+    try {
+      await lanRequest(item.path, {
+        method: item.method,
+        body: JSON.stringify(item.body),
+      });
+      synced += 1;
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      // Erreur réseau / hors-ligne -> garder dans la file pour réessayer plus tard
+      if (/fetch|network|abort|timeout|OFFLINE/i.test(msg)) {
+        remaining.push(item);
+      } else {
+        // Erreur métier (ex: période fermée) -> retirer pour ne pas bloquer la file
+        console.warn('[ECOLISA OFFLINE SYNC] Élément ignoré:', item.label, msg);
+      }
+    }
+  }
+
+  setOfflineQueue(remaining);
+  return { synced, remaining: remaining.length };
 }
