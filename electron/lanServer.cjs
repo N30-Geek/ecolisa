@@ -632,8 +632,11 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
     }
     // Mettre à jour discrètement la dernière activité (+ marquer persistant si Administration)
     const nowIso = new Date().toISOString();
-    const markAdmin = touchUserName && typeof touchUserName === 'object' && touchUserName.isAdmin === true;
-    const displayName = typeof touchUserName === 'object' ? touchUserName.nom : touchUserName;
+    const markAdmin = Boolean(touchUserName && typeof touchUserName === 'object' && touchUserName.isAdmin === true);
+    const displayName =
+      touchUserName && typeof touchUserName === 'object'
+        ? String(touchUserName.nom || '')
+        : String(touchUserName || '');
     const changed =
       !dev.lastSeen ||
       Date.now() - new Date(dev.lastSeen).getTime() > 60 * 1000 ||
