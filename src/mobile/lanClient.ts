@@ -12,6 +12,9 @@ export const LAN_DOMAIN = 'ecolisa.local';
 export const LAN_DOMAIN_URL = `http://${LAN_DOMAIN}:${LAN_PORT}`;
 const SAVED_SERVER_KEY = 'ecolisa_mobile_last_server_url';
 const PAIRED_DEVICE_KEY = 'ecolisa_mobile_paired_device_v1';
+const SAVED_SESSION_KEY = 'ecolisa_mobile_session_v1';
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const ADMIN_PERSISTENT_ROLES = new Set(['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES']);
 
 export interface PairedDeviceCredentials {
   deviceId: string;
@@ -112,6 +115,28 @@ export function getActiveBaseUrl(): string | null {
 
 export function clearSessionToken() {
   inMemoryToken = null;
+  try {
+    localStorage.removeItem(SAVED_SESSION_KEY);
+  } catch {}
+}
+
+export function restoreSavedSession(): { user: MobileUser; school: SchoolSummary; isAdmin: boolean } | null {
+  try {
+    const raw = localStorage.getItem(SAVED_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.token || !parsed?.user) return null;
+    const isAdmin = ADMIN_PERSISTENT_ROLES.has(parsed.user.role);
+    if (!isAdmin && parsed.expiresAt && Date.now() > Number(parsed.expiresAt)) {
+      localStorage.removeItem(SAVED_SESSION_KEY);
+      return null;
+    }
+    inMemoryToken = parsed.token;
+    if (parsed.baseUrl) currentBaseUrl = parsed.baseUrl;
+    return { user: parsed.user, school: parsed.school, isAdmin };
+  } catch {
+    return null;
+  }
 }
 
 export function hasActiveToken(): boolean {
@@ -373,6 +398,19 @@ export async function lanLogin(
 
   inMemoryToken = data.token;
   saveServerUrl(normalized);
+  try {
+    const isAdmin = ADMIN_PERSISTENT_ROLES.has(data.user?.role);
+    localStorage.setItem(
+      SAVED_SESSION_KEY,
+      JSON.stringify({
+        token: data.token,
+        baseUrl: normalized,
+        user: data.user,
+        school: data.school,
+        expiresAt: isAdmin ? null : Date.now() + Number(data.expiresInMs || SEVEN_DAYS_MS),
+      })
+    );
+  } catch {}
   return {
     user: data.user,
     school: data.school,

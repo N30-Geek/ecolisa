@@ -17,7 +17,9 @@ const DISCOVERY_UDP_PORT = 47822;
 const MDNS_ADDR = '224.0.0.251';
 const MDNS_PORT = 5353;
 const DEFAULT_DOMAIN = 'ecolisa.local';
-const SESSION_TTL_MS = 30 * 60 * 1000; // 30 minutes d'inactivité max
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_TTL_MS = SEVEN_DAYS_MS; // Session mobile durable 7 jours (persistante pour Direction/Admin)
+const DEVICE_AUTH_TTL_MS = SEVEN_DAYS_MS; // Autorisation hebdomadaire des appareils non-admin
 const MAX_BODY_BYTES = 1024 * 1024; // 1 Mo max par requête
 const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 const RATE_LIMIT_MAX_FAILS = 5;
@@ -614,6 +616,13 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
     if (dev.status !== 'ACTIVE') {
       return { ok: false, reason: 'REVOKED_DEVICE' };
     }
+    // Autorisation hebdomadaire (7 jours) sauf appareil réservé à l'Administration (persistant)
+    if (!dev.isAdminDevice && dev.authorizedUntil) {
+      const exp = new Date(dev.authorizedUntil).getTime();
+      if (!Number.isNaN(exp) && Date.now() > exp) {
+        return { ok: false, reason: 'EXPIRED_DEVICE' };
+      }
+    }
     const expectedHash = String(dev.secretHash || '');
     const actualHash = hashSecret(deviceKey);
     const a = Buffer.from(actualHash, 'utf8');
@@ -621,18 +630,22 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
       return { ok: false, reason: 'INVALID_DEVICE_KEY' };
     }
-    // Mettre à jour discrètement la dernière activité
+    // Mettre à jour discrètement la dernière activité (+ marquer persistant si Administration)
     const nowIso = new Date().toISOString();
+    const markAdmin = touchUserName && typeof touchUserName === 'object' && touchUserName.isAdmin === true;
+    const displayName = typeof touchUserName === 'object' ? touchUserName.nom : touchUserName;
     const changed =
       !dev.lastSeen ||
       Date.now() - new Date(dev.lastSeen).getTime() > 60 * 1000 ||
-      (touchUserName && dev.lastUser !== touchUserName);
+      (displayName && dev.lastUser !== displayName) ||
+      (markAdmin && !dev.isAdminDevice);
     if (changed) {
       devices[idx] = {
         ...dev,
         lastSeen: nowIso,
         lastIp: getClientIp(req),
-        lastUser: touchUserName || dev.lastUser || '',
+        lastUser: displayName || dev.lastUser || '',
+        isAdminDevice: Boolean(dev.isAdminDevice || markAdmin),
       };
       try {
         writePairedDevices(db, devices);
@@ -661,7 +674,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
     return Array.isArray(list) ? list : [];
   }
 
-  function pushNotification(db, { severity = 'info', category = 'NETWORK', title, message, targetRoles = 'ALL', targetUserId = null, actorNom = '' }) {
+  function pushNotification(db, { severity = 'info', category = 'NETWORK', title, message, targetRoles = 'ALL', targetUserId = null, actorNom = '', needsApproval = false, details = null }) {
     if (!db || !title) return null;
     try {
       const list = readNotifications(db);
@@ -675,6 +688,8 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         targetRoles,
         targetUserId: targetUserId || undefined,
         actorNom: actorNom || undefined,
+        needsApproval: Boolean(needsApproval),
+        details: details || undefined,
         readBy: [],
       };
       list.unshift(item);
@@ -759,6 +774,8 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
   function pruneExpiredSessions() {
     const now = Date.now();
     for (const [key, sess] of activeSessions.entries()) {
+      // Les sessions Administration restent persistantes
+      if (PROMOTER_ROLES.has(sess?.user?.role)) continue;
       if (now - sess.lastSeen > SESSION_TTL_MS) {
         activeSessions.delete(key);
       }
@@ -790,7 +807,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
 
     const sess = activeSessions.get(sessionId);
     if (!sess) return null;
-    if (Date.now() - sess.lastSeen > SESSION_TTL_MS) {
+    if (!PROMOTER_ROLES.has(sess?.user?.role) && Date.now() - sess.lastSeen > SESSION_TTL_MS) {
       activeSessions.delete(sessionId);
       return null;
     }
@@ -969,6 +986,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         const deviceId = `dev_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
         const deviceSecret = crypto.randomBytes(24).toString('hex');
         const nowIso = new Date().toISOString();
+        const authorizedUntil = new Date(Date.now() + DEVICE_AUTH_TTL_MS).toISOString();
 
         const devices = readPairedDevices(db);
         devices.unshift({
@@ -976,6 +994,8 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           deviceName,
           platform,
           pairedAt: nowIso,
+          authorizedUntil,
+          isAdminDevice: false,
           lastSeen: nowIso,
           lastIp: ip,
           lastUser: '',
@@ -1062,7 +1082,9 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
             ok: false,
             code: 'DEVICE_NOT_AUTHORIZED',
             error:
-              devCheck.reason === 'REVOKED_DEVICE'
+              devCheck.reason === 'EXPIRED_DEVICE'
+                ? 'Autorisation hebdomadaire expirée (7 jours). Scannez un nouveau QR code sur Ecolisa Desktop pour ré-autoriser cet appareil.'
+                : devCheck.reason === 'REVOKED_DEVICE'
                 ? 'Cet appareil a été révoqué par la Direction. Scannez un nouveau QR code d’autorisation.'
                 : 'Appareil non reconnu. Scannez le QR code d’appairage depuis Ecolisa Desktop pour autoriser cet appareil.',
           });
@@ -1167,8 +1189,12 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           deviceName: devCheck.device.deviceName || deviceName,
         });
 
-        // Enregistrer le dernier utilisateur connecté sur l'appareil autorisé
-        verifyPairedDevice(db, req, `${safeUser.prenom || ''} ${safeUser.nom || ''}`.trim() || safeUser.nom);
+        // Enregistrer le dernier utilisateur connecté sur l'appareil autorisé (+ persistant si Administration)
+        const isAdminLogin = PROMOTER_ROLES.has(safeUser.role);
+        verifyPairedDevice(db, req, {
+          nom: `${safeUser.prenom || ''} ${safeUser.nom || ''}`.trim() || safeUser.nom,
+          isAdmin: isAdminLogin,
+        });
         emitSync('lan', 'session_started', { deviceId: devCheck.device.deviceId });
 
         try {
@@ -2069,6 +2095,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
               dateDerogation: d.dateDerogation || '',
               maxPoints,
               statut: normalizeEvalStatusForUi(r.statut || d.statut),
+              integreeRegistre: Boolean(d.integreeRegistre),
               remarques: d.remarques || '',
               notes: mergedNotes,
               stats: {
@@ -2304,7 +2331,80 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
 
         emitSync('epreuves', 'scores_updated', { id: evaluationId, classId: row.classe_id, count });
+        pushNotification(db, {
+          severity: 'info',
+          category: 'PEDAGOGIE',
+          title: 'Évaluation corrigée',
+          message: `${userDisplayName} a encodé ${count} note(s) pour « ${d.titre || 'Évaluation'} ».`,
+          targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES'],
+          actorNom: userDisplayName,
+        });
         return sendJson(req, res, 200, { ok: true, saved: count, statut: nextStatut });
+      }
+
+      // ── 6i. SÉLECTION DES ÉVALUATIONS COMPTABILISÉES POUR LA PÉRIODE (TRACÉ) ──
+      if (req.method === 'POST' && pathname === '/api/lan/teacher/evaluations/toggle-period') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+        const body = await readJsonBody(req);
+        const evaluationId = String(body.evaluationId || '');
+        const includeInPeriod = Boolean(body.includeInPeriod);
+        if (!evaluationId) return sendJson(req, res, 400, { ok: false, error: 'evaluationId requis.' });
+
+        const row = db.prepare('SELECT * FROM epreuves WHERE id = ?').get(evaluationId);
+        if (!row) return sendJson(req, res, 404, { ok: false, error: 'Évaluation introuvable.' });
+
+        const scope = resolveTeacherScope(db, user);
+        if (!scope.isDirection && !scope.allowedClassIds.has(row.classe_id)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+
+        const d = safeJsonParse(row.data_json, {});
+        const targetPeriod = String(body.targetPeriod || row.periode || d.periode || 'P1').toUpperCase();
+        d.integreeRegistre = includeInPeriod;
+        d.periode = targetPeriod;
+        d.periodeSelectionneePar = userDisplayName;
+        d.periodeSelectionneeLe = new Date().toISOString();
+
+        db.prepare('UPDATE epreuves SET periode = ?, data_json = ? WHERE id = ?').run(
+          targetPeriod,
+          JSON.stringify(d),
+          evaluationId
+        );
+
+        writeAudit(db, {
+          userId: user.id,
+          userNom: userDisplayName,
+          userRole: user.role,
+          action: includeInPeriod ? 'INTEGRATION_EVALUATION_PERIODE' : 'RETRAIT_EVALUATION_PERIODE',
+          module: 'PEDAGOGIE',
+          entite: 'EpreuveScolaire',
+          entiteId: evaluationId,
+          details: {
+            titre: d.titre || 'Évaluation',
+            matiere: d.nomMatiere || '',
+            classe: d.nomClasse || '',
+            periode: targetPeriod,
+            incluse: includeInPeriod,
+            canal: 'MOBILE_LAN',
+          },
+          ip,
+        });
+
+        pushNotification(db, {
+          severity: includeInPeriod ? 'success' : 'info',
+          category: 'PEDAGOGIE',
+          title: includeInPeriod ? `Évaluation retenue pour ${targetPeriod}` : `Évaluation retirée de ${targetPeriod}`,
+          message: `${userDisplayName} a ${includeInPeriod ? 'intégré' : 'retiré'} « ${d.titre || 'Évaluation'} » (${d.nomMatiere || ''}) pour la période ${targetPeriod}.`,
+          targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES'],
+          actorNom: userDisplayName,
+          needsApproval: includeInPeriod,
+          details: { evaluationId, periode: targetPeriod, classe: d.nomClasse, matiere: d.nomMatiere },
+        });
+
+        emitSync('epreuves', 'period_toggled', { id: evaluationId, includeInPeriod, targetPeriod });
+        return sendJson(req, res, 200, { ok: true, evaluationId, integreeRegistre: includeInPeriod, periode: targetPeriod });
       }
 
       // ── 6d. BULLETIN (DÉSACTIVÉ POUR LES ENSEIGNANTS SUR MOBILE — DIRECTION UNIQUEMENT)
@@ -2490,10 +2590,12 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         pushNotification(db, {
           severity: 'warning',
           category: 'GRADES',
-          title: 'Demande de modification de cote',
-          message: `${userDisplayName} demande ${proposedChanges.length} correction(s) en ${newReq.matiereNom} (${newReq.classeNom}).`,
+          title: 'Approbation requise : modification de cote',
+          message: `${userDisplayName} demande ${proposedChanges.length} correction(s) en ${newReq.matiereNom} (${newReq.classeNom}) — Motif : ${motif}.`,
           targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES'],
           actorNom: userDisplayName,
+          needsApproval: true,
+          details: { requestId: newReq.id, classeNom: newReq.classeNom, matiereNom: newReq.matiereNom, motif, count: proposedChanges.length },
         });
         return sendJson(req, res, 200, { ok: true, request: newReq });
       }
@@ -2701,6 +2803,16 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
 
         emitSync('cotes', 'saved', { classId, savedCount });
+        if (savedCount > 0) {
+          pushNotification(db, {
+            severity: 'info',
+            category: 'GRADES',
+            title: 'Cotes encodées depuis mobile',
+            message: `${userDisplayName} a enregistré ${savedCount} cote(s) (${targetClassObj?.nom || 'Classe'}).`,
+            targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES'],
+            actorNom: userDisplayName,
+          });
+        }
         return sendJson(req, res, 200, {
           ok: true,
           savedCount,

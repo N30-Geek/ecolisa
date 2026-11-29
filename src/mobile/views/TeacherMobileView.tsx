@@ -160,6 +160,7 @@ interface EvaluationItem {
   dateDerogation?: string;
   maxPoints: number;
   statut: EvalStatut;
+  integreeRegistre?: boolean;
   remarques?: string;
   notes: Record<string, number>;
   stats: {
@@ -538,6 +539,53 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleToggleEvalPeriod = async (e: React.MouseEvent, ev: EvaluationItem) => {
+    e.stopPropagation();
+    const nextVal = !ev.integreeRegistre;
+    const payload = {
+      evaluationId: ev.id,
+      includeInPeriod: nextVal,
+      targetPeriod: ev.periode,
+    };
+    // Mise à jour optimiste immédiate
+    const updated = evaluations.map((item) =>
+      item.id === ev.id ? { ...item, integreeRegistre: nextVal } : item
+    );
+    setEvaluations(updated);
+    saveOfflineEvaluations(selectedClassId, updated);
+
+    try {
+      if (isOffline) {
+        enqueueOfflineAction('/api/lan/teacher/evaluations/toggle-period', payload, `Période ${ev.periode} · ${ev.titre}`);
+        onQueueChange?.();
+        setFeedback({
+          type: 'ok',
+          text: nextVal
+            ? `Évaluation retenue pour ${ev.periode} (synchronisation auto dès retour à l’école).`
+            : `Évaluation retirée du calcul de ${ev.periode} (en local).`,
+        });
+        return;
+      }
+      await lanRequest('/api/lan/teacher/evaluations/toggle-period', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      setFeedback({
+        type: 'ok',
+        text: nextVal
+          ? `« ${ev.titre} » est désormais retenue pour la période ${ev.periode} (tracé et notifié à la Direction).`
+          : `« ${ev.titre} » retirée du calcul de la période ${ev.periode}.`,
+      });
+    } catch (err: any) {
+      if (/fetch|network|abort|timeout|OFFLINE/i.test(String(err?.message || ''))) {
+        enqueueOfflineAction('/api/lan/teacher/evaluations/toggle-period', payload, `Période ${ev.periode} · ${ev.titre}`);
+        onQueueChange?.();
+      } else {
+        setFeedback({ type: 'err', text: err?.message || 'Impossible de modifier la prise en compte.' });
+      }
     }
   };
 
@@ -1310,6 +1358,25 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                               />
                             </div>
                           )}
+                        </div>
+
+                        <div className="pt-2 border-t flex items-center justify-between gap-2" style={{ borderColor: 'var(--border)' }}>
+                          <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                            Prise en compte officielle ({ev.periode})
+                          </span>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => handleToggleEvalPeriod(e, ev)}
+                            className={`px-2.5 py-1 rounded-md text-[10px] font-semibold border transition inline-flex items-center gap-1 ${
+                              ev.integreeRegistre
+                                ? 'bg-emerald-500/12 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {ev.integreeRegistre && <Check className="w-3 h-3" />}
+                            <span>{ev.integreeRegistre ? `Retenue (${ev.periode})` : `Inclure dans ${ev.periode}`}</span>
+                          </span>
                         </div>
                       </button>
                     );

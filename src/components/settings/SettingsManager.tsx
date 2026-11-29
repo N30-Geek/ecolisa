@@ -42,6 +42,7 @@ import { CardSettingsPanel } from './CardSettingsPanel';
 import { DocumentSettingsPanel } from './DocumentSettingsPanel';
 import { CurrencySettingsPanel } from './CurrencySettingsPanel';
 import { LanMobilePanel } from './LanMobilePanel';
+import { RolePermissionsPanel } from './RolePermissionsPanel';
 import { Currency, DEFAULT_CURRENCIES, NumberFormatConfig, DEFAULT_NUMBER_FORMAT } from '../../utils/currency';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import { useThemeConfig, contrastOnColor } from '../../hooks/useThemeConfig';
@@ -2171,6 +2172,9 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
 
             {/* Connexion Mobile APK & Réseau Local */}
             <LanMobilePanel />
+
+            {/* Matrice de personnalisation des droits d'accès par rôle */}
+            {isAdminRole && <RolePermissionsPanel />}
 
             <div className="p-3.5 rounded-none border bg-slate-500/5 space-y-2" style={{ borderColor: 'var(--border)' }}>
               <div className="flex items-center gap-2 text-xs font-black text-indigo-400">

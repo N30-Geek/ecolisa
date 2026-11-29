@@ -902,11 +902,34 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
   const stats = useMemo<DashboardStats>(() => computeDashboardStats(filteredData, displayCurrency, currencies), [filteredData, displayCurrency, currencies]);
 
+  const [selectedActivityModal, setSelectedActivityModal] = useState<{
+    title: string;
+    desc: string;
+    actor?: string;
+    time?: string;
+    category?: string;
+    needsApproval?: boolean;
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null>(null);
+
   const filteredRecentActivity = useMemo(() => {
     // Les paiements/encaissements ne sont visibles que par les rôles habilités aux finances
-    if (!isTeacherRole && canSeeFinancialActivity) return stats.recentActivity;
-    return stats.recentActivity.filter(a => !a.id.startsWith('pay-'));
-  }, [stats.recentActivity, isTeacherRole, canSeeFinancialActivity]);
+    const base = (!isTeacherRole && canSeeFinancialActivity)
+      ? stats.recentActivity
+      : stats.recentActivity.filter(a => !a.id.startsWith('pay-'));
+
+    const liveItems = liveLanNotifs.slice(0, 15).map((n) => ({
+      id: `lan-act-${n.id}`,
+      nomAuteur: n.actorNom || 'Système LAN',
+      titre: `${n.title} — ${n.message}`,
+      ilYA: new Date(n.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+      avatarUrl: `https://ui-avatars.com/api/?name=${encodeURIComponent(n.actorNom || 'LAN')}&background=4f46e5&color=fff&size=64`,
+      _notif: n,
+    }));
+
+    return [...liveItems, ...base];
+  }, [stats.recentActivity, isTeacherRole, canSeeFinancialActivity, liveLanNotifs]);
 
   const { paginated: paginatedRecentActivity, ...recentActivityPagination } = usePagination(filteredRecentActivity, { defaultPageSize: 10 });
 
@@ -974,15 +997,30 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
       });
     }
 
-    // Injecter les notifications réseau temps réel (mobile / postes Desktop) en tête des alertes
-    for (const n of liveLanNotifs.slice(0, 3)) {
+    // Injecter les notifications réseau temps réel (mobile / postes Desktop) en tête des alertes intelligentes
+    for (const n of liveLanNotifs.slice(0, 4)) {
+      const needsApp = Boolean((n as any).needsApproval);
       alerts.unshift({
         id: `lan-${n.id}`,
-        type: n.severity === 'danger' ? 'danger' : n.severity === 'warning' ? 'warning' : 'info',
+        type: needsApp ? 'danger' : n.severity === 'danger' ? 'danger' : n.severity === 'warning' ? 'warning' : 'info',
         title: n.title,
         desc: n.message,
-        action: 'Réseau',
-        onClick: () => setActiveSubTab('network'),
+        action: needsApp ? 'Approuver' : 'Détails',
+        onClick: () =>
+          setSelectedActivityModal({
+            title: n.title,
+            desc: n.message,
+            actor: n.actorNom || 'Système LAN',
+            time: new Date(n.createdAt).toLocaleString('fr-FR'),
+            category: n.category,
+            needsApproval: needsApp,
+            actionLabel: needsApp ? 'Ouvrir les validations' : 'Voir Réseau & Sessions',
+            onAction: () => {
+              setSelectedActivityModal(null);
+              if (needsApp && onNavigate) onNavigate(n.category === 'PEDAGOGIE' ? 'examens' : 'grades');
+              else setActiveSubTab('network');
+            },
+          }),
       });
     }
 
@@ -2237,8 +2275,31 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {paginatedRecentActivity.map((fu) => (
-                      <div key={fu.id} className="flex items-start gap-2">
+                    {paginatedRecentActivity.map((fu: any) => (
+                      <button
+                        key={fu.id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedActivityModal({
+                            title: fu._notif ? fu._notif.title : fu.nomAuteur,
+                            desc: fu._notif ? fu._notif.message : fu.titre,
+                            actor: fu.nomAuteur,
+                            time: fu._notif ? new Date(fu._notif.createdAt).toLocaleString('fr-FR') : fu.ilYA,
+                            category: fu._notif?.category || 'ACTIVITÉ',
+                            needsApproval: Boolean(fu._notif?.needsApproval),
+                            actionLabel: fu._notif?.needsApproval ? 'Ouvrir pour validation' : 'Voir le journal d’audit',
+                            onAction: () => {
+                              setSelectedActivityModal(null);
+                              if (fu._notif?.needsApproval && onNavigate) {
+                                onNavigate(fu._notif.category === 'PEDAGOGIE' ? 'examens' : 'grades');
+                              } else if (onNavigate) {
+                                onNavigate('audit');
+                              }
+                            },
+                          })
+                        }
+                        className="w-full text-left flex items-start gap-2 p-1.5 -mx-1.5 hover:bg-indigo-500/5 transition cursor-pointer"
+                      >
                         <img
                           src={fu.avatarUrl}
                           alt={fu.nomAuteur}
@@ -2249,9 +2310,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                             <span className="font-bold" style={{ color: 'var(--text-primary)' }}>{fu.nomAuteur}</span>
                             {' '}{fu.titre}
                           </p>
-                          <span className="text-[9.5px] mt-0.5 block font-medium text-slate-500 dark:text-slate-400">{fu.ilYA}</span>
+                          <span className="text-[9.5px] mt-0.5 block font-medium text-slate-500 dark:text-slate-400">
+                            {fu.ilYA}{fu._notif?.needsApproval ? ' · Approbation requise' : ''}
+                          </span>
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -2987,6 +3050,75 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
 
       {activeSubTab === 'network' && (
         <NetworkSessionsPanel onOpenLanSettings={() => onNavigate && onNavigate('settings')} />
+      )}
+
+      {/* Modale de détail & approbation rapide d'une alerte / activité récente */}
+      {selectedActivityModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
+          onClick={() => setSelectedActivityModal(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md border p-5 space-y-4 shadow-2xl"
+            style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 text-[10px] font-bold uppercase bg-indigo-500/10 text-indigo-600">
+                    {selectedActivityModal.category || 'Événement'}
+                  </span>
+                  {selectedActivityModal.needsApproval && (
+                    <span className="px-2 py-0.5 text-[10px] font-bold uppercase bg-rose-500/15 text-rose-600">
+                      Approbation requise
+                    </span>
+                  )}
+                </div>
+                <h4 className="text-sm font-bold mt-1.5" style={{ color: 'var(--text-primary)' }}>
+                  {selectedActivityModal.title}
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedActivityModal(null)}
+                className="p-1.5 border hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs leading-relaxed p-3 border" style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}>
+              {selectedActivityModal.desc}
+            </p>
+
+            <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <span>Auteur : <strong>{selectedActivityModal.actor || '—'}</strong></span>
+              <span className="font-mono">{selectedActivityModal.time || ''}</span>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+              <button
+                type="button"
+                onClick={() => setSelectedActivityModal(null)}
+                className="px-3 py-1.5 text-xs font-semibold border cursor-pointer"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+              >
+                Fermer
+              </button>
+              {selectedActivityModal.onAction && (
+                <button
+                  type="button"
+                  onClick={selectedActivityModal.onAction}
+                  className="px-3.5 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                >
+                  {selectedActivityModal.actionLabel || 'Ouvrir'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
     </div>

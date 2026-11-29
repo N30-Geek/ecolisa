@@ -278,10 +278,54 @@ export function getCanonicalCycleForRole(
   return normalizeAccessCycle(userCycle) || null;
 }
 
-export function hasTabAccess(role: RôleSystème, tabId: string): boolean {
+const ROLE_OVERRIDES_STORAGE_KEY = 'ecolisa_role_tab_overrides_v1';
+
+export type RoleTabOverrides = Partial<Record<RôleSystème, string[]>>;
+
+export function getRolePermissionOverrides(): RoleTabOverrides {
+  try {
+    const raw = localStorage.getItem(ROLE_OVERRIDES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveRolePermissionOverrides(overrides: RoleTabOverrides): void {
+  try {
+    localStorage.setItem(ROLE_OVERRIDES_STORAGE_KEY, JSON.stringify(overrides));
+    window.dispatchEvent(new CustomEvent('ecolisa:permissions-updated'));
+  } catch {}
+}
+
+export function resetRolePermissionOverrides(role?: RôleSystème): void {
+  if (!role) {
+    try {
+      localStorage.removeItem(ROLE_OVERRIDES_STORAGE_KEY);
+      window.dispatchEvent(new CustomEvent('ecolisa:permissions-updated'));
+    } catch {}
+    return;
+  }
+  const current = getRolePermissionOverrides();
+  delete current[role];
+  saveRolePermissionOverrides(current);
+}
+
+export function getEffectiveAllowedTabs(role: RôleSystème): string[] {
   const details = ROLE_DETAILS[role];
-  if (!details) return false;
-  return details.allowedTabs.includes(tabId);
+  if (!details) return [];
+  if (role === 'PROMOTEUR_ADMIN') return details.allowedTabs;
+  const overrides = getRolePermissionOverrides();
+  if (Array.isArray(overrides[role])) {
+    return overrides[role]!;
+  }
+  return details.allowedTabs;
+}
+
+export function hasTabAccess(role: RôleSystème, tabId: string): boolean {
+  return getEffectiveAllowedTabs(role).includes(tabId);
 }
 
 /**

@@ -40,6 +40,7 @@ import {
   getPairedDevice,
   clearPairedDevice,
   clearSessionToken,
+  restoreSavedSession,
   setOnUnauthorized,
   setOnDeviceRevoked,
   flushOfflineQueue,
@@ -102,9 +103,10 @@ export const MobileApp: React.FC = () => {
   const [discovering, setDiscovering] = useState(true);
   const [server, setServer] = useState<DiscoveredServer | null>(null);
 
-  // Authentification & mode hors-ligne
-  const [user, setUser] = useState<MobileUser | null>(null);
-  const [school, setSchool] = useState<SchoolSummary | null>(null);
+  // Authentification durable (7 jours sur mobile, persistante pour l'Administration)
+  const initialRestored = useRef(isDevicePaired() ? restoreSavedSession() : null);
+  const [user, setUser] = useState<MobileUser | null>(() => initialRestored.current?.user || null);
+  const [school, setSchool] = useState<SchoolSummary | null>(() => initialRestored.current?.school || null);
   const [isOfflineSession, setIsOfflineSession] = useState(false);
   const [offlineQueueCount, setOfflineQueueCount] = useState(() => getOfflineQueueCount());
   const [syncBanner, setSyncBanner] = useState('');
@@ -199,13 +201,9 @@ export const MobileApp: React.FC = () => {
     };
 
     const handleVisibility = () => {
-      if (document.hidden) {
-        hiddenSinceRef.current = Date.now();
-      } else if (hiddenSinceRef.current && user) {
-        if (Date.now() - hiddenSinceRef.current > IDLE_LOCK_MS) {
-          forceRelogin('Verrouillage de sécurité après inactivité.');
-        }
-        hiddenSinceRef.current = null;
+      if (!document.hidden && user) {
+        // Re-vérifier silencieusement la connexion serveur au retour sur l'application (session durable 7j / persistante Admin)
+        runDiscovery(true);
       }
     };
 
