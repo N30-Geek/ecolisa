@@ -28,11 +28,13 @@ import {
   CloudOff,
   CheckCircle2,
   Camera,
+  Bell,
 } from 'lucide-react';
 import {
   discoverLanServer,
   lanLogin,
   lanLogout,
+  lanRequest,
   enrollDevice,
   isDevicePaired,
   getPairedDevice,
@@ -112,8 +114,19 @@ export const MobileApp: React.FC = () => {
   const [authError, setAuthError] = useState('');
   const [lockNotice, setLockNotice] = useState('');
 
-  // Menu Hamburger & onglets
+  // Menu Hamburger, Notifications légères & onglets
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [mobileNotifs, setMobileNotifs] = useState<Array<{
+    id: string;
+    createdAt: string;
+    severity: string;
+    title: string;
+    message: string;
+    read: boolean;
+  }>>([]);
+  const [unreadNotifs, setUnreadNotifs] = useState(0);
+  const lastNotifIdRef = useRef<string>('');
   const [promoterTab, setPromoterTab] = useState<'overview' | 'cycles' | 'approvals' | 'audit'>('overview');
   const [teacherTab, setTeacherTab] = useState<TeacherSection>('dashboard');
   const [financeTab, setFinanceTab] = useState<'collect' | 'history'>('collect');
@@ -227,6 +240,44 @@ export const MobileApp: React.FC = () => {
     }, intervalMs);
     return () => clearInterval(timer);
   }, [server, user, isOfflineSession, offlineQueueCount, runDiscovery, refreshQueueCount]);
+
+  // Notifications légères (< 1 Ko, toutes les 25s uniquement quand connecté et visible)
+  useEffect(() => {
+    if (!user || isOfflineSession) return;
+    let active = true;
+    const fetchNotifs = async () => {
+      if (document.hidden || !active) return;
+      try {
+        const res = await lanRequest<{
+          unreadCount: number;
+          notifications: Array<{ id: string; createdAt: string; severity: string; title: string; message: string; read: boolean }>;
+        }>('/api/lan/notifications');
+        if (!active) return;
+        const list = res.notifications || [];
+        setMobileNotifs(list);
+        setUnreadNotifs(res.unreadCount || 0);
+        if (list.length > 0 && !list[0].read && lastNotifIdRef.current && list[0].id !== lastNotifIdRef.current) {
+          setSyncBanner(`${list[0].title} — ${list[0].message}`);
+          setTimeout(() => setSyncBanner(''), 5500);
+        }
+        if (list.length > 0) lastNotifIdRef.current = list[0].id;
+      } catch {}
+    };
+    fetchNotifs();
+    const timer = setInterval(fetchNotifs, 25000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [user, isOfflineSession]);
+
+  const handleMarkAllNotifsRead = async () => {
+    setUnreadNotifs(0);
+    setMobileNotifs((prev) => prev.map((n) => ({ ...n, read: true })));
+    try {
+      await lanRequest('/api/lan/notifications/read', { method: 'POST', body: JSON.stringify({}) });
+    } catch {}
+  };
 
   // Traitement d'un QR code scanné
   const handleQrPayload = useCallback(async (rawText: string) => {
@@ -821,6 +872,23 @@ export const MobileApp: React.FC = () => {
             )}
             <button
               type="button"
+              onClick={() => {
+                setNotifOpen((o) => !o);
+                if (!notifOpen && unreadNotifs > 0) handleMarkAllNotifsRead();
+              }}
+              className="relative p-2 rounded-lg border transition"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+              aria-label="Notifications"
+            >
+              <Bell className="w-4 h-4" />
+              {unreadNotifs > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
+                  {unreadNotifs > 9 ? '9+' : unreadNotifs}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => setDarkMode((d) => !d)}
               className="p-2 rounded-lg border transition"
               style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
@@ -831,6 +899,51 @@ export const MobileApp: React.FC = () => {
           </div>
         </div>
       </header>
+
+      {/* Panneau léger de notifications mobile */}
+      {notifOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-950/40"
+          onClick={() => setNotifOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-md ml-auto mr-3 mt-16 eco-card p-3 space-y-2 shadow-xl max-h-[70vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between pb-1.5 border-b" style={{ borderColor: 'var(--border)' }}>
+              <span className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+                Notifications ({mobileNotifs.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setNotifOpen(false)}
+                className="p-1 rounded bg-slate-100 dark:bg-slate-800"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            {mobileNotifs.length === 0 ? (
+              <p className="text-xs text-center py-4" style={{ color: 'var(--text-muted)' }}>
+                Aucune notification récente.
+              </p>
+            ) : (
+              <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                {mobileNotifs.map((n) => (
+                  <div key={n.id} className="py-2 space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{n.title}</p>
+                      <span className="text-[9px] font-mono shrink-0" style={{ color: 'var(--text-muted)' }}>
+                        {new Date(n.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                    <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{n.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Bandeau de synchronisation automatique */}
       {syncBanner && (

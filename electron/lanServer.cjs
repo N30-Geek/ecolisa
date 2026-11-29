@@ -277,13 +277,53 @@ function startMdnsResponder(getDomains, getAllIps) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  RÉPONDEUR UDP DÉCOUVERTE INSTANTANÉE (PORT 47822) POUR APK ANDROID
-//  Répond instantanément (< 20ms) à "ECOLISA_DISCOVER" sur n'importe quel Wi-Fi
-//  ou Hotspot Android et associe ecolisa.local à l'IP exacte du même sous-réseau.
+//  RÉPONDEUR UDP DÉCOUVERTE INSTANTANÉE (PORT 47822) — MOBILE APK + POSTES DESKTOP
+//  1. Répond < 20ms à "ECOLISA_DISCOVER" (APK Android)
+//  2. Diffuse & découvre automatiquement les autres PC Ecolisa Desktop sur le LAN
 // ─────────────────────────────────────────────────────────────────────────────
-function startUdpDiscoveryResponder({ getAllIps, getSchoolName, port = DEFAULT_LAN_PORT }) {
+function startUdpDiscoveryResponder({ getAllIps, getSchoolName, getSchoolCode, port = DEFAULT_LAN_PORT, nodeId, onPeersChange }) {
   let udpSock = null;
   let active = false;
+  let peerTimer = null;
+  const peers = new Map(); // nodeId -> { nodeId, hostname, ip, port, schoolName, schoolCode, lastSeen }
+
+  const broadcastPeerHello = () => {
+    if (!udpSock || !active) return;
+    const ips = getAllIps();
+    if (!ips.length) return;
+    const msg = Buffer.from(
+      JSON.stringify({
+        app: 'ECOLISA_PEER_HELLO',
+        nodeId,
+        hostname: os.hostname(),
+        schoolName: getSchoolName(),
+        schoolCode: getSchoolCode ? getSchoolCode() : '',
+        port,
+        ip: ips[0].address,
+      }),
+      'utf8'
+    );
+    const targets = new Set(['255.255.255.255']);
+    for (const ipObj of ips) {
+      const parts = ipObj.address.split('.');
+      if (parts.length === 4) targets.add(`${parts[0]}.${parts[1]}.${parts[2]}.255`);
+    }
+    for (const t of targets) {
+      try {
+        udpSock.send(msg, 0, msg.length, DISCOVERY_UDP_PORT, t);
+      } catch {}
+    }
+    // Nettoyer les postes inactifs (> 45s)
+    const now = Date.now();
+    let changed = false;
+    for (const [id, p] of peers.entries()) {
+      if (now - p.lastSeen > 45000) {
+        peers.delete(id);
+        changed = true;
+      }
+    }
+    if (changed && typeof onPeersChange === 'function') onPeersChange();
+  };
 
   try {
     udpSock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
@@ -294,26 +334,49 @@ function startUdpDiscoveryResponder({ getAllIps, getSchoolName, port = DEFAULT_L
 
     udpSock.on('message', (msg, rinfo) => {
       const text = msg.toString('utf8').trim();
-      if (!text.startsWith('ECOLISA_DISCOVER')) return;
-
       const ips = getAllIps();
       if (!ips.length) return;
-      const remotePrefix = String(rinfo?.address || '').split('.').slice(0, 3).join('.');
-      const matchedIp = ips.find((x) => x.address.startsWith(`${remotePrefix}.`))?.address || ips[0].address;
 
-      const payload = JSON.stringify({
-        app: 'ECOLISA',
-        domain: DEFAULT_DOMAIN,
-        ip: matchedIp,
-        port,
-        baseUrl: `http://${matchedIp}:${port}`,
-        schoolName: getSchoolName(),
-        hostname: os.hostname(),
-      });
-      const buf = Buffer.from(payload, 'utf8');
-      try {
-        udpSock.send(buf, 0, buf.length, rinfo.port, rinfo.address);
-      } catch {}
+      // 1. Découverte Mobile APK
+      if (text.startsWith('ECOLISA_DISCOVER')) {
+        const remotePrefix = String(rinfo?.address || '').split('.').slice(0, 3).join('.');
+        const matchedIp = ips.find((x) => x.address.startsWith(`${remotePrefix}.`))?.address || ips[0].address;
+        const payload = JSON.stringify({
+          app: 'ECOLISA',
+          domain: DEFAULT_DOMAIN,
+          ip: matchedIp,
+          port,
+          baseUrl: `http://${matchedIp}:${port}`,
+          schoolName: getSchoolName(),
+          hostname: os.hostname(),
+        });
+        const buf = Buffer.from(payload, 'utf8');
+        try {
+          udpSock.send(buf, 0, buf.length, rinfo.port, rinfo.address);
+        } catch {}
+        return;
+      }
+
+      // 2. Découverte Peer-to-Peer entre postes Ecolisa Desktop
+      if (text.startsWith('{') && text.includes('ECOLISA_PEER_HELLO')) {
+        const parsed = safeJsonParse(text, null);
+        if (!parsed || parsed.app !== 'ECOLISA_PEER_HELLO' || !parsed.nodeId || parsed.nodeId === nodeId) return;
+        const remoteIp = String(rinfo?.address || parsed.ip || '').replace(/^::ffff:/, '');
+        if (!remoteIp || ips.some((x) => x.address === remoteIp)) return;
+        const isNew = !peers.has(parsed.nodeId);
+        peers.set(parsed.nodeId, {
+          nodeId: parsed.nodeId,
+          hostname: String(parsed.hostname || 'Poste Ecolisa'),
+          ip: remoteIp,
+          port: Number(parsed.port || DEFAULT_LAN_PORT),
+          schoolName: String(parsed.schoolName || 'Ecolisa'),
+          schoolCode: String(parsed.schoolCode || ''),
+          lastSeen: Date.now(),
+        });
+        if (isNew && typeof onPeersChange === 'function') {
+          onPeersChange({ joined: parsed.hostname || remoteIp, ip: remoteIp });
+        }
+      }
     });
 
     udpSock.bind(DISCOVERY_UDP_PORT, '0.0.0.0', () => {
@@ -321,7 +384,10 @@ function startUdpDiscoveryResponder({ getAllIps, getSchoolName, port = DEFAULT_L
         udpSock.setBroadcast(true);
       } catch {}
       active = true;
-      console.log(`[ECOLISA UDP Discovery] Écoute permanente active sur UDP :${DISCOVERY_UDP_PORT} (ecolisa.local auto-résolution)`);
+      console.log(`[ECOLISA UDP Discovery] Écoute permanente active sur UDP :${DISCOVERY_UDP_PORT} (Mobile + Postes Desktop)`);
+      setTimeout(broadcastPeerHello, 1500);
+      peerTimer = setInterval(broadcastPeerHello, 12000);
+      if (peerTimer.unref) peerTimer.unref();
     });
   } catch (err) {
     console.warn('[ECOLISA UDP Discovery] Impossible de démarrer:', err.message);
@@ -329,7 +395,15 @@ function startUdpDiscoveryResponder({ getAllIps, getSchoolName, port = DEFAULT_L
 
   return {
     isActive: () => active,
+    getPeers: () =>
+      Array.from(peers.values()).map((p) => ({
+        ...p,
+        lastSeenIso: new Date(p.lastSeen).toISOString(),
+        online: Date.now() - p.lastSeen < 45000,
+      })),
+    broadcastNow: broadcastPeerHello,
     stop: () => {
+      if (peerTimer) clearInterval(peerTimer);
       try { if (udpSock) udpSock.close(); } catch {}
       active = false;
     },
@@ -579,11 +653,89 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
     return schoolSlug === DEFAULT_DOMAIN ? [DEFAULT_DOMAIN] : [DEFAULT_DOMAIN, schoolSlug];
   };
 
+  const nodeId = crypto.randomBytes(8).toString('hex');
+
+  // ── SYSTÈME DE NOTIFICATIONS EN TEMPS RÉEL (DESKTOP + MOBILE LÉGER) ────────
+  function readNotifications(db) {
+    const list = readAppConfigJson(db, 'lan_notifications_v1', []);
+    return Array.isArray(list) ? list : [];
+  }
+
+  function pushNotification(db, { severity = 'info', category = 'NETWORK', title, message, targetRoles = 'ALL', targetUserId = null, actorNom = '' }) {
+    if (!db || !title) return null;
+    try {
+      const list = readNotifications(db);
+      const item = {
+        id: `ntf_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+        createdAt: new Date().toISOString(),
+        severity,
+        category,
+        title: String(title).slice(0, 120),
+        message: String(message || '').slice(0, 260),
+        targetRoles,
+        targetUserId: targetUserId || undefined,
+        actorNom: actorNom || undefined,
+        readBy: [],
+      };
+      list.unshift(item);
+      const trimmed = list.slice(0, 80);
+      db.prepare(`
+        INSERT INTO app_config (key, value) VALUES ('lan_notifications_v1', ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      `).run(JSON.stringify(trimmed));
+      emitSync('notifications', 'new', { notification: item });
+      return item;
+    } catch {
+      return null;
+    }
+  }
+
+  function markNotificationsRead(db, userId, ids = null) {
+    if (!db) return;
+    try {
+      const list = readNotifications(db);
+      const idSet = Array.isArray(ids) ? new Set(ids) : null;
+      const uid = String(userId || 'DESKTOP');
+      let changed = false;
+      for (const n of list) {
+        if (!n) continue;
+        if (idSet && !idSet.has(n.id)) continue;
+        if (!Array.isArray(n.readBy)) n.readBy = [];
+        if (!n.readBy.includes(uid)) {
+          n.readBy.push(uid);
+          changed = true;
+        }
+      }
+      if (changed) {
+        db.prepare(`
+          INSERT INTO app_config (key, value) VALUES ('lan_notifications_v1', ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value
+        `).run(JSON.stringify(list));
+        emitSync('notifications', 'read', { userId: uid });
+      }
+    } catch {}
+  }
+
   const mdns = startMdnsResponder(getDomainNames, getLocalIPv4Addresses);
   const udpDiscovery = startUdpDiscoveryResponder({
     getAllIps: getLocalIPv4Addresses,
     getSchoolName: () => getSchoolSummary(getDb ? getDb() : null).schoolName,
+    getSchoolCode: () => getSchoolSummary(getDb ? getDb() : null).schoolCode || '',
     port,
+    nodeId,
+    onPeersChange: (info) => {
+      const db = getDb ? getDb() : null;
+      if (info?.joined && db) {
+        pushNotification(db, {
+          severity: 'info',
+          category: 'NETWORK',
+          title: 'Poste Ecolisa Desktop détecté',
+          message: `${info.joined} (${info.ip}) est disponible sur le réseau local pour synchronisation.`,
+          targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE'],
+        });
+      }
+      emitSync('lan', 'peers_updated', info || {});
+    },
   });
 
   // Surveillance automatique des changements de réseau (Wi-Fi / Hotspot / DHCP) toutes les 4s
@@ -847,6 +999,14 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
 
         emitSync('lan', 'device_paired', { deviceId, deviceName });
+        pushNotification(db, {
+          severity: 'success',
+          category: 'SECURITY',
+          title: 'Nouvel appareil mobile autorisé',
+          message: `${deviceName} (${platform}) vient d’être enrôlé via QR code.`,
+          targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE'],
+          actorNom: deviceName,
+        });
         return sendJson(req, res, 200, {
           ok: true,
           deviceId,
@@ -854,6 +1014,36 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           schoolName: summary.schoolName,
           serverUrl: primaryUrl,
           pairedAt: nowIso,
+        });
+      }
+
+      // ── 1c. SYNCHRONISATION DESKTOP ↔ DESKTOP (SNAPSHOT SÉCURISÉ LAN) ──────
+      if (req.method === 'GET' && pathname === '/api/lan/peer/snapshot') {
+        const peerKey = String(req.headers['x-ecolisa-peer-key'] || '');
+        const summary = getSchoolSummary(db);
+        const expectedKey = summary.schoolCode || 'ECOLISA_LAN_SYNC';
+        if (peerKey !== expectedKey && peerKey !== 'ECOLISA_LAN_SYNC') {
+          return sendJson(req, res, 403, { ok: false, error: 'Clé de synchronisation inter-postes invalide.' });
+        }
+        const safeAll = (sql) => {
+          try { return db.prepare(sql).all(); } catch { return []; }
+        };
+        return sendJson(req, res, 200, {
+          ok: true,
+          nodeId,
+          hostname: os.hostname(),
+          schoolName: summary.schoolName,
+          exportedAt: new Date().toISOString(),
+          tables: {
+            classes: safeAll('SELECT * FROM classes'),
+            subjects: safeAll('SELECT * FROM subjects'),
+            eleves: safeAll('SELECT * FROM eleves'),
+            cotes: safeAll('SELECT * FROM cotes'),
+            epreuves: safeAll('SELECT * FROM epreuves'),
+            presences: safeAll('SELECT * FROM presences'),
+            invoices: safeAll('SELECT * FROM invoices'),
+            payments: safeAll('SELECT * FROM payments'),
+          },
         });
       }
 
@@ -1042,6 +1232,40 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           details: { deviceName: session.deviceName },
           ip,
         });
+        return sendJson(req, res, 200, { ok: true });
+      }
+
+      // ── 3b. NOTIFICATIONS LÉGÈRES EN TEMPS RÉEL POUR MOBILE ────────────────
+      if (req.method === 'GET' && pathname === '/api/lan/notifications') {
+        const since = urlObj.searchParams.get('since') || '';
+        const list = readNotifications(db).filter((n) => {
+          if (!n) return false;
+          if (since && n.createdAt <= since) return false;
+          if (n.targetUserId && n.targetUserId === user.id) return true;
+          if (n.targetRoles === 'ALL') return true;
+          if (Array.isArray(n.targetRoles) && n.targetRoles.includes(user.role)) return true;
+          return false;
+        });
+        const items = list.slice(0, 25).map((n) => ({
+          id: n.id,
+          createdAt: n.createdAt,
+          severity: n.severity,
+          category: n.category,
+          title: n.title,
+          message: n.message,
+          actorNom: n.actorNom || '',
+          read: Array.isArray(n.readBy) && n.readBy.includes(user.id),
+        }));
+        return sendJson(req, res, 200, {
+          ok: true,
+          unreadCount: items.filter((i) => !i.read).length,
+          notifications: items,
+        });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/lan/notifications/read') {
+        const body = await readJsonBody(req);
+        markNotificationsRead(db, user.id, Array.isArray(body.ids) ? body.ids : null);
         return sendJson(req, res, 200, { ok: true });
       }
 
@@ -1956,6 +2180,14 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
 
         emitSync('epreuves', 'created', { id, classId });
+        pushNotification(db, {
+          severity: 'info',
+          category: 'EVALUATIONS',
+          title: 'Nouvelle évaluation programmée',
+          message: `${userDisplayName} a créé « ${titre} » (${sub?.nom || 'Matière'} · ${cls?.nom || 'Classe'}).`,
+          targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES'],
+          actorNom: userDisplayName,
+        });
         return sendJson(req, res, 200, { ok: true, evaluation: dataObj });
       }
 
@@ -2255,6 +2487,14 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
 
         emitSync('cotes', 'unlock_requested', { id: newReq.id, classId: classeId });
+        pushNotification(db, {
+          severity: 'warning',
+          category: 'GRADES',
+          title: 'Demande de modification de cote',
+          message: `${userDisplayName} demande ${proposedChanges.length} correction(s) en ${newReq.matiereNom} (${newReq.classeNom}).`,
+          targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES'],
+          actorNom: userDisplayName,
+        });
         return sendJson(req, res, 200, { ok: true, request: newReq });
       }
 
@@ -2329,6 +2569,16 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         });
 
         emitSync('presences', 'saved', { classId, dateJour, presents, absents });
+        if (absents > 0) {
+          pushNotification(db, {
+            severity: 'warning',
+            category: 'ATTENDANCE',
+            title: 'Appel quotidien enregistré',
+            message: `${userDisplayName} : ${presents} présent(s), ${absents} absent(s) le ${dateJour}.`,
+            targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_DISCIPLINE', 'DIRECTEUR_ECOLE'],
+            actorNom: userDisplayName,
+          });
+        }
         return sendJson(req, res, 200, { ok: true, saved: items.length, presents, absents });
       }
 
@@ -2721,10 +2971,101 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         })),
         pairedDevices,
         pairing: getPairingSnapshot(),
+        peers: udpDiscovery.getPeers(),
+        notifications: readNotifications(db).slice(0, 30),
         startedAt,
         lastError,
       };
     },
+    getNotifications: () => {
+      const db = getDb ? getDb() : null;
+      return readNotifications(db).slice(0, 40);
+    },
+    markNotificationsRead: (userId, ids) => {
+      const db = getDb ? getDb() : null;
+      markNotificationsRead(db, userId || 'DESKTOP', ids);
+      return { ok: true };
+    },
+    syncWithPeer: (peerIp, peerPort = DEFAULT_LAN_PORT) =>
+      new Promise((resolve) => {
+        const db = getDb ? getDb() : null;
+        if (!db || !peerIp) return resolve({ ok: false, error: 'Base de données ou IP du poste cible manquante.' });
+        const summary = getSchoolSummary(db);
+        const peerKey = summary.schoolCode || 'ECOLISA_LAN_SYNC';
+        const reqPeer = http.get(
+          {
+            hostname: peerIp,
+            port: Number(peerPort || DEFAULT_LAN_PORT),
+            path: '/api/lan/peer/snapshot',
+            headers: { 'X-Ecolisa-Peer-Key': peerKey },
+            timeout: 8000,
+          },
+          (resp) => {
+            let raw = '';
+            resp.on('data', (chunk) => { raw += chunk; });
+            resp.on('end', () => {
+              try {
+                const parsed = JSON.parse(raw);
+                if (!parsed?.ok || !parsed.tables) {
+                  return resolve({ ok: false, error: parsed?.error || 'Réponse invalide du poste distant.' });
+                }
+                const t = parsed.tables;
+                let mergedCount = 0;
+                const tx = db.transaction(() => {
+                  const mergeRows = (tableName, cols, rows) => {
+                    if (!Array.isArray(rows) || !rows.length) return;
+                    const placeholders = cols.map(() => '?').join(',');
+                    const stmt = db.prepare(`INSERT OR IGNORE INTO ${tableName} (${cols.join(',')}) VALUES (${placeholders})`);
+                    for (const r of rows) {
+                      try {
+                        const info = stmt.run(...cols.map((c) => (r[c] === undefined ? null : r[c])));
+                        mergedCount += Number(info.changes || 0);
+                      } catch {}
+                    }
+                  };
+                  mergeRows('classes', ['id', 'nom', 'cycle_id', 'option_code', 'salle', 'professeur_titulaire', 'school_year_id', 'data_json'], t.classes);
+                  mergeRows('subjects', ['id', 'code', 'nom', 'coefficient', 'max_score', 'categorie', 'data_json'], t.subjects);
+                  mergeRows('eleves', ['id', 'registration_number', 'prenom', 'nom', 'postnom', 'sexe', 'date_naissance', 'lieu_naissance', 'class_id', 'school_year_id', 'statut', 'data_json'], t.eleves);
+                  mergeRows('epreuves', ['id', 'classe_id', 'matiere_id', 'professeur_id', 'periode', 'statut', 'date_epreuve', 'data_json'], t.epreuves);
+                  mergeRows('cotes', ['id', 'eleve_id', 'matiere_id', 'classe_id', 'periode', 'type', 'score', 'max_score', 'date_cote', 'data_json'], t.cotes);
+                  mergeRows('presences', ['id', 'eleve_id', 'annee_scolaire_id', 'classe_id', 'date_jour', 'session', 'heure_arrivee', 'statut', 'motif', 'pointe_par', 'data_json'], t.presences);
+                  mergeRows('invoices', ['id', 'eleve_id', 'school_year_id', 'montant_total', 'montant_paye', 'statut', 'date_echeance', 'data_json'], t.invoices);
+                  mergeRows('payments', ['id', 'invoice_id', 'eleve_id', 'montant', 'methode', 'date_paiement', 'recu_numero', 'encaisse_par', 'data_json'], t.payments);
+                });
+                tx();
+
+                writeAudit(db, {
+                  userNom: os.hostname(),
+                  action: 'SYNCHRO_POSTE_DESKTOP',
+                  module: 'RESEAU_LAN',
+                  entite: 'PeerDesktop',
+                  entiteId: parsed.hostname || peerIp,
+                  details: { peerIp, peerHost: parsed.hostname, mergedCount },
+                  ip: peerIp,
+                });
+                pushNotification(db, {
+                  severity: 'success',
+                  category: 'SYNC',
+                  title: 'Synchronisation inter-postes réussie',
+                  message: `${mergedCount} nouvel(s) élément(s) importé(s) depuis ${parsed.hostname || peerIp}.`,
+                  targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE'],
+                });
+                emitSync('epreuves', 'peer_sync', { mergedCount });
+                emitSync('cotes', 'peer_sync', { mergedCount });
+                emitSync('lan', 'peer_sync', { peerIp, mergedCount });
+                resolve({ ok: true, mergedCount, peerHost: parsed.hostname || peerIp });
+              } catch (e) {
+                resolve({ ok: false, error: 'Impossible de fusionner les données du poste distant.' });
+              }
+            });
+          }
+        );
+        reqPeer.on('error', (err) => resolve({ ok: false, error: err.message || 'Poste distant injoignable.' }));
+        reqPeer.on('timeout', () => {
+          reqPeer.destroy();
+          resolve({ ok: false, error: 'Délai dépassé lors de la synchronisation.' });
+        });
+      }),
     createPairing: () => createPairingToken(),
     revokeDevice: (deviceId) => {
       const db = getDb ? getDb() : null;

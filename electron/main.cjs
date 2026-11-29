@@ -4559,6 +4559,15 @@ if (!gotTheLock) {
     ipcMain.handle('lan-delete-device', (_, deviceId) => {
       return lanServer ? lanServer.deleteDevice(deviceId) : { ok: false };
     });
+    ipcMain.handle('lan-get-notifications', () => {
+      return lanServer ? lanServer.getNotifications() : [];
+    });
+    ipcMain.handle('lan-mark-notifications-read', (_, args) => {
+      return lanServer ? lanServer.markNotificationsRead(args?.userId || 'DESKTOP', args?.ids || null) : { ok: false };
+    });
+    ipcMain.handle('lan-sync-peer', (_, args) => {
+      return lanServer ? lanServer.syncWithPeer(args?.ip, args?.port) : { ok: false, error: 'Serveur LAN inactif.' };
+    });
     const mobileDistDir = path.join(__dirname, '..', 'dist-mobile');
     lanServer = startLanServer({
       getDb: () => db,

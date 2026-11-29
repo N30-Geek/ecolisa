@@ -241,13 +241,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Sauvegarde de fichier (export PDF, etc.)
   saveFile: (opts) => ipcRenderer.invoke('save-file', opts),
 
-  // Serveur Réseau Local (Ecolisa Mobile APK)
-  getLanInfo:        ()         => ipcRenderer.invoke('lan-get-info'),
-  disconnectLanAll:  ()         => ipcRenderer.invoke('lan-disconnect-all'),
-  createLanPairing:  ()         => ipcRenderer.invoke('lan-create-pairing'),
-  revokeLanDevice:   (deviceId) => ipcRenderer.invoke('lan-revoke-device', deviceId),
-  deleteLanDevice:   (deviceId) => ipcRenderer.invoke('lan-delete-device', deviceId),
-  onLanDataChanged:  (callback) => {
+  // Serveur Réseau Local (Ecolisa Mobile APK & Postes Desktop)
+  getLanInfo:               ()         => ipcRenderer.invoke('lan-get-info'),
+  disconnectLanAll:         ()         => ipcRenderer.invoke('lan-disconnect-all'),
+  createLanPairing:         ()         => ipcRenderer.invoke('lan-create-pairing'),
+  revokeLanDevice:          (deviceId) => ipcRenderer.invoke('lan-revoke-device', deviceId),
+  deleteLanDevice:          (deviceId) => ipcRenderer.invoke('lan-delete-device', deviceId),
+  getLanNotifications:      ()         => ipcRenderer.invoke('lan-get-notifications'),
+  markLanNotificationsRead: (args)     => ipcRenderer.invoke('lan-mark-notifications-read', args),
+  syncLanPeer:              (args)     => ipcRenderer.invoke('lan-sync-peer', args),
+  onLanDataChanged:         (callback) => {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('lan:data-changed', handler);
     return () => ipcRenderer.removeListener('lan:data-changed', handler);

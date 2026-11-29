@@ -51,7 +51,8 @@ import {
   Utensils,
   Lock,
   RefreshCw,
-  Loader2
+  Loader2,
+  Radio,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -84,6 +85,8 @@ import { formatCurrency } from '../../utils/currency';
 import { LocalDatabaseService } from '../../services/localDatabase';
 import { SchoolCalendar } from './SchoolCalendar';
 import { CalendarExportModal } from './CalendarExportModal';
+import { NetworkSessionsPanel } from './NetworkSessionsPanel';
+import { showToast } from '../common/ToastNotification';
 import { CalendarEventData } from '../../utils/calendarHelpers';
 import { Pagination } from '../common/Pagination';
 import { usePagination } from '../../hooks/usePagination';
@@ -708,12 +711,46 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
   }, [accessibleCycles]);
 
 
-  const [activeSubTab, setActiveSubTab] = useState<'executive' | 'calendar' | 'pedagogy' | 'finances'>(
+  const [activeSubTab, setActiveSubTab] = useState<'executive' | 'calendar' | 'pedagogy' | 'finances' | 'network'>(
     isTeacherRole ? 'pedagogy' : 'executive'
   );
 
+  const [liveLanNotifs, setLiveLanNotifs] = useState<Array<{
+    id: string;
+    createdAt: string;
+    severity: 'info' | 'success' | 'warning' | 'danger';
+    category: string;
+    title: string;
+    message: string;
+    actorNom?: string;
+  }>>([]);
+
+  useEffect(() => {
+    const api = (window as any)?.electronAPI;
+    if (!api?.getLanNotifications) return;
+    api.getLanNotifications().then((list: any) => {
+      if (Array.isArray(list)) setLiveLanNotifs(list);
+    }).catch(() => {});
+
+    const unsub = api?.onLanDataChanged?.((ev: { entity?: string; action?: string; notification?: any }) => {
+      if (ev?.entity === 'notifications' && ev?.notification) {
+        setLiveLanNotifs((prev) => [ev.notification, ...prev.filter((x) => x.id !== ev.notification.id)].slice(0, 30));
+        showToast(
+          ev.notification.title || 'Notification réseau',
+          ev.notification.message || '',
+          ev.notification.severity === 'danger' ? 'error' : ev.notification.severity === 'warning' ? 'info' : 'success'
+        );
+      } else if (ev?.entity === 'notifications') {
+        api.getLanNotifications().then((list: any) => {
+          if (Array.isArray(list)) setLiveLanNotifs(list);
+        }).catch(() => {});
+      }
+    });
+    return () => { if (typeof unsub === 'function') unsub(); };
+  }, []);
+
   const availableSubTabs = useMemo(() => {
-    const tabs: Array<{ id: 'executive' | 'calendar' | 'pedagogy' | 'finances'; label: string; icon: React.ElementType }> = [];
+    const tabs: Array<{ id: 'executive' | 'calendar' | 'pedagogy' | 'finances' | 'network'; label: string; icon: React.ElementType }> = [];
 
     // Les enseignants n'ont pas accès à la synthèse exécutive (données financières globales)
     if (!isTeacherRole) {
@@ -729,6 +766,11 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
     // Les finances avancées (tableau de bord financier) sont réservées aux rôles financiers
     if (!isTeacherRole && canSeeAdvancedFinance) {
       tabs.push({ id: 'finances', label: 'Finances & Recouvrement', icon: DollarSign });
+    }
+
+    // Supervision temps réel des sessions, appareils mobiles & postes Desktop sur le LAN
+    if (!isTeacherRole) {
+      tabs.push({ id: 'network', label: 'Réseau & Sessions', icon: Radio });
     }
 
     return tabs;
@@ -932,8 +974,20 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
       });
     }
 
+    // Injecter les notifications réseau temps réel (mobile / postes Desktop) en tête des alertes
+    for (const n of liveLanNotifs.slice(0, 3)) {
+      alerts.unshift({
+        id: `lan-${n.id}`,
+        type: n.severity === 'danger' ? 'danger' : n.severity === 'warning' ? 'warning' : 'info',
+        title: n.title,
+        desc: n.message,
+        action: 'Réseau',
+        onClick: () => setActiveSubTab('network'),
+      });
+    }
+
     return alerts;
-  }, [stats, filteredData.students, format, onNavigate, onOpenRegistration, canSeeFinancialActivity]);
+  }, [stats, filteredData.students, format, onNavigate, onOpenRegistration, canSeeFinancialActivity, liveLanNotifs]);
 
   // Repli si le cycle sélectionné n'est plus accessible (changement de compte)
   useEffect(() => {
@@ -2929,6 +2983,10 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {activeSubTab === 'network' && (
+        <NetworkSessionsPanel onOpenLanSettings={() => onNavigate && onNavigate('settings')} />
       )}
 
     </div>
