@@ -445,25 +445,47 @@ export const MobileApp: React.FC = () => {
     setAuthError('');
     setLockNotice('');
 
-    try {
-      // 1. Tenter la connexion au serveur de l'école (avec redécouverte rapide si nécessaire)
-      const activeSrv = server || (await runDiscovery(true));
-      if (activeSrv) {
-        const res = await lanLogin(activeSrv.baseUrl, identifier.trim(), password);
-        await saveOfflineAuth(identifier.trim(), password, res.user, res.school);
-        setUser(res.user);
-        setSchool(res.school);
-        setIsOfflineSession(false);
-        setPassword('');
+    const attemptLogin = async (srvUrl: string) => {
+      const res = await lanLogin(srvUrl, identifier.trim(), password);
+      await saveOfflineAuth(identifier.trim(), password, res.user, res.school);
+      setUser(res.user);
+      setSchool(res.school);
+      setIsOfflineSession(false);
+      setPassword('');
 
-        // Synchroniser automatiquement les données saisies hors-ligne (à la maison)
-        const syncRes = await flushOfflineQueue();
-        refreshQueueCount();
-        if (syncRes.synced > 0) {
-          setSyncBanner(`${syncRes.synced} modification(s) enregistrée(s) hors-ligne synchronisée(s) avec l'école.`);
-          setTimeout(() => setSyncBanner(''), 6000);
+      // Synchroniser automatiquement les données saisies hors-ligne (à la maison)
+      const syncRes = await flushOfflineQueue();
+      refreshQueueCount();
+      if (syncRes.synced > 0) {
+        setSyncBanner(`${syncRes.synced} modification(s) enregistrée(s) hors-ligne synchronisée(s) avec l'école.`);
+        setTimeout(() => setSyncBanner(''), 6000);
+      }
+    };
+
+    try {
+      // 1. Tenter la connexion au serveur de l'école (avec redécouverte automatique si l'IP Wi-Fi a changé !)
+      let activeSrv = server || (await runDiscovery(true));
+      if (activeSrv) {
+        try {
+          await attemptLogin(activeSrv.baseUrl);
+          return;
+        } catch (loginErr: any) {
+          const errMsg = String(loginErr?.message || '');
+          const isNetworkErr =
+            loginErr?.name === 'AbortError' ||
+            /fetch|network|abort|timeout|failed|load/i.test(errMsg);
+          if (!isNetworkErr) {
+            // Erreur métier réelle (mot de passe incorrect, compte suspendu, appareil révoqué)
+            throw loginErr;
+          }
+          // L'IP du PC a probablement changé de Wi-Fi : forcer une redécouverte fraîche !
+          setServer(null);
+          const freshSrv = await runDiscovery(true);
+          if (freshSrv) {
+            await attemptLogin(freshSrv.baseUrl);
+            return;
+          }
         }
-        return;
       }
 
       // 2. Hors réseau école (ex: enseignant à la maison) -> authentification locale hors-ligne
@@ -479,10 +501,16 @@ export const MobileApp: React.FC = () => {
       setAuthError(
         getSavedOfflineAuth()
           ? 'Serveur de l’école hors de portée et identifiants hors-ligne incorrects.'
-          : 'Serveur de l’école non détecté. Connectez-vous une première fois à l’école pour activer le travail hors-ligne.'
+          : 'Serveur de l’école injoignable sur ce Wi-Fi. Vérifiez que le téléphone et le PC sont sur le même Wi-Fi.'
       );
     } catch (err: any) {
-      setAuthError(err?.message || 'Identifiants invalides.');
+      const raw = String(err?.message || '');
+      const isNet = err?.name === 'AbortError' || /fetch|network|abort|timeout/i.test(raw);
+      setAuthError(
+        isNet
+          ? 'Connexion au serveur de l’école impossible. Vérifiez que le téléphone et le PC sont sur le même Wi-Fi.'
+          : raw || 'Identifiants invalides.'
+      );
     } finally {
       setAuthLoading(false);
     }
