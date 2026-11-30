@@ -7,6 +7,19 @@ const { scryptSync, randomBytes, timingSafeEqual, randomUUID } = require('crypto
 
 process.env['ELECTRON_DISABLE_SECURITY_WARNINGS'] = 'true';
 
+// Empêcher les instances multiples fantômes qui bloquent le port LAN 47821
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  CRYPTOGRAPHIE — Hachage scrypt (Node.js natif, sans dépendances)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -4613,6 +4626,10 @@ if (!gotTheLock) {
         db.close();
       } catch (e) {}
     }
-    if (process.platform !== 'darwin') app.quit();
+    if (process.platform !== 'darwin') {
+      app.quit();
+      // Garantir la libération immédiate des ports TCP 47821 / UDP 47822
+      setTimeout(() => app.exit(0), 250);
+    }
   });
 }
