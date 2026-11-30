@@ -28,6 +28,8 @@ import {
   ClipboardList,
   Plus,
   Edit3,
+  Clock,
+  MapPin,
 } from 'lucide-react';
 import { lanRequest } from '../lanClient';
 import {
@@ -191,6 +193,29 @@ const EVAL_STATUTS: Array<{ id: EvalStatut; label: string; cls: string }> = [
   { id: 'PUBLIEE', label: 'Publiée', cls: 'bg-violet-500/12 text-violet-700 dark:text-violet-300' },
 ];
 
+interface ScheduleSlot {
+  id: string;
+  classeId: string;
+  classeNom: string;
+  matiereId: string;
+  matiereNom: string;
+  salle: string;
+  jour: string;
+  heureDebut: string;
+  heureFin: string;
+  vacation: string;
+  isToday: boolean;
+  isNow: boolean;
+}
+
+interface AttendanceWindow {
+  allowed: boolean;
+  reason: string;
+  currentSlot: ScheduleSlot | null;
+  nextSlot: ScheduleSlot | null;
+  todaySlotsCount: number;
+}
+
 interface Props {
   activeSection: TeacherSection;
   onNavigate: (section: TeacherSection) => void;
@@ -250,6 +275,14 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   const [assignedOnly, setAssignedOnly] = useState(false);
   const [isTitulaireOfClass, setIsTitulaireOfClass] = useState(false);
   const [teacherProfile, setTeacherProfile] = useState<TeacherProfile | null>(null);
+  const [teacherSchedule, setTeacherSchedule] = useState<ScheduleSlot[]>([]);
+  const [attendanceWindow, setAttendanceWindow] = useState<AttendanceWindow>({
+    allowed: true,
+    reason: '',
+    currentSlot: null,
+    nextSlot: null,
+    todaySlotsCount: 0,
+  });
   const [pendingUnlocksCount, setPendingUnlocksCount] = useState(0);
   const [activePeriodCodes, setActivePeriodCodes] = useState<string[]>(['P1']);
 
@@ -337,6 +370,8 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       setActivePeriodCodes(res.activePeriodCodes);
     }
     if (res.teacherProfile) setTeacherProfile(res.teacherProfile);
+    if (Array.isArray(res.teacherSchedule)) setTeacherSchedule(res.teacherSchedule);
+    if (res.attendanceWindow) setAttendanceWindow(res.attendanceWindow);
     setPendingUnlocksCount(res.pendingUnlocksCount || 0);
     setPermissions(res.permissions || []);
 
@@ -785,16 +820,21 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   // Nombre de propositions de correction en brouillon
   const pendingCorrectionCount = Object.keys(correctionDrafts).length;
 
-  // Options MobileSelect
+  // Options MobileSelect (uniquement les classes rattachées à une salle physique lorsqu'elles existent)
+  const selectableClasses = useMemo(() => {
+    const withRoom = classes.filter((c) => Boolean(c.salle && c.salle.trim()));
+    return withRoom.length > 0 ? withRoom : classes;
+  }, [classes]);
+
   const classOptions: MobileSelectOption[] = useMemo(
     () =>
-      classes.map((c) => ({
+      selectableClasses.map((c) => ({
         value: c.id,
-        label: c.nom,
-        subtitle: [c.cycle_id, c.option_code, c.salle].filter(Boolean).join(' · '),
+        label: c.salle ? `${c.nom} · ${c.salle}` : c.nom,
+        subtitle: [c.cycle_id, c.option_code, c.isTitulaire ? 'Titulaire' : 'Cours'].filter(Boolean).join(' · '),
         badge: c.salle || undefined,
       })),
-    [classes]
+    [selectableClasses]
   );
 
   const subjectOptions: MobileSelectOption[] = useMemo(() => {
@@ -1178,7 +1218,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {classes.map((cls) => {
+              {selectableClasses.map((cls) => {
                 const isActive = cls.id === selectedClassId;
                 return (
                   <button
@@ -1196,8 +1236,9 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                       <p className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
                         {cls.nom}
                       </p>
-                      <p className="text-[10px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                        {cls.salle || cls.cycle_id || 'Salle'} · {cls.nombre_eleves ?? 0} élève(s)
+                      <p className="text-[10px] truncate mt-0.5 flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+                        <MapPin className="w-3 h-3 text-indigo-500 shrink-0" />
+                        <span className="truncate">{cls.salle || 'Salle non définie'} · {cls.nombre_eleves ?? 0} élève(s)</span>
                       </p>
                     </div>
                     <span
@@ -1496,9 +1537,32 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
         </div>
       )}
 
-      {/* 2. REGISTRE DE PRÉSENCE */}
+      {/* 2. REGISTRE DE PRÉSENCE (ACTIF UNIQUEMENT PENDANT LES HEURES DE COURS) */}
       {activeSection === 'attendance' && (
         <div className="space-y-3">
+          {/* Bandeau plage horaire de pointage */}
+          <div
+            className={`px-3 py-2.5 rounded-xl border text-xs flex items-start gap-2 ${
+              attendanceWindow.allowed
+                ? 'bg-emerald-500/8 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300'
+            }`}
+          >
+            {attendanceWindow.allowed ? (
+              <Clock className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+            ) : (
+              <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+            )}
+            <div className="min-w-0">
+              <p className="font-semibold">
+                {attendanceWindow.allowed ? 'Pointage autorisé (temps de cours actif)' : 'Pointage désactivé hors temps de cours'}
+              </p>
+              {attendanceWindow.reason && (
+                <p className="text-[11px] opacity-90 mt-0.5">{attendanceWindow.reason}</p>
+              )}
+            </div>
+          </div>
+
           <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
@@ -1512,12 +1576,13 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               </div>
               <button
                 type="button"
+                disabled={!attendanceWindow.allowed}
                 onClick={() => {
                   const all: Record<string, 'PRESENT'> = {};
                   students.forEach((s) => (all[s.id] = 'PRESENT'));
                   setPresenceMap(all);
                 }}
-                className="px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold"
+                className="px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold disabled:opacity-40"
               >
                 Tous présents
               </button>
@@ -1603,8 +1668,9 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                             <button
                               key={status}
                               type="button"
+                              disabled={!attendanceWindow.allowed}
                               onClick={() => setPresenceMap((p) => ({ ...p, [st.id]: status }))}
-                              className={`w-8 h-8 rounded-lg font-black text-[11px] transition active:scale-95 ${cls}`}
+                              className={`w-8 h-8 rounded-lg font-black text-[11px] transition active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed ${cls}`}
                             >
                               {label}
                             </button>
@@ -1626,16 +1692,18 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               })}
           </div>
 
-          {/* Bouton flottant d'enregistrement de l'appel */}
-          <button
-            type="button"
-            disabled={saving || students.length === 0}
-            onClick={handleSaveAttendance}
-            className="fixed bottom-[74px] right-4 z-30 px-4 py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-lg shadow-indigo-600/30 flex items-center gap-2 disabled:opacity-50 active:scale-95 transition"
-          >
-            <Save className="w-4 h-4" />
-            <span>{saving ? 'Enregistrement...' : 'Enregistrer l’appel'}</span>
-          </button>
+          {/* Bouton flottant d'enregistrement de l'appel (actif uniquement pendant le cours) */}
+          {attendanceWindow.allowed && (
+            <button
+              type="button"
+              disabled={saving || students.length === 0}
+              onClick={handleSaveAttendance}
+              className="fixed bottom-[74px] right-4 z-30 px-4 py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-lg shadow-indigo-600/30 flex items-center gap-2 disabled:opacity-50 active:scale-95 transition"
+            >
+              <Save className="w-4 h-4" />
+              <span>{saving ? 'Enregistrement...' : 'Enregistrer l’appel'}</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -2323,7 +2391,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
             </div>
 
             <div className="space-y-1.5">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 Matières accessibles dans {currentClass?.nom || 'la salle'} ({subjects.length})
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -2337,6 +2405,71 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* MON HORAIRE DE COURS HEBDOMADAIRE */}
+          <div className="eco-card p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-indigo-600" />
+                <h4 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+                  Mon horaire de cours ({teacherSchedule.length} créneau{teacherSchedule.length > 1 ? 'x' : ''})
+                </h4>
+              </div>
+            </div>
+
+            {teacherSchedule.length === 0 ? (
+              <p className="text-xs text-center py-4" style={{ color: 'var(--text-muted)' }}>
+                Aucun créneau horaire individuel encodé pour votre profil.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {(['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'] as const).map((day) => {
+                  const daySlots = teacherSchedule.filter(
+                    (sl) => sl.jour.toLowerCase() === day.toLowerCase()
+                  );
+                  if (daySlots.length === 0) return null;
+                  const isTodayDay = daySlots.some((sl) => sl.isToday);
+                  return (
+                    <div key={day} className="space-y-1">
+                      <p className={`text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${isTodayDay ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500'}`}>
+                        <span>{day}</span>
+                        {isTodayDay && (
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-[9px]">Aujourd’hui</span>
+                        )}
+                      </p>
+                      <div className="divide-y rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
+                        {daySlots.map((sl) => (
+                          <div
+                            key={sl.id}
+                            className={`px-3 py-2 flex items-center justify-between gap-2 text-xs ${
+                              sl.isNow ? 'bg-emerald-500/8' : ''
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                                {sl.matiereNom}
+                              </p>
+                              <p className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
+                                {sl.classeNom}{sl.salle ? ` · ${sl.salle}` : ''}
+                              </p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className="font-mono text-[11px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                                {sl.heureDebut}–{sl.heureFin}
+                              </p>
+                              {sl.isNow && (
+                                <span className="text-[9px] font-bold text-emerald-600">En cours</span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <button

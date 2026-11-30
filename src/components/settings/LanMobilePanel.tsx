@@ -13,6 +13,8 @@ import {
   ShieldOff,
   Trash2,
   KeyRound,
+  ZoomIn,
+  X,
 } from 'lucide-react';
 import { showToast } from '../common/ToastNotification';
 
@@ -78,6 +80,7 @@ export const LanMobilePanel: React.FC = () => {
   const [info, setInfo] = useState<LanServerInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [qrZoomOpen, setQrZoomOpen] = useState(false);
 
   const getApi = (): LanElectronApi | undefined =>
     (window as unknown as { electronAPI?: LanElectronApi }).electronAPI;
@@ -217,11 +220,29 @@ export const LanMobilePanel: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-4 items-start">
             {/* QR Code d'appairage sécurisé (obligatoire pour chaque nouvel appareil) */}
             <div className="flex flex-col items-center p-3.5 bg-white border space-y-2" style={{ borderColor: 'var(--border)' }}>
-              <div className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-indigo-600">
-                <QrCode className="w-3.5 h-3.5" />
-                <span>QR d'autorisation</span>
+              <div className="flex items-center justify-between w-full">
+                <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-indigo-600">
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span>QR d'autorisation</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQrZoomOpen(true)}
+                  className="px-1.5 py-0.5 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-600 flex items-center gap-1 cursor-pointer"
+                  title="Agrandir le QR code pour faciliter le scan"
+                >
+                  <ZoomIn className="w-3 h-3" />
+                  <span>Zoom</span>
+                </button>
               </div>
-              <QRCode value={info.pairing?.qrPayload || info.primaryUrl} size={144} />
+              <button
+                type="button"
+                onClick={() => setQrZoomOpen(true)}
+                className="p-2.5 bg-white border border-slate-100 hover:border-indigo-300 transition cursor-pointer"
+                title="Cliquer pour agrandir le QR code"
+              >
+                <QRCode value={info.pairing?.qrPayload || info.primaryUrl} size={160} level="M" />
+              </button>
               {info.pairing?.code ? (
                 <button
                   type="button"
@@ -390,6 +411,43 @@ export const LanMobilePanel: React.FC = () => {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {/* Modale Zoom Plein Écran du QR Code d'appairage */}
+      {qrZoomOpen && info && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setQrZoomOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl flex flex-col items-center space-y-4"
+          >
+            <div className="w-full flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-black text-slate-900">Scanner avec Ecolisa Mobile</h4>
+                <p className="text-[11px] text-slate-500">Maintenez le téléphone à 15–25 cm de l'écran</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQrZoomOpen(false)}
+                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-white border-2 border-slate-200 rounded-xl">
+              <QRCode value={info.pairing?.qrPayload || info.primaryUrl} size={280} level="M" />
+            </div>
+            {info.pairing?.code && (
+              <div className="w-full py-2.5 px-4 rounded-xl bg-indigo-50 border border-indigo-200 text-center">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Code à 6 chiffres</p>
+                <p className="font-mono text-2xl font-black tracking-[0.22em] text-indigo-700 mt-0.5">
+                  {info.pairing.code}
+                </p>
               </div>
             )}
           </div>

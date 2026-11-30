@@ -277,22 +277,39 @@ export const MobileApp: React.FC = () => {
     } catch {}
   };
 
-  // Traitement d'un QR code scanné
+  // Traitement d'un QR code scanné (format ultra-compact ECP|url|code|token ou JSON)
   const handleQrPayload = useCallback(async (rawText: string) => {
     stopCamera();
     setPairingLoading(true);
     setPairingError('');
     try {
-      let parsed: any = null;
-      try {
-        parsed = JSON.parse(rawText);
-      } catch {}
+      const trimmed = String(rawText || '').trim();
+      let url = '';
+      let token = '';
+      let code = '';
 
-      if (parsed?.app === 'ECOLISA_PAIR' && (parsed.token || parsed.code)) {
+      if (trimmed.startsWith('ECP|')) {
+        const parts = trimmed.split('|');
+        url = parts[1] || '';
+        code = parts[2] || '';
+        token = parts[3] || '';
+      } else {
+        let parsed: any = null;
+        try {
+          parsed = JSON.parse(trimmed);
+        } catch {}
+        if (parsed?.app === 'ECOLISA_PAIR' && (parsed.token || parsed.code)) {
+          url = parsed.url || '';
+          token = parsed.token || '';
+          code = parsed.code || '';
+        }
+      }
+
+      if (token || code) {
         const res = await enrollDevice({
-          serverUrl: parsed.url,
-          pairingToken: parsed.token,
-          pairingCode: parsed.code,
+          serverUrl: url || undefined,
+          pairingToken: token,
+          pairingCode: code,
           deviceName: deviceCustomName,
         });
         setPaired(true);
@@ -308,11 +325,10 @@ export const MobileApp: React.FC = () => {
     }
   }, [deviceCustomName, stopCamera]);
 
-  // Ouverture caméra QR fluide et sans freeze (permission Android native + jsQR toutes les 300ms)
+  // Ouverture caméra QR haute précision : recadrage central 480x480 + autofocus continu + jsQR 200ms
   const openQrScanner = async () => {
     setPairingError('');
     try {
-      // Demander proprement la permission CAMERA sur Android si on tourne dans l'APK
       const cap = (window as any)?.Capacitor;
       const plugin = cap?.Plugins?.EcolisaDiscovery;
       if (plugin && typeof plugin.ensureCameraPermission === 'function') {
@@ -331,11 +347,20 @@ export const MobileApp: React.FC = () => {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: 'environment' },
-          width: { ideal: 640 },
-          height: { ideal: 640 },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
         },
         audio: false,
       });
+      // Activer l'autofocus continu si supporté par le capteur Android
+      try {
+        const track = stream.getVideoTracks()[0];
+        const caps: any = track?.getCapabilities?.();
+        if (caps?.focusMode?.includes?.('continuous')) {
+          await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as any] });
+        }
+      } catch {}
+
       streamRef.current = stream;
       setScannerOpen(true);
 
@@ -347,29 +372,30 @@ export const MobileApp: React.FC = () => {
           videoRef.current.srcObject = streamRef.current;
           videoRef.current.play().catch(() => {});
         }
-      }, 120);
+      }, 100);
 
-      // Scan doux toutes les 300ms sur un canvas réduit (320px) : zéro freeze sur Android
+      // Scan haute netteté toutes les 200ms sur la zone centrale visée (480x480)
       scanTimerRef.current = window.setInterval(() => {
         const video = videoRef.current;
         if (!video || !ctx || video.readyState < 2 || video.videoWidth === 0) return;
-        const size = 320;
         const vw = video.videoWidth;
         const vh = video.videoHeight;
-        const ratio = Math.min(size / vw, size / vh);
-        const w = Math.max(120, Math.round(vw * ratio));
-        const h = Math.max(120, Math.round(vh * ratio));
-        if (canvas.width !== w || canvas.height !== h) {
-          canvas.width = w;
-          canvas.height = h;
+        // Recadrer le carré central (72% du plus petit côté) pour maximiser la résolution sur le QR
+        const cropSize = Math.round(Math.min(vw, vh) * 0.72);
+        const sx = Math.round((vw - cropSize) / 2);
+        const sy = Math.round((vh - cropSize) / 2);
+        const target = 480;
+        if (canvas.width !== target || canvas.height !== target) {
+          canvas.width = target;
+          canvas.height = target;
         }
-        ctx.drawImage(video, 0, 0, w, h);
-        const imgData = ctx.getImageData(0, 0, w, h);
-        const decoded = jsQR(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
+        ctx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, target, target);
+        const imgData = ctx.getImageData(0, 0, target, target);
+        const decoded = jsQR(imgData.data, target, target, { inversionAttempts: 'attemptBoth' });
         if (decoded?.data) {
           handleQrPayload(decoded.data);
         }
-      }, 300);
+      }, 200);
     } catch {
       setPairingError('Impossible d’ouvrir la caméra en direct. Essayez « Photo du QR » ou saisissez le code à 6 chiffres.');
     }

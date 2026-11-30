@@ -586,18 +586,13 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
     const ips = getLocalIPv4Addresses();
     const primaryIp = ips[0]?.address || '127.0.0.1';
     const primaryUrl = `http://${primaryIp}:${port}`;
+    const codeClean = activePairing.code.replace(/-/g, '');
     return {
       token: activePairing.token,
       code: activePairing.code,
       expiresAt: new Date(activePairing.expiresAt).toISOString(),
-      qrPayload: JSON.stringify({
-        app: 'ECOLISA_PAIR',
-        v: 1,
-        url: primaryUrl,
-        token: activePairing.token,
-        code: activePairing.code,
-        school: summary.schoolName,
-      }),
+      // Format ultra-compact (~52 caractères) -> QR Version 3 très lisible par toute caméra mobile
+      qrPayload: `ECP|${primaryUrl}|${codeClean}|${activePairing.token.slice(0, 12)}`,
     };
   }
 
@@ -1094,7 +1089,9 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         }
 
         const expectedCodeClean = activePairing.code.replace(/-/g, '');
-        const tokenMatches = Boolean(rawToken && rawToken === activePairing.token);
+        const tokenMatches = Boolean(
+          rawToken && (rawToken === activePairing.token || rawToken === activePairing.token.slice(0, 12))
+        );
         const codeMatches = Boolean(rawCode && rawCode === expectedCodeClean);
         if (!tokenMatches && !codeMatches) {
           recordFailedAttempt(ip);
@@ -1898,6 +1895,155 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         };
       }
 
+      // Helper : horaire de l'enseignant + vérification stricte de la plage de cours pour le pointage
+      function getTeacherScheduleAndWindow(database, scope, activeUser, effectiveClassId) {
+        const DAY_NAMES = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+        const DAY_ORDER = { lundi: 1, mardi: 2, mercredi: 3, jeudi: 4, vendredi: 5, samedi: 6, dimanche: 7 };
+        const toMin = (hhmm) => {
+          const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})/);
+          return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+        };
+
+        const now = new Date();
+        const todayDayName = DAY_NAMES[now.getDay()];
+        const todayKey = todayDayName.toLowerCase();
+        const nowMin = now.getHours() * 60 + now.getMinutes();
+
+        const userIdLower = String(activeUser.id || '').toLowerCase();
+        const fullNameNorm = normalizeExact(`${activeUser.prenom || ''} ${activeUser.nom || ''}`);
+        const revNameNorm = normalizeExact(`${activeUser.nom || ''} ${activeUser.prenom || ''}`);
+        const classMap = new Map(scope.classes.map((c) => [c.id, c]));
+        const subjMap = new Map(scope.subjects.map((s) => [s.id, s]));
+
+        let rawRows = [];
+        try {
+          rawRows = database.prepare('SELECT * FROM schedules').all();
+        } catch {}
+
+        const slots = [];
+        for (const r of rawRows) {
+          const d = safeJsonParse(r.data_json, {});
+          const tid = normalizeExact(r.teacher_id || d.professeurId || '');
+          const tnom = normalizeExact(d.nomProfesseur || '');
+          const isMyTeacher =
+            (tid && (tid === userIdLower || tid === fullNameNorm || tid === revNameNorm)) ||
+            (tnom && (tnom === fullNameNorm || tnom === revNameNorm));
+          const isMyTitulaireClass = scope.titulaireClassIds.has(r.class_id);
+          const isAllowed = scope.isDirection
+            ? r.class_id === effectiveClassId
+            : isMyTeacher || isMyTitulaireClass;
+          if (!isAllowed) continue;
+
+          const startMin = toMin(r.heure_debut || d.heureDebut);
+          const endMin = toMin(r.heure_fin || d.heureFin);
+          const jourRaw = String(r.jour || d.jour || '').trim();
+          const jourKey = jourRaw.toLowerCase();
+          const isToday = jourKey === todayKey;
+          const isNow = isToday && startMin >= 0 && endMin > startMin && nowMin >= startMin - 10 && nowMin <= endMin + 10;
+
+          slots.push({
+            id: r.id,
+            classeId: r.class_id,
+            classeNom: d.nomClasse || classMap.get(r.class_id)?.nom || '',
+            matiereId: r.matiere_id,
+            matiereNom: d.nomMatiere || subjMap.get(r.matiere_id)?.nom || 'Cours',
+            salle: r.salle || d.salle || classMap.get(r.class_id)?.salle || '',
+            jour: jourRaw,
+            jourOrder: DAY_ORDER[jourKey] || 9,
+            heureDebut: r.heure_debut || d.heureDebut || '',
+            heureFin: r.heure_fin || d.heureFin || '',
+            vacation: r.vacation || d.vacation || 'MATIN',
+            isToday,
+            isNow,
+            _startMin: startMin,
+            _endMin: endMin,
+          });
+        }
+
+        slots.sort((a, b) => a.jourOrder - b.jourOrder || a._startMin - b._startMin);
+
+        // Évaluer l'autorisation de pointage pour la classe sélectionnée
+        if (scope.isDirection) {
+          return {
+            schedule: slots.map(({ _startMin, _endMin, ...pub }) => pub),
+            attendanceWindow: {
+              allowed: true,
+              reason: 'Supervision Direction active.',
+              currentSlot: slots.find((s) => s.classeId === effectiveClassId && s.isNow) || null,
+              nextSlot: null,
+              todaySlotsCount: slots.filter((s) => s.classeId === effectiveClassId && s.isToday).length,
+            },
+          };
+        }
+
+        const classSlots = slots.filter((s) => s.classeId === effectiveClassId);
+        const todayClassSlots = classSlots.filter((s) => s.isToday);
+        const activeSlot = todayClassSlots.find((s) => s.isNow) || null;
+        const upcomingToday = todayClassSlots.find((s) => s._startMin > nowMin) || null;
+        const nextAnySlot =
+          upcomingToday ||
+          classSlots.find((s) => s.jourOrder > (DAY_ORDER[todayKey] || 0)) ||
+          classSlots[0] ||
+          null;
+
+        if (activeSlot) {
+          return {
+            schedule: slots.map(({ _startMin, _endMin, ...pub }) => pub),
+            attendanceWindow: {
+              allowed: true,
+              reason: `Cours en cours : ${activeSlot.matiereNom} (${activeSlot.heureDebut}–${activeSlot.heureFin})`,
+              currentSlot: activeSlot,
+              nextSlot: upcomingToday,
+              todaySlotsCount: todayClassSlots.length,
+            },
+          };
+        }
+
+        // Si l'enseignant est Titulaire et qu'aucun créneau n'a encore été encodé dans schedules pour cette classe,
+        // autoriser uniquement pendant les heures de classe officielles (Lun–Sam 07:15–15:30)
+        if (classSlots.length === 0 && scope.titulaireClassIds.has(effectiveClassId)) {
+          const isSchoolDay = now.getDay() >= 1 && now.getDay() <= 6;
+          const isSchoolHours = nowMin >= 7 * 60 + 15 && nowMin <= 15 * 60 + 30;
+          if (isSchoolDay && isSchoolHours) {
+            return {
+              schedule: slots.map(({ _startMin, _endMin, ...pub }) => pub),
+              attendanceWindow: {
+                allowed: true,
+                reason: 'Heures de classe actives (07:15 – 15:30).',
+                currentSlot: null,
+                nextSlot: null,
+                todaySlotsCount: 0,
+              },
+            };
+          }
+          return {
+            schedule: slots.map(({ _startMin, _endMin, ...pub }) => pub),
+            attendanceWindow: {
+              allowed: false,
+              reason: 'Pointage désactivé hors heures de cours (Lun–Sam, 07:15 – 15:30).',
+              currentSlot: null,
+              nextSlot: null,
+              todaySlotsCount: 0,
+            },
+          };
+        }
+
+        const nextLabel = nextAnySlot
+          ? `Prochain cours : ${nextAnySlot.jour} ${nextAnySlot.heureDebut}–${nextAnySlot.heureFin} (${nextAnySlot.matiereNom})`
+          : 'Aucun cours programmé dans cette classe.';
+
+        return {
+          schedule: slots.map(({ _startMin, _endMin, ...pub }) => pub),
+          attendanceWindow: {
+            allowed: false,
+            reason: `Pointage désactivé hors temps de cours. ${nextLabel}`,
+            currentSlot: null,
+            nextSlot: nextAnySlot,
+            todaySlotsCount: todayClassSlots.length,
+          },
+        };
+      }
+
       // Helper : déterminer les périodes actuellement ouvertes (EN_COURS) selon l'année active
       function getActivePeriodCodes(database, activeYear, cycleId) {
         const isMat = String(cycleId || '').toUpperCase() === 'MATERNELLE';
@@ -2042,9 +2188,16 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
             (r.teacherId === user.id || r.requestedById === user.id)
         );
 
+        const { schedule: teacherSchedule, attendanceWindow } = getTeacherScheduleAndWindow(
+          db,
+          scope,
+          user,
+          effectiveClassId
+        );
+
         const permissions = [
           { key: 'scope', label: scope.isDirection ? 'Supervision de l’ensemble des salles' : 'Gestion de vos salles et élèves affectés', allowed: true },
-          { key: 'attendance', label: 'Pointage du registre de présence', allowed: true },
+          { key: 'attendance', label: 'Pointage du registre de présence (pendant vos heures de cours)', allowed: true },
           { key: 'evaluations', label: 'Création, programmation et suivi des évaluations', allowed: true },
           { key: 'grades_create', label: `Saisie des cotes sur la période en cours (${activePeriodCodes.join(', ')})`, allowed: true },
           { key: 'grades_unlock', label: 'Demande motivée de modification auprès de la Direction', allowed: true },
@@ -2060,6 +2213,8 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           activePeriodCodes,
           selectedClassId: effectiveClassId,
           teacherProfile: scope.teacherProfile,
+          teacherSchedule,
+          attendanceWindow,
           classes: classesWithCounts,
           subjects,
           students,
@@ -2983,6 +3138,15 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         const scope = resolveTeacherScope(db, user);
         if (!scope.isDirection && !scope.allowedClassIds.has(classId)) {
           return sendJson(req, res, 403, { ok: false, error: 'Accès refusé : cette classe ne vous est pas attribuée.' });
+        }
+
+        // Protection stricte : impossible de pointer les présences hors de ses heures de cours
+        const { attendanceWindow } = getTeacherScheduleAndWindow(db, scope, user, classId);
+        if (!scope.isDirection && !attendanceWindow.allowed) {
+          return sendJson(req, res, 403, {
+            ok: false,
+            error: attendanceWindow.reason || 'Pointage de présence désactivé hors temps de cours.',
+          });
         }
 
         const activeYear = getActiveYear(db);
