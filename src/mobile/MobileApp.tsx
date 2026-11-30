@@ -29,6 +29,7 @@ import {
   CheckCircle2,
   Camera,
   Bell,
+  Clock,
 } from 'lucide-react';
 import {
   discoverLanServer,
@@ -870,6 +871,7 @@ export const MobileApp: React.FC = () => {
 
   const teacherMenuItems: Array<{ id: TeacherSection; label: string; icon: React.FC<{ className?: string }> }> = [
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+    { id: 'schedule', label: 'Mes horaires de cours', icon: Clock },
     { id: 'evaluations', label: 'Évaluations', icon: ClipboardList },
     { id: 'attendance', label: 'Registre de présence', icon: UserCheck },
     { id: 'grades', label: 'Grille de cotes EPST', icon: BookOpen },

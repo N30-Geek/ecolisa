@@ -1,6 +1,11 @@
 package cd.ecolisa.mobile;
 
 import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -64,6 +69,47 @@ public class EcolisaDiscoveryPlugin extends Plugin {
     private void cameraPermissionCallback(PluginCall call) {
         JSObject res = new JSObject();
         res.put("granted", getPermissionState("camera") == PermissionState.GRANTED);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void sendLocalNotification(PluginCall call) {
+        String title = call.getString("title", "Ecolisa Mobile");
+        String body = call.getString("body", "");
+        int notifId = call.getInt("id", (int) (System.currentTimeMillis() % 100000));
+        String channelId = "ecolisa_schedule_alerts";
+
+        try {
+            Context ctx = getContext();
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) {
+                call.resolve();
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                    channelId,
+                    "Rappels d'horaires & alertes Ecolisa",
+                    NotificationManager.IMPORTANCE_HIGH
+                );
+                channel.setDescription("Alertes 15 minutes avant les cours et notifications pédagogiques");
+                channel.enableVibration(true);
+                nm.createNotificationChannel(channel);
+            }
+            int iconRes = ctx.getApplicationInfo().icon;
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, channelId)
+                .setSmallIcon(iconRes != 0 ? iconRes : android.R.drawable.ic_dialog_info)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true);
+
+            nm.notify(notifId, builder.build());
+        } catch (Exception ignored) {}
+
+        JSObject res = new JSObject();
+        res.put("sent", true);
         call.resolve(res);
     }
 

@@ -43,6 +43,7 @@ import { MobileSelect, MobileSelectOption } from '../components/MobileSelect';
 
 export type TeacherSection =
   | 'dashboard'
+  | 'schedule'
   | 'evaluations'
   | 'attendance'
   | 'grades'
@@ -208,6 +209,14 @@ interface ScheduleSlot {
   isNow: boolean;
 }
 
+interface ScheduleCheckin {
+  slotId: string;
+  statut: 'PRESENT' | 'RETARD' | 'JUSTIFIE_RETARD' | 'EMPECHEMENT';
+  motif?: string;
+  delayMinutes?: number;
+  checkedAt: string;
+}
+
 interface AttendanceWindow {
   allowed: boolean;
   reason: string;
@@ -276,6 +285,16 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   const [isTitulaireOfClass, setIsTitulaireOfClass] = useState(false);
   const [teacherProfile, setTeacherProfile] = useState<TeacherProfile | null>(null);
   const [teacherSchedule, setTeacherSchedule] = useState<ScheduleSlot[]>([]);
+  const [todayCheckins, setTodayCheckins] = useState<Record<string, ScheduleCheckin>>({});
+  const [scheduleDayFilter, setScheduleDayFilter] = useState<string>('TODAY');
+  const [justifySlot, setJustifySlot] = useState<ScheduleSlot | null>(null);
+  const [justifyType, setJustifyType] = useState<'JUSTIFIE_RETARD' | 'EMPECHEMENT'>('JUSTIFIE_RETARD');
+  const [justifyMotif, setJustifyMotif] = useState('');
+  const [nowMinutesTick, setNowMinutesTick] = useState(() => {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  });
+  const notifiedSlotsRef = React.useRef<Set<string>>(new Set());
   const [attendanceWindow, setAttendanceWindow] = useState<AttendanceWindow>({
     allowed: true,
     reason: '',
@@ -371,6 +390,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     }
     if (res.teacherProfile) setTeacherProfile(res.teacherProfile);
     if (Array.isArray(res.teacherSchedule)) setTeacherSchedule(res.teacherSchedule);
+    if (res.todayCheckins && typeof res.todayCheckins === 'object') setTodayCheckins(res.todayCheckins);
     if (res.attendanceWindow) setAttendanceWindow(res.attendanceWindow);
     setPendingUnlocksCount(res.pendingUnlocksCount || 0);
     setPermissions(res.permissions || []);
@@ -820,6 +840,162 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   // Nombre de propositions de correction en brouillon
   const pendingCorrectionCount = Object.keys(correctionDrafts).length;
 
+  // ── SURVEILLANCE TEMPS RÉEL DES HORAIRES (RAPPEL 15 MIN + ALERTE RETARD + NOTIF TÉLÉPHONE) ──
+  const parseHHMM = (hhmm: string) => {
+    const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})/);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+  };
+
+  const sendPhoneAlert = useCallback((title: string, body: string, idNum: number) => {
+    try {
+      const cap = (window as any)?.Capacitor;
+      const plugin = cap?.Plugins?.EcolisaDiscovery;
+      if (plugin && typeof plugin.sendLocalNotification === 'function') {
+        plugin.sendLocalNotification({ title, body, id: idNum }).catch(() => {});
+        return;
+      }
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification(title, { body });
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      const d = new Date();
+      setNowMinutesTick(d.getHours() * 60 + d.getMinutes());
+    }, 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  const liveScheduleAlerts = useMemo(() => {
+    const todaySlots = teacherSchedule.filter((s) => s.isToday);
+    let upcomingSoon: { slot: ScheduleSlot; minsLeft: number } | null = null;
+    let lateSlot: { slot: ScheduleSlot; delayMins: number } | null = null;
+    let activeSlot: ScheduleSlot | null = null;
+
+    for (const sl of todaySlots) {
+      const st = parseHHMM(sl.heureDebut);
+      const en = parseHHMM(sl.heureFin);
+      if (st < 0 || en <= st) continue;
+      const diffToStart = st - nowMinutesTick;
+      if (diffToStart > 0 && diffToStart <= 15 && !upcomingSoon) {
+        upcomingSoon = { slot: sl, minsLeft: diffToStart };
+      }
+      if (nowMinutesTick >= st && nowMinutesTick <= en) {
+        activeSlot = sl;
+        const delay = nowMinutesTick - st;
+        if (delay >= 5 && !todayCheckins[sl.id] && !lateSlot) {
+          lateSlot = { slot: sl, delayMins: delay };
+        }
+      }
+    }
+    return { todaySlots, upcomingSoon, lateSlot, activeSlot };
+  }, [teacherSchedule, nowMinutesTick, todayCheckins]);
+
+  useEffect(() => {
+    if (liveScheduleAlerts.upcomingSoon) {
+      const { slot, minsLeft } = liveScheduleAlerts.upcomingSoon;
+      const k = `soon::${today}::${slot.id}`;
+      if (!notifiedSlotsRef.current.has(k)) {
+        notifiedSlotsRef.current.add(k);
+        sendPhoneAlert(
+          `Cours dans ${minsLeft} min · ${slot.matiereNom}`,
+          `${slot.classeNom}${slot.salle ? ` (${slot.salle})` : ''} commence à ${slot.heureDebut}.`,
+          1001
+        );
+      }
+    }
+    if (liveScheduleAlerts.lateSlot) {
+      const { slot, delayMins } = liveScheduleAlerts.lateSlot;
+      const k = `late::${today}::${slot.id}`;
+      if (!notifiedSlotsRef.current.has(k)) {
+        notifiedSlotsRef.current.add(k);
+        sendPhoneAlert(
+          `Retard détecté (+${delayMins} min) · ${slot.matiereNom}`,
+          `Votre cours en ${slot.classeNom} a commencé à ${slot.heureDebut}. Confirmez votre arrivée ou justifiez depuis l'application.`,
+          1002
+        );
+      }
+    }
+  }, [liveScheduleAlerts, today, sendPhoneAlert]);
+
+  const handleScheduleCheckin = async (
+    slot: ScheduleSlot,
+    statut: 'PRESENT' | 'RETARD' | 'JUSTIFIE_RETARD' | 'EMPECHEMENT',
+    motifText = ''
+  ) => {
+    setSaving(true);
+    setFeedback(null);
+    const st = parseHHMM(slot.heureDebut);
+    const delayMinutes = st >= 0 ? Math.max(0, nowMinutesTick - st) : 0;
+    const effectiveStatut = statut === 'PRESENT' && delayMinutes >= 5 ? 'RETARD' : statut;
+    const payload = {
+      slotId: slot.id,
+      date: today,
+      statut: effectiveStatut,
+      motif: motifText.trim() || undefined,
+      delayMinutes,
+      matiereNom: slot.matiereNom,
+      classeNom: slot.classeNom,
+      heureDebut: slot.heureDebut,
+    };
+
+    const applyLocal = () => {
+      setTodayCheckins((prev) => ({
+        ...prev,
+        [slot.id]: {
+          slotId: slot.id,
+          statut: effectiveStatut,
+          motif: motifText.trim() || undefined,
+          delayMinutes,
+          checkedAt: new Date().toISOString(),
+        },
+      }));
+    };
+
+    try {
+      if (isOffline) {
+        enqueueOfflineAction('/api/lan/teacher/schedule/checkin', payload, `Horaire · ${slot.matiereNom}`);
+        applyLocal();
+        onQueueChange?.();
+        setJustifySlot(null);
+        setJustifyMotif('');
+        setFeedback({ type: 'ok', text: 'Enregistré en local — sera transmis à la Direction dès reconnexion.' });
+        return;
+      }
+      await lanRequest('/api/lan/teacher/schedule/checkin', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      applyLocal();
+      setJustifySlot(null);
+      setJustifyMotif('');
+      setFeedback({
+        type: 'ok',
+        text:
+          effectiveStatut === 'PRESENT'
+            ? `Présence confirmée pour ${slot.matiereNom} (${slot.classeNom}).`
+            : effectiveStatut === 'EMPECHEMENT'
+            ? `Empêchement transmis à la Direction pour ${slot.matiereNom}.`
+            : `Justification de retard (+${delayMinutes} min) transmise à la Direction.`,
+      });
+    } catch (e: any) {
+      if (/fetch|network|abort|timeout|OFFLINE/i.test(String(e?.message || ''))) {
+        enqueueOfflineAction('/api/lan/teacher/schedule/checkin', payload, `Horaire · ${slot.matiereNom}`);
+        applyLocal();
+        onQueueChange?.();
+        setJustifySlot(null);
+        setJustifyMotif('');
+        setFeedback({ type: 'ok', text: 'Enregistré en local — sera transmis à la Direction dès reconnexion.' });
+      } else {
+        setFeedback({ type: 'err', text: e?.message || 'Impossible d’enregistrer le pointage.' });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
   // Options MobileSelect (uniquement les classes rattachées à une salle physique lorsqu'elles existent)
   const selectableClasses = useMemo(() => {
     const withRoom = classes.filter((c) => Boolean(c.salle && c.salle.trim()));
@@ -1176,6 +1352,95 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
       {/* 1. DASHBOARD ENSEIGNANT */}
       {activeSection === 'dashboard' && (
         <div className="space-y-3">
+          {/* Alerte temps réel d'horaire sur le Tableau de bord (Rappel 15 min / Retard / Cours en cours) */}
+          {liveScheduleAlerts.lateSlot ? (
+            <div className="eco-card p-3.5 border-l-[3px] border-l-rose-500 bg-rose-500/5 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600">
+                    Retard détecté (+{liveScheduleAlerts.lateSlot.delayMins} min)
+                  </p>
+                  <p className="text-xs font-bold mt-0.5 truncate" style={{ color: 'var(--text-primary)' }}>
+                    {liveScheduleAlerts.lateSlot.slot.matiereNom} · {liveScheduleAlerts.lateSlot.slot.classeNom}
+                  </p>
+                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Début prévu : {liveScheduleAlerts.lateSlot.slot.heureDebut}
+                    {liveScheduleAlerts.lateSlot.slot.salle ? ` · ${liveScheduleAlerts.lateSlot.slot.salle}` : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleScheduleCheckin(liveScheduleAlerts.lateSlot!.slot, 'PRESENT')}
+                  className="flex-1 py-2 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold"
+                >
+                  Je suis arrivé
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJustifySlot(liveScheduleAlerts.lateSlot!.slot);
+                    setJustifyType('JUSTIFIE_RETARD');
+                    setJustifyMotif('');
+                  }}
+                  className="flex-1 py-2 rounded-lg bg-rose-600 text-white text-[11px] font-semibold"
+                >
+                  Justifier retard
+                </button>
+              </div>
+            </div>
+          ) : liveScheduleAlerts.upcomingSoon ? (
+            <div className="eco-card p-3.5 border-l-[3px] border-l-indigo-600 bg-indigo-500/5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
+                  Cours dans {liveScheduleAlerts.upcomingSoon.minsLeft} minute(s)
+                </p>
+                <p className="text-xs font-bold mt-0.5 truncate" style={{ color: 'var(--text-primary)' }}>
+                  {liveScheduleAlerts.upcomingSoon.slot.matiereNom} · {liveScheduleAlerts.upcomingSoon.slot.classeNom}
+                </p>
+                <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {liveScheduleAlerts.upcomingSoon.slot.heureDebut}–{liveScheduleAlerts.upcomingSoon.slot.heureFin}
+                  {liveScheduleAlerts.upcomingSoon.slot.salle ? ` · ${liveScheduleAlerts.upcomingSoon.slot.salle}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('schedule')}
+                className="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[10px] font-semibold shrink-0"
+              >
+                Horaire
+              </button>
+            </div>
+          ) : liveScheduleAlerts.activeSlot ? (
+            <div className="eco-card p-3.5 border-l-[3px] border-l-emerald-500 bg-emerald-500/5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Cours en cours</p>
+                <p className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                  {liveScheduleAlerts.activeSlot.matiereNom} · {liveScheduleAlerts.activeSlot.classeNom}
+                </p>
+                <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  {liveScheduleAlerts.activeSlot.heureDebut}–{liveScheduleAlerts.activeSlot.heureFin}
+                </p>
+              </div>
+              {todayCheckins[liveScheduleAlerts.activeSlot.id] ? (
+                <span className="px-2 py-1 rounded-md bg-emerald-500/15 text-emerald-700 text-[10px] font-semibold shrink-0">
+                  Confirmé
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleScheduleCheckin(liveScheduleAlerts.activeSlot!, 'PRESENT')}
+                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[10px] font-semibold shrink-0"
+                >
+                  Confirmer présence
+                </button>
+              )}
+            </div>
+          ) : null}
+
           {/* Carte Profil Enseignant sobre style Ecolisa Desktop */}
           {teacherProfile && (
             <button
@@ -1284,6 +1549,19 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
+              onClick={() => onNavigate('schedule')}
+              className="eco-card p-3.5 text-left space-y-1.5 active:scale-[0.98] transition"
+            >
+              <div className="w-8 h-8 rounded-lg bg-violet-500/12 text-violet-600 flex items-center justify-center">
+                <Clock className="w-4 h-4" />
+              </div>
+              <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Mes horaires</p>
+              <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                {liveScheduleAlerts.todaySlots.length} cours aujourd’hui
+              </p>
+            </button>
+            <button
+              type="button"
               onClick={() => onNavigate('evaluations')}
               className="eco-card p-3.5 text-left space-y-1.5 active:scale-[0.98] transition"
             >
@@ -1327,6 +1605,182 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Élèves et suivi de la salle</p>
             </button>
           </div>
+        </div>
+      )}
+
+      {/* 1a. GESTION DES HORAIRES DE COURS (LECTURE SEULE + RAPPELS + JUSTIFICATIFS) */}
+      {activeSection === 'schedule' && (
+        <div className="space-y-3">
+          <div className="eco-card p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+                  Mes horaires de cours
+                </h3>
+                <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  {teacherSchedule.length} créneau(x) assigné(s) · Rappel automatique 15 min avant chaque cours
+                </p>
+              </div>
+              <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-500">
+                Lecture seule
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {[
+                { id: 'TODAY', label: `Aujourd’hui (${liveScheduleAlerts.todaySlots.length})` },
+                { id: 'ALL', label: `Semaine (${teacherSchedule.length})` },
+                { id: 'Lundi', label: 'Lun' },
+                { id: 'Mardi', label: 'Mar' },
+                { id: 'Mercredi', label: 'Mer' },
+                { id: 'Jeudi', label: 'Jeu' },
+                { id: 'Vendredi', label: 'Ven' },
+                { id: 'Samedi', label: 'Sam' },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setScheduleDayFilter(tab.id)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold shrink-0 transition ${
+                    scheduleDayFilter === tab.id
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {(() => {
+            const visibleSlots = teacherSchedule.filter((sl) => {
+              if (scheduleDayFilter === 'TODAY') return sl.isToday;
+              if (scheduleDayFilter === 'ALL') return true;
+              return sl.jour.toLowerCase() === scheduleDayFilter.toLowerCase();
+            });
+            if (visibleSlots.length === 0) {
+              return (
+                <div className="eco-card p-6 text-center space-y-1.5">
+                  <Clock className="w-7 h-7 mx-auto text-slate-400" />
+                  <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    Aucun cours programmé sur ce filtre
+                  </p>
+                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Consultez « Semaine » pour voir l’ensemble de votre emploi du temps assigné par la Direction.
+                  </p>
+                </div>
+              );
+            }
+            return (
+              <div className="space-y-2.5">
+                {visibleSlots.map((sl) => {
+                  const ck = todayCheckins[sl.id];
+                  const stMin = parseHHMM(sl.heureDebut);
+                  const enMin = parseHHMM(sl.heureFin);
+                  const minsLeft = sl.isToday && stMin >= 0 ? stMin - nowMinutesTick : null;
+                  const delayMins = sl.isToday && stMin >= 0 && enMin > stMin && nowMinutesTick >= stMin + 5 && nowMinutesTick <= enMin && !ck
+                    ? nowMinutesTick - stMin
+                    : 0;
+
+                  return (
+                    <div
+                      key={sl.id}
+                      className={`eco-card p-3.5 space-y-2.5 ${
+                        delayMins > 0
+                          ? 'border-l-[3px] border-l-rose-500'
+                          : sl.isNow
+                          ? 'border-l-[3px] border-l-emerald-500'
+                          : minsLeft !== null && minsLeft > 0 && minsLeft <= 15
+                          ? 'border-l-[3px] border-l-indigo-600'
+                          : ''
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-[10px] font-semibold">
+                              {sl.jour}
+                            </span>
+                            <span className="font-mono text-[11px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                              {sl.heureDebut}–{sl.heureFin}
+                            </span>
+                            {delayMins > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 text-[10px] font-bold">
+                                Retard +{delayMins} min
+                              </span>
+                            )}
+                            {minsLeft !== null && minsLeft > 0 && minsLeft <= 15 && (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">
+                                Dans {minsLeft} min
+                              </span>
+                            )}
+                            {sl.isNow && delayMins === 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 text-[10px] font-bold">
+                                En cours
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs font-bold mt-1 truncate" style={{ color: 'var(--text-primary)' }}>
+                            {sl.matiereNom}
+                          </p>
+                          <p className="text-[11px] truncate flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+                            <MapPin className="w-3 h-3 text-indigo-500 shrink-0" />
+                            <span>{sl.classeNom}{sl.salle ? ` · ${sl.salle}` : ''}</span>
+                          </p>
+                        </div>
+
+                        {ck && (
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                              ck.statut === 'PRESENT'
+                                ? 'bg-emerald-500/12 text-emerald-700'
+                                : ck.statut === 'EMPECHEMENT'
+                                ? 'bg-rose-500/12 text-rose-700'
+                                : 'bg-amber-500/12 text-amber-700'
+                            }`}
+                          >
+                            {ck.statut === 'PRESENT' ? 'En classe' : ck.statut === 'EMPECHEMENT' ? 'Empêchement' : 'Justifié'}
+                          </span>
+                        )}
+                      </div>
+
+                      {ck?.motif && (
+                        <p className="text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60" style={{ color: 'var(--text-secondary)' }}>
+                          Motif transmis : {ck.motif}
+                        </p>
+                      )}
+
+                      {sl.isToday && !ck && (
+                        <div className="pt-2 border-t flex items-center gap-2" style={{ borderColor: 'var(--border)' }}>
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => handleScheduleCheckin(sl, 'PRESENT')}
+                            className="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold"
+                          >
+                            Confirmer présence
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setJustifySlot(sl);
+                              setJustifyType(delayMins > 0 ? 'JUSTIFIE_RETARD' : 'EMPECHEMENT');
+                              setJustifyMotif('');
+                            }}
+                            className="flex-1 py-1.5 rounded-lg border text-[11px] font-semibold"
+                            style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                          >
+                            Justifier retard / empêchement
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -2877,6 +3331,90 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* MODALE JUSTIFICATION DE RETARD / EMPÊCHEMENT DE COURS */}
+      {justifySlot && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setJustifySlot(null)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!justifyMotif.trim()) return;
+              handleScheduleCheckin(justifySlot, justifyType, justifyMotif);
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl p-5 space-y-3.5 shadow-2xl safe-bottom"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Justifier un retard ou un empêchement
+                </h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {justifySlot.matiereNom} · {justifySlot.classeNom} ({justifySlot.heureDebut}–{justifySlot.heureFin})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setJustifySlot(null)}
+                className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setJustifyType('JUSTIFIE_RETARD')}
+                className={`py-2 px-3 rounded-lg border text-xs font-semibold ${
+                  justifyType === 'JUSTIFIE_RETARD'
+                    ? 'bg-amber-500 text-white border-amber-500'
+                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                Retard justifié
+              </button>
+              <button
+                type="button"
+                onClick={() => setJustifyType('EMPECHEMENT')}
+                className={`py-2 px-3 rounded-lg border text-xs font-semibold ${
+                  justifyType === 'EMPECHEMENT'
+                    ? 'bg-rose-600 text-white border-rose-600'
+                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                Empêchement / Absence
+              </button>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Motif transmis à la Direction / Préfet
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={justifyMotif}
+                onChange={(e) => setJustifyMotif(e.target.value)}
+                placeholder="Ex: Embouteillage, rendez-vous médical, réunion pédagogique..."
+                className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving || !justifyMotif.trim()}
+              className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{saving ? 'Envoi...' : 'Transmettre à la Direction'}</span>
+            </button>
+          </form>
         </div>
       )}
 

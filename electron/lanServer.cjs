@@ -2195,8 +2195,17 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           effectiveClassId
         );
 
+        // Charger les pointages / justifications de cours du jour pour cet enseignant
+        const allCheckins = readAppConfigJson(db, 'teacher_schedule_checkins_v1', {}) || {};
+        const todayCheckins = {};
+        for (const sl of teacherSchedule) {
+          const ck = allCheckins[`${today}::${sl.id}`];
+          if (ck) todayCheckins[sl.id] = ck;
+        }
+
         const permissions = [
           { key: 'scope', label: scope.isDirection ? 'Supervision de l’ensemble des salles' : 'Gestion de vos salles et élèves affectés', allowed: true },
+          { key: 'schedule', label: 'Consultation de votre horaire de cours (lecture seule) & justificatifs', allowed: true },
           { key: 'attendance', label: 'Pointage du registre de présence (pendant vos heures de cours)', allowed: true },
           { key: 'evaluations', label: 'Création, programmation et suivi des évaluations', allowed: true },
           { key: 'grades_create', label: `Saisie des cotes sur la période en cours (${activePeriodCodes.join(', ')})`, allowed: true },
@@ -2214,6 +2223,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           selectedClassId: effectiveClassId,
           teacherProfile: scope.teacherProfile,
           teacherSchedule,
+          todayCheckins,
           attendanceWindow,
           classes: classesWithCounts,
           subjects,
@@ -2224,6 +2234,86 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           myPendingUnlocks,
           permissions,
         });
+      }
+
+      // ── 6f-bis. POINTAGE / JUSTIFICATION DE RETARD OU EMPÊCHEMENT SUR UN COURS ──
+      if (req.method === 'POST' && pathname === '/api/lan/teacher/schedule/checkin') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+        const body = await readJsonBody(req);
+        const slotId = String(body.slotId || '');
+        const statut = ['PRESENT', 'RETARD', 'JUSTIFIE_RETARD', 'EMPECHEMENT'].includes(String(body.statut || '').toUpperCase())
+          ? String(body.statut).toUpperCase()
+          : 'PRESENT';
+        const motif = String(body.motif || '').trim();
+        const dateJour = String(body.date || new Date().toISOString().slice(0, 10));
+        const matiereNom = String(body.matiereNom || 'Cours');
+        const classeNom = String(body.classeNom || '');
+        const heureDebut = String(body.heureDebut || '');
+        const delayMinutes = Math.max(0, Number(body.delayMinutes || 0));
+
+        if (!slotId) return sendJson(req, res, 400, { ok: false, error: 'slotId requis.' });
+        if ((statut === 'JUSTIFIE_RETARD' || statut === 'EMPECHEMENT') && !motif) {
+          return sendJson(req, res, 400, { ok: false, error: 'Veuillez indiquer un motif justificatif.' });
+        }
+
+        const allCheckins = readAppConfigJson(db, 'teacher_schedule_checkins_v1', {}) || {};
+        const key = `${dateJour}::${slotId}`;
+        const rec = {
+          slotId,
+          date: dateJour,
+          teacherId: user.id,
+          teacherNom: userDisplayName,
+          statut,
+          motif: motif || undefined,
+          delayMinutes,
+          matiereNom,
+          classeNom,
+          heureDebut,
+          checkedAt: new Date().toISOString(),
+        };
+        allCheckins[key] = rec;
+
+        db.prepare(`
+          INSERT INTO app_config (key, value) VALUES ('teacher_schedule_checkins_v1', ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value
+        `).run(JSON.stringify(allCheckins));
+
+        const isIssue = statut === 'RETARD' || statut === 'JUSTIFIE_RETARD' || statut === 'EMPECHEMENT';
+        writeAudit(db, {
+          userId: user.id,
+          userNom: userDisplayName,
+          userRole: user.role,
+          action: statut === 'EMPECHEMENT' ? 'JUSTIFICATION_EMPECHEMENT_COURS' : isIssue ? 'JUSTIFICATION_RETARD_COURS' : 'PRESENCE_COURS_ENSEIGNANT',
+          module: 'HORAIRES',
+          entite: 'CreneauCours',
+          entiteId: slotId,
+          details: { dateJour, matiereNom, classeNom, heureDebut, statut, delayMinutes, motif, canal: 'MOBILE_LAN' },
+          ip,
+        });
+
+        pushNotification(db, {
+          severity: statut === 'EMPECHEMENT' ? 'danger' : isIssue ? 'warning' : 'success',
+          category: 'HORAIRES',
+          title:
+            statut === 'EMPECHEMENT'
+              ? `Empêchement enseignant : ${matiereNom}`
+              : isIssue
+              ? `Retard justifié (+${delayMinutes} min) : ${matiereNom}`
+              : `Début de cours confirmé : ${matiereNom}`,
+          message:
+            motif
+              ? `${userDisplayName} (${classeNom}, ${heureDebut}) — Motif : ${motif}`
+              : `${userDisplayName} a confirmé sa présence en ${classeNom} (${heureDebut}).`,
+          targetRoles: ['PROMOTEUR_ADMIN', 'PREFET_DIRECTEUR', 'DIRECTEUR_ECOLE', 'DIRECTEUR_ETUDES', 'DIRECTEUR_DISCIPLINE'],
+          actorNom: userDisplayName,
+          needsApproval: statut === 'EMPECHEMENT',
+          details: { slotId, classeNom, matiereNom, heureDebut, statut, delayMinutes, motif },
+        });
+
+        emitSync('lan', 'teacher_checkin', rec);
+        return sendJson(req, res, 200, { ok: true, checkin: rec });
       }
 
       // ── 6g. FICHE ÉLÈVE (TITULAIRE PRINCIPAL — IDENTITÉ & SCOLARITÉ UNIQUEMENT)
