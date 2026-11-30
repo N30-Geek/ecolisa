@@ -286,7 +286,8 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
   const [teacherProfile, setTeacherProfile] = useState<TeacherProfile | null>(null);
   const [teacherSchedule, setTeacherSchedule] = useState<ScheduleSlot[]>([]);
   const [todayCheckins, setTodayCheckins] = useState<Record<string, ScheduleCheckin>>({});
-  const [scheduleDayFilter, setScheduleDayFilter] = useState<string>('TODAY');
+  const [scheduleDayFilter, setScheduleDayFilter] = useState<string>('ALL');
+  const [scheduleViewMode, setScheduleViewMode] = useState<'TABLE' | 'LIST'>('TABLE');
   const [justifySlot, setJustifySlot] = useState<ScheduleSlot | null>(null);
   const [justifyType, setJustifyType] = useState<'JUSTIFIE_RETARD' | 'EMPECHEMENT'>('JUSTIFIE_RETARD');
   const [justifyMotif, setJustifyMotif] = useState('');
@@ -1608,7 +1609,7 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
         </div>
       )}
 
-      {/* 1a. GESTION DES HORAIRES DE COURS (LECTURE SEULE + RAPPELS + JUSTIFICATIFS) */}
+      {/* 1a. GESTION DES HORAIRES DE COURS (TABLEAU HEBDOMADAIRE + LISTE + JUSTIFICATIFS) */}
       {activeSection === 'schedule' && (
         <div className="space-y-3">
           <div className="eco-card p-3 space-y-2.5">
@@ -1618,42 +1619,188 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                   Mes horaires de cours
                 </h3>
                 <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                  {teacherSchedule.length} créneau(x) assigné(s) · Rappel automatique 15 min avant chaque cours
+                  {teacherSchedule.length} créneau(x) assigné(s) · Rappel auto 15 min avant chaque cours
                 </p>
               </div>
-              <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-500">
-                Lecture seule
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {[
-                { id: 'TODAY', label: `Aujourd’hui (${liveScheduleAlerts.todaySlots.length})` },
-                { id: 'ALL', label: `Semaine (${teacherSchedule.length})` },
-                { id: 'Lundi', label: 'Lun' },
-                { id: 'Mardi', label: 'Mar' },
-                { id: 'Mercredi', label: 'Mer' },
-                { id: 'Jeudi', label: 'Jeu' },
-                { id: 'Vendredi', label: 'Ven' },
-                { id: 'Samedi', label: 'Sam' },
-              ].map((tab) => (
+              <div
+                className="inline-flex rounded-lg p-0.5 border shrink-0"
+                style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+              >
                 <button
-                  key={tab.id}
                   type="button"
-                  onClick={() => setScheduleDayFilter(tab.id)}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold shrink-0 transition ${
-                    scheduleDayFilter === tab.id
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  onClick={() => setScheduleViewMode('TABLE')}
+                  className={`px-2 py-1 rounded-md text-[10px] font-semibold transition ${
+                    scheduleViewMode === 'TABLE' ? 'bg-indigo-600 text-white' : 'text-slate-500'
                   }`}
                 >
-                  {tab.label}
+                  Tableau
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setScheduleViewMode('LIST')}
+                  className={`px-2 py-1 rounded-md text-[10px] font-semibold transition ${
+                    scheduleViewMode === 'LIST' ? 'bg-indigo-600 text-white' : 'text-slate-500'
+                  }`}
+                >
+                  Liste
+                </button>
+              </div>
             </div>
+
+            {scheduleViewMode === 'LIST' && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {[
+                  { id: 'ALL', label: `Semaine (${teacherSchedule.length})` },
+                  { id: 'TODAY', label: `Aujourd’hui (${liveScheduleAlerts.todaySlots.length})` },
+                  { id: 'Lundi', label: 'Lun' },
+                  { id: 'Mardi', label: 'Mar' },
+                  { id: 'Mercredi', label: 'Mer' },
+                  { id: 'Jeudi', label: 'Jeu' },
+                  { id: 'Vendredi', label: 'Ven' },
+                  { id: 'Samedi', label: 'Sam' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setScheduleDayFilter(tab.id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold shrink-0 transition ${
+                      scheduleDayFilter === tab.id
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          {(() => {
+          {scheduleViewMode === 'TABLE' ? (
+            teacherSchedule.length === 0 ? (
+              <div className="eco-card p-6 text-center space-y-1.5">
+                <Clock className="w-7 h-7 mx-auto text-slate-400" />
+                <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Aucun horaire encodé pour votre profil
+                </p>
+                <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Votre emploi du temps apparaîtra ici dès que la Direction aura publié vos créneaux.
+                </p>
+              </div>
+            ) : (
+              (() => {
+                const days = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+                const uniqueRanges = Array.from(
+                  new Set(teacherSchedule.map((s) => `${s.heureDebut}–${s.heureFin}`))
+                ).sort((a, b) => parseHHMM(a.split('–')[0]) - parseHHMM(b.split('–')[0]));
+
+                return (
+                  <div className="eco-card overflow-hidden">
+                    <div
+                      className="px-3 py-1.5 bg-indigo-500/8 border-b flex items-center justify-between text-[10px] font-semibold text-indigo-700 dark:text-indigo-300"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <span className="flex items-center gap-1">
+                        <MoveHorizontal className="w-3.5 h-3.5" />
+                        Tableau hebdomadaire (glissez horizontalement)
+                      </span>
+                      <span>Lecture seule</span>
+                    </div>
+                    <div className="overflow-auto max-h-[65vh]" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y' }}>
+                      <table className="w-full min-w-[680px] text-[11px] border-collapse">
+                        <thead className="sticky top-0 z-20">
+                          <tr
+                            className="text-[10px] uppercase tracking-wider border-b"
+                            style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                          >
+                            <th
+                              className="sticky left-0 z-30 py-2 px-2 text-left font-bold border-r w-[86px] min-w-[86px]"
+                              style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+                            >
+                              Horaire
+                            </th>
+                            {days.map((d) => {
+                              const isTodayCol = teacherSchedule.some((s) => s.jour.toLowerCase() === d.toLowerCase() && s.isToday);
+                              return (
+                                <th
+                                  key={d}
+                                  className={`py-2 px-2 text-left font-bold min-w-[105px] ${
+                                    isTodayCol ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/8' : ''
+                                  }`}
+                                >
+                                  {d}
+                                </th>
+                              );
+                            })}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                          {uniqueRanges.map((range) => (
+                            <tr key={range}>
+                              <td
+                                className="sticky left-0 z-10 py-2 px-2 font-mono text-[10px] font-bold border-r whitespace-nowrap"
+                                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                              >
+                                {range}
+                              </td>
+                              {days.map((d) => {
+                                const match = teacherSchedule.find(
+                                  (s) => s.jour.toLowerCase() === d.toLowerCase() && `${s.heureDebut}–${s.heureFin}` === range
+                                );
+                                if (!match) {
+                                  return (
+                                    <td key={d} className="p-1.5 text-center text-slate-300 dark:text-slate-700">
+                                      —
+                                    </td>
+                                  );
+                                }
+                                const ck = todayCheckins[match.id];
+                                return (
+                                  <td key={d} className="p-1.5 align-top">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setScheduleDayFilter(match.jour);
+                                        setScheduleViewMode('LIST');
+                                      }}
+                                      className={`w-full text-left p-1.5 rounded-lg border transition ${
+                                        match.isNow
+                                          ? 'bg-emerald-500/12 border-emerald-500/40'
+                                          : match.isToday
+                                          ? 'bg-indigo-500/10 border-indigo-500/35'
+                                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
+                                      }`}
+                                    >
+                                      <p className="font-bold text-[10px] leading-tight line-clamp-2" style={{ color: 'var(--text-primary)' }}>
+                                        {match.matiereNom}
+                                      </p>
+                                      <p className="text-[9px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                                        {match.classeNom}
+                                      </p>
+                                      {match.salle && (
+                                        <p className="text-[9px] truncate text-indigo-600 dark:text-indigo-400">
+                                          {match.salle}
+                                        </p>
+                                      )}
+                                      {ck && (
+                                        <span className="inline-block mt-0.5 text-[8px] font-bold text-emerald-600">
+                                          {ck.statut === 'PRESENT' ? 'Confirmé' : 'Justifié'}
+                                        </span>
+                                      )}
+                                    </button>
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()
+            )
+          ) : (() => {
             const visibleSlots = teacherSchedule.filter((sl) => {
               if (scheduleDayFilter === 'TODAY') return sl.isToday;
               if (scheduleDayFilter === 'ALL') return true;

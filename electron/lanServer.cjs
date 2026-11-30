@@ -1876,6 +1876,7 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         return {
           activeYear,
           isDirection: false,
+          staffId: staffRec ? String(staffRec.id) : '',
           hasExplicitSubjects,
           classes,
           subjects,
@@ -1910,6 +1911,8 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         const nowMin = now.getHours() * 60 + now.getMinutes();
 
         const userIdLower = String(activeUser.id || '').toLowerCase();
+        const userIdStripped = userIdLower.replace(/^usr_/, '');
+        const staffIdLower = String(scope.staffId || '').toLowerCase();
         const fullNameNorm = normalizeExact(`${activeUser.prenom || ''} ${activeUser.nom || ''}`);
         const revNameNorm = normalizeExact(`${activeUser.nom || ''} ${activeUser.prenom || ''}`);
         const classMap = new Map(scope.classes.map((c) => [c.id, c]));
@@ -1924,9 +1927,9 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         for (const r of rawRows) {
           const d = safeJsonParse(r.data_json, {});
           const tid = normalizeExact(r.teacher_id || d.professeurId || '');
-          const tnom = normalizeExact(d.nomProfesseur || '');
+          const tnom = stripCivility(d.nomProfesseur || '');
           const isMyTeacher =
-            (tid && (tid === userIdLower || tid === fullNameNorm || tid === revNameNorm)) ||
+            (tid && (tid === userIdLower || tid === userIdStripped || (staffIdLower && tid === staffIdLower) || tid === fullNameNorm || tid === revNameNorm)) ||
             (tnom && (tnom === fullNameNorm || tnom === revNameNorm));
           const isMyTitulaireClass = scope.titulaireClassIds.has(r.class_id);
           const isAllowed = scope.isDirection
