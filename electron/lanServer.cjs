@@ -1917,6 +1917,22 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
         const revNameNorm = normalizeExact(`${activeUser.nom || ''} ${activeUser.prenom || ''}`);
         const classMap = new Map(scope.classes.map((c) => [c.id, c]));
         const subjMap = new Map(scope.subjects.map((s) => [s.id, s]));
+        const titulaireClassNames = new Set(
+          scope.classes.filter((c) => c.isTitulaire).map((c) => normalizeExact(c.nom))
+        );
+        const allowedClassNames = new Set(scope.classes.map((c) => normalizeExact(c.nom)));
+
+        const canonicalDay = (raw) => {
+          const k = normalizeExact(raw);
+          if (k.startsWith('lun') || k.startsWith('mon')) return 'Lundi';
+          if (k.startsWith('mar') || k.startsWith('tue')) return 'Mardi';
+          if (k.startsWith('mer') || k.startsWith('wed')) return 'Mercredi';
+          if (k.startsWith('jeu') || k.startsWith('thu')) return 'Jeudi';
+          if (k.startsWith('ven') || k.startsWith('fri')) return 'Vendredi';
+          if (k.startsWith('sam') || k.startsWith('sat')) return 'Samedi';
+          if (k.startsWith('dim') || k.startsWith('sun')) return 'Dimanche';
+          return String(raw || '').trim();
+        };
 
         let rawRows = [];
         try {
@@ -1928,18 +1944,27 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           const d = safeJsonParse(r.data_json, {});
           const tid = normalizeExact(r.teacher_id || d.professeurId || '');
           const tnom = stripCivility(d.nomProfesseur || '');
+          const rowClassNameNorm = normalizeExact(d.nomClasse || classMap.get(r.class_id)?.nom || '');
           const isMyTeacher =
             (tid && (tid === userIdLower || tid === userIdStripped || (staffIdLower && tid === staffIdLower) || tid === fullNameNorm || tid === revNameNorm)) ||
             (tnom && (tnom === fullNameNorm || tnom === revNameNorm));
-          const isMyTitulaireClass = scope.titulaireClassIds.has(r.class_id);
+          const isMyTitulaireClass =
+            scope.titulaireClassIds.has(r.class_id) ||
+            (rowClassNameNorm && titulaireClassNames.has(rowClassNameNorm));
+          const isUnassignedMyCourse =
+            !tid &&
+            (scope.allowedClassIds.has(r.class_id) || (rowClassNameNorm && allowedClassNames.has(rowClassNameNorm))) &&
+            scope.hasExplicitSubjects &&
+            subjMap.has(r.matiere_id);
+
           const isAllowed = scope.isDirection
-            ? r.class_id === effectiveClassId
-            : isMyTeacher || isMyTitulaireClass;
+            ? !effectiveClassId || r.class_id === effectiveClassId
+            : isMyTeacher || isMyTitulaireClass || isUnassignedMyCourse;
           if (!isAllowed) continue;
 
           const startMin = toMin(r.heure_debut || d.heureDebut);
           const endMin = toMin(r.heure_fin || d.heureFin);
-          const jourRaw = String(r.jour || d.jour || '').trim();
+          const jourRaw = canonicalDay(r.jour || d.jour || '');
           const jourKey = jourRaw.toLowerCase();
           const isToday = jourKey === todayKey;
           const isNow = isToday && startMin >= 0 && endMin > startMin && nowMin >= startMin - 10 && nowMin <= endMin + 10;
@@ -2236,6 +2261,30 @@ function startLanServer({ getDb, verifyPassword, port = DEFAULT_LAN_PORT, mobile
           pendingUnlocksCount: myPendingUnlocks.length,
           myPendingUnlocks,
           permissions,
+        });
+      }
+
+      // ── 6f-ter. ENDPOINT DÉDIÉ HORAIRES ENSEIGNANT (RAFRAÎCHISSEMENT DIRECT) ──
+      if (req.method === 'GET' && pathname === '/api/lan/teacher/schedule') {
+        if (!TEACHER_ROLES.has(user.role)) {
+          return sendJson(req, res, 403, { ok: false, error: 'Accès refusé.' });
+        }
+        const classId = urlObj.searchParams.get('classId') || '';
+        const today = urlObj.searchParams.get('date') || new Date().toISOString().slice(0, 10);
+        const scope = resolveTeacherScope(db, user);
+        const effectiveClassId = classId || scope.classes[0]?.id || '';
+        const { schedule, attendanceWindow } = getTeacherScheduleAndWindow(db, scope, user, effectiveClassId);
+        const allCheckins = readAppConfigJson(db, 'teacher_schedule_checkins_v1', {}) || {};
+        const todayCheckins = {};
+        for (const sl of schedule) {
+          const ck = allCheckins[`${today}::${sl.id}`];
+          if (ck) todayCheckins[sl.id] = ck;
+        }
+        return sendJson(req, res, 200, {
+          ok: true,
+          teacherSchedule: schedule,
+          todayCheckins,
+          attendanceWindow,
         });
       }
 

@@ -508,6 +508,31 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
     }
   }, [selectedClassId, isOffline]);
 
+  const loadTeacherSchedule = useCallback(async () => {
+    if (isOffline) return;
+    try {
+      const qs = new URLSearchParams({ date: today });
+      if (selectedClassId) qs.set('classId', selectedClassId);
+      const res = await lanRequest<{
+        teacherSchedule?: ScheduleSlot[];
+        todayCheckins?: Record<string, ScheduleCheckin>;
+        attendanceWindow?: AttendanceWindow;
+      }>(`/api/lan/teacher/schedule?${qs.toString()}`);
+      if (Array.isArray(res.teacherSchedule)) setTeacherSchedule(res.teacherSchedule);
+      if (res.todayCheckins && typeof res.todayCheckins === 'object') setTodayCheckins(res.todayCheckins);
+      if (res.attendanceWindow) setAttendanceWindow(res.attendanceWindow);
+    } catch {
+      // Repli silencieux sur loadContext si ancien serveur
+      loadContext(selectedClassId);
+    }
+  }, [isOffline, today, selectedClassId, loadContext]);
+
+  useEffect(() => {
+    if (activeSection === 'schedule') {
+      loadTeacherSchedule();
+    }
+  }, [activeSection, loadTeacherSchedule]);
+
   useEffect(() => {
     if (activeSection === 'evaluations' && selectedClassId) {
       loadEvaluations(selectedClassId);
@@ -1622,28 +1647,39 @@ export const TeacherMobileView: React.FC<Props> = ({ activeSection, onNavigate, 
                   {teacherSchedule.length} créneau(x) assigné(s) · Rappel auto 15 min avant chaque cours
                 </p>
               </div>
-              <div
-                className="inline-flex rounded-lg p-0.5 border shrink-0"
-                style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
-              >
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setScheduleViewMode('TABLE')}
-                  className={`px-2 py-1 rounded-md text-[10px] font-semibold transition ${
-                    scheduleViewMode === 'TABLE' ? 'bg-indigo-600 text-white' : 'text-slate-500'
-                  }`}
+                  onClick={() => loadTeacherSchedule()}
+                  className="p-1.5 rounded-lg border text-indigo-600 dark:text-indigo-400"
+                  style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+                  aria-label="Actualiser les horaires"
                 >
-                  Tableau
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setScheduleViewMode('LIST')}
-                  className={`px-2 py-1 rounded-md text-[10px] font-semibold transition ${
-                    scheduleViewMode === 'LIST' ? 'bg-indigo-600 text-white' : 'text-slate-500'
-                  }`}
+                <div
+                  className="inline-flex rounded-lg p-0.5 border shrink-0"
+                  style={{ backgroundColor: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
                 >
-                  Liste
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleViewMode('TABLE')}
+                    className={`px-2 py-1 rounded-md text-[10px] font-semibold transition ${
+                      scheduleViewMode === 'TABLE' ? 'bg-indigo-600 text-white' : 'text-slate-500'
+                    }`}
+                  >
+                    Tableau
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleViewMode('LIST')}
+                    className={`px-2 py-1 rounded-md text-[10px] font-semibold transition ${
+                      scheduleViewMode === 'LIST' ? 'bg-indigo-600 text-white' : 'text-slate-500'
+                    }`}
+                  >
+                    Liste
+                  </button>
+                </div>
               </div>
             </div>
 
