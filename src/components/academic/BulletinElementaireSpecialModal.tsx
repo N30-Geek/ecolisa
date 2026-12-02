@@ -569,8 +569,8 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
   const cellPSubTotal: React.CSSProperties = {
     ...cellP,
     fontWeight: 900,
-    fontFamily: FONT_AGENCY,
-    background: '#f8fafc',
+    fontFamily: FONT_SERIF,
+    background: '#ffffff',
   };
   const cellHeaderGothic: React.CSSProperties = {
     ...cellP,
@@ -584,8 +584,9 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
   };
   const hatchedStyle: React.CSSProperties = {
     border: bd,
-    background: 'repeating-linear-gradient(90deg, #000000 0px, #000000 1.5px, #ffffff 1.5px, #ffffff 3.5px)',
-    padding: 0,
+    padding: '2px 2px',
+    background: 'repeating-linear-gradient(90deg, #111111 0px, #111111 1.6px, #ffffff 1.6px, #ffffff 3.2px)',
+    backgroundClip: 'content-box',
   };
 
   const getScoreStyle = (
@@ -637,13 +638,9 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
     return `${dd} / ${mm} / ${yyyy}`;
   })();
 
-  const faitALabel = extras.faitA?.trim() || schoolVille || 'KINSHASA';
-  const dateEmissionLabel = extras.dateEmission?.trim() || todayFormatted;
-  const chefNomLabel =
-    extras.chefEtablissement?.trim() ||
-    ((config as any)?.directorName as string) ||
-    ((config as any)?.promoterName as string) ||
-    '';
+  const faitALabel = extras.faitA?.trim() || '';
+  const dateEmissionLabel = extras.dateEmission?.trim() || '';
+  const chefNomLabel = extras.chefEtablissement?.trim() || '';
 
   type EvalColKey = 'p1' | 'p2' | 'ex1' | 't1' | 'p3' | 'p4' | 'ex2' | 't2' | 'p5' | 'p6' | 'ex3' | 't3' | 'total';
   const getAppVal = (col: EvalColKey, pctVal: number | null, fallbackField?: string) => {
@@ -659,9 +656,24 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
     return hasScore ? 'B' : '';
   };
 
+  const renderBranchLabel = (label: string) => {
+    if (label.endsWith('(1)')) {
+      const base = label.slice(0, -3).trimEnd();
+      const spaceBefore = label.endsWith(' (1)') ? ' ' : '';
+      return (
+        <>
+          {base}
+          {spaceBefore}
+          <sup style={{ fontSize: '6px' }}>(1)</sup>
+        </>
+      );
+    }
+    return label;
+  };
+
   const renderSpecialRow = (r: (typeof branchRows)[0]) => (
     <tr key={r.key}>
-      <td style={cellPLeft}>{r.specialNom}</td>
+      <td style={cellPLeft}>{renderBranchLabel(r.specialNom)}</td>
       <td style={cellPMax}>{r.maxPer}</td>
       <td style={getScoreStyle(r.p1, r.maxPer, cellP)}>{r.p1 ?? ''}</td>
       <td style={getScoreStyle(r.p2, r.maxPer, cellP)}>{r.p2 ?? ''}</td>
@@ -687,7 +699,7 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
   );
 
   const renderSubTotalRow = (label: string, sub: typeof subLanguesCongolaises) => (
-    <tr style={{ background: '#f8fafc' }}>
+    <tr style={{ background: '#ffffff' }}>
       <td style={{ ...cellPLeft, fontWeight: 900 }}>{label}</td>
       <td style={cellPSubTotal}>{sub.maxPer}</td>
       <td style={getScoreStyle(sub.p1, sub.maxPer, cellPSubTotal)}>{sub.p1 ?? ''}</td>
@@ -1425,160 +1437,160 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
                 )}
                 {renderSubTotalRow('Sous-total', subDevPerso)}
 
-                {/* ── MAXIMA GÉNÉRAUX (280 / 560 / 1120 / 3360) ── */}
-                <tr style={{ background: '#f1f5f9', fontWeight: 900 }}>
-                  <td style={{ ...cellPLeft, fontWeight: 900 }}>Maxima Généraux</td>
-                  <td style={cellPSubTotal}>{globalTotals.maxPer}</td>
-                  <td style={getScoreStyle(globalTotals.p1, globalTotals.maxPer, cellPSubTotal)}>{globalTotals.p1 ?? ''}</td>
-                  <td style={getScoreStyle(globalTotals.p2, globalTotals.maxPer, cellPSubTotal)}>{globalTotals.p2 ?? ''}</td>
-                  <td style={cellPSubTotal}>{globalTotals.maxEx}</td>
-                  <td style={getScoreStyle(globalTotals.ex1, globalTotals.maxEx, cellPSubTotal)}>{globalTotals.ex1 ?? ''}</td>
-                  <td style={cellPSubTotal}>{globalTotals.maxTrim}</td>
-                  <td style={getScoreStyle(globalTotals.ptsTrim1, globalTotals.maxTrim, { ...cellPSubTotal, fontWeight: 900 })}>{globalTotals.ptsTrim1 ?? ''}</td>
-                  <td style={getScoreStyle(globalTotals.p3, globalTotals.maxPer, cellPSubTotal)}>{globalTotals.p3 ?? ''}</td>
-                  <td style={getScoreStyle(globalTotals.p4, globalTotals.maxPer, cellPSubTotal)}>{globalTotals.p4 ?? ''}</td>
-                  <td style={cellPSubTotal}>{globalTotals.maxEx}</td>
-                  <td style={getScoreStyle(globalTotals.ex2, globalTotals.maxEx, cellPSubTotal)}>{globalTotals.ex2 ?? ''}</td>
-                  <td style={cellPSubTotal}>{globalTotals.maxTrim}</td>
-                  <td style={getScoreStyle(globalTotals.ptsTrim2, globalTotals.maxTrim, { ...cellPSubTotal, fontWeight: 900 })}>{globalTotals.ptsTrim2 ?? ''}</td>
-                  <td style={getScoreStyle(globalTotals.p5, globalTotals.maxPer, cellPSubTotal)}>{globalTotals.p5 ?? ''}</td>
-                  <td style={getScoreStyle(globalTotals.p6, globalTotals.maxPer, cellPSubTotal)}>{globalTotals.p6 ?? ''}</td>
-                  <td style={cellPSubTotal}>{globalTotals.maxEx}</td>
-                  <td style={getScoreStyle(globalTotals.ex3, globalTotals.maxEx, cellPSubTotal)}>{globalTotals.ex3 ?? ''}</td>
-                  <td style={cellPSubTotal}>{globalTotals.maxTrim}</td>
-                  <td style={getScoreStyle(globalTotals.ptsTrim3, globalTotals.maxTrim, { ...cellPSubTotal, fontWeight: 900 })}>{globalTotals.ptsTrim3 ?? ''}</td>
-                  <td style={cellPSubTotal}>{globalTotals.maxAnnuel}</td>
-                  <td style={getScoreStyle(globalTotals.ptsTotal, globalTotals.maxAnnuel, { ...cellPSubTotal, fontWeight: 900 })}>{globalTotals.ptsTotal ?? ''}</td>
+                {/* ── MAXIMA GÉNÉRAUX (cases MAX vierges conformes au modèle officiel IGE/P.S/001) ── */}
+                <tr style={{ background: '#ffffff', fontWeight: 900, height: '16px' }}>
+                  <td style={{ ...cellPLeft, paddingLeft: '7px', fontWeight: 900, fontSize: '8.2px', height: '16px' }}>Maxima Généraux</td>
+                  <td style={{ ...cellPSubTotal, height: '16px' }} />
+                  <td style={getScoreStyle(globalTotals.p1, globalTotals.maxPer, { ...cellPSubTotal, height: '16px' })}>{globalTotals.p1 ?? ''}</td>
+                  <td style={getScoreStyle(globalTotals.p2, globalTotals.maxPer, { ...cellPSubTotal, height: '16px' })}>{globalTotals.p2 ?? ''}</td>
+                  <td style={{ ...cellPSubTotal, height: '16px' }} />
+                  <td style={getScoreStyle(globalTotals.ex1, globalTotals.maxEx, { ...cellPSubTotal, height: '16px' })}>{globalTotals.ex1 ?? ''}</td>
+                  <td style={{ ...cellPSubTotal, height: '16px' }} />
+                  <td style={getScoreStyle(globalTotals.ptsTrim1, globalTotals.maxTrim, { ...cellPSubTotal, fontWeight: 900, height: '16px' })}>{globalTotals.ptsTrim1 ?? ''}</td>
+                  <td style={getScoreStyle(globalTotals.p3, globalTotals.maxPer, { ...cellPSubTotal, height: '16px' })}>{globalTotals.p3 ?? ''}</td>
+                  <td style={getScoreStyle(globalTotals.p4, globalTotals.maxPer, { ...cellPSubTotal, height: '16px' })}>{globalTotals.p4 ?? ''}</td>
+                  <td style={{ ...cellPSubTotal, height: '16px' }} />
+                  <td style={getScoreStyle(globalTotals.ex2, globalTotals.maxEx, { ...cellPSubTotal, height: '16px' })}>{globalTotals.ex2 ?? ''}</td>
+                  <td style={{ ...cellPSubTotal, height: '16px' }} />
+                  <td style={getScoreStyle(globalTotals.ptsTrim2, globalTotals.maxTrim, { ...cellPSubTotal, fontWeight: 900, height: '16px' })}>{globalTotals.ptsTrim2 ?? ''}</td>
+                  <td style={getScoreStyle(globalTotals.p5, globalTotals.maxPer, { ...cellPSubTotal, height: '16px' })}>{globalTotals.p5 ?? ''}</td>
+                  <td style={getScoreStyle(globalTotals.p6, globalTotals.maxPer, { ...cellPSubTotal, height: '16px' })}>{globalTotals.p6 ?? ''}</td>
+                  <td style={{ ...cellPSubTotal, height: '16px' }} />
+                  <td style={getScoreStyle(globalTotals.ex3, globalTotals.maxEx, { ...cellPSubTotal, height: '16px' })}>{globalTotals.ex3 ?? ''}</td>
+                  <td style={{ ...cellPSubTotal, height: '16px' }} />
+                  <td style={getScoreStyle(globalTotals.ptsTrim3, globalTotals.maxTrim, { ...cellPSubTotal, fontWeight: 900, height: '16px' })}>{globalTotals.ptsTrim3 ?? ''}</td>
+                  <td style={{ ...cellPSubTotal, height: '16px' }} />
+                  <td style={getScoreStyle(globalTotals.ptsTotal, globalTotals.maxAnnuel, { ...cellPSubTotal, fontWeight: 900, height: '16px' })}>{globalTotals.ptsTotal ?? ''}</td>
                 </tr>
 
-                {/* ── LIGNES D'ÉVALUATION & CONDUITE (HACHURES VERTICALES) ── */}
-                <tr>
-                  <td style={{ ...cellPLeft, fontWeight: 900 }}>POURCENTAGE</td>
+                {/* ── LIGNES D'ÉVALUATION & CONDUITE (HACHURES VERTICALES CONFORMES IGE/P.S/001) ── */}
+                <tr style={{ height: '14.5px' }}>
+                  <td style={{ ...cellPLeft, paddingLeft: '7px', fontWeight: 900, height: '14.5px' }}>POURCENTAGE</td>
                   <td rowSpan={7} style={hatchedStyle} />
-                  <td style={getScoreStyle(pct.p1, 100, cellPBold, true)}>{pct.p1 !== null ? `${pct.p1}%` : ''}</td>
-                  <td style={getScoreStyle(pct.p2, 100, cellPBold, true)}>{pct.p2 !== null ? `${pct.p2}%` : ''}</td>
+                  <td style={getScoreStyle(pct.p1, 100, { ...cellPBold, height: '14.5px' }, true)}>{pct.p1 !== null ? `${pct.p1}%` : ''}</td>
+                  <td style={getScoreStyle(pct.p2, 100, { ...cellPBold, height: '14.5px' }, true)}>{pct.p2 !== null ? `${pct.p2}%` : ''}</td>
                   <td rowSpan={7} style={hatchedStyle} />
-                  <td style={getScoreStyle(pct.ex1, 100, cellPBold, true)}>{pct.ex1 !== null ? `${pct.ex1}%` : ''}</td>
+                  <td style={getScoreStyle(pct.ex1, 100, { ...cellPBold, height: '14.5px' }, true)}>{pct.ex1 !== null ? `${pct.ex1}%` : ''}</td>
                   <td rowSpan={7} style={hatchedStyle} />
-                  <td style={getScoreStyle(pct.trim1, 100, { ...cellPBold, fontWeight: 900 }, true)}>{pct.trim1 !== null ? `${pct.trim1}%` : ''}</td>
-                  <td style={getScoreStyle(pct.p3, 100, cellPBold, true)}>{pct.p3 !== null ? `${pct.p3}%` : ''}</td>
-                  <td style={getScoreStyle(pct.p4, 100, cellPBold, true)}>{pct.p4 !== null ? `${pct.p4}%` : ''}</td>
+                  <td style={getScoreStyle(pct.trim1, 100, { ...cellPBold, fontWeight: 900, height: '14.5px' }, true)}>{pct.trim1 !== null ? `${pct.trim1}%` : ''}</td>
+                  <td style={getScoreStyle(pct.p3, 100, { ...cellPBold, height: '14.5px' }, true)}>{pct.p3 !== null ? `${pct.p3}%` : ''}</td>
+                  <td style={getScoreStyle(pct.p4, 100, { ...cellPBold, height: '14.5px' }, true)}>{pct.p4 !== null ? `${pct.p4}%` : ''}</td>
                   <td rowSpan={7} style={hatchedStyle} />
-                  <td style={getScoreStyle(pct.ex2, 100, cellPBold, true)}>{pct.ex2 !== null ? `${pct.ex2}%` : ''}</td>
+                  <td style={getScoreStyle(pct.ex2, 100, { ...cellPBold, height: '14.5px' }, true)}>{pct.ex2 !== null ? `${pct.ex2}%` : ''}</td>
                   <td rowSpan={7} style={hatchedStyle} />
-                  <td style={getScoreStyle(pct.trim2, 100, { ...cellPBold, fontWeight: 900 }, true)}>{pct.trim2 !== null ? `${pct.trim2}%` : ''}</td>
-                  <td style={getScoreStyle(pct.p5, 100, cellPBold, true)}>{pct.p5 !== null ? `${pct.p5}%` : ''}</td>
-                  <td style={getScoreStyle(pct.p6, 100, cellPBold, true)}>{pct.p6 !== null ? `${pct.p6}%` : ''}</td>
+                  <td style={getScoreStyle(pct.trim2, 100, { ...cellPBold, fontWeight: 900, height: '14.5px' }, true)}>{pct.trim2 !== null ? `${pct.trim2}%` : ''}</td>
+                  <td style={getScoreStyle(pct.p5, 100, { ...cellPBold, height: '14.5px' }, true)}>{pct.p5 !== null ? `${pct.p5}%` : ''}</td>
+                  <td style={getScoreStyle(pct.p6, 100, { ...cellPBold, height: '14.5px' }, true)}>{pct.p6 !== null ? `${pct.p6}%` : ''}</td>
                   <td rowSpan={7} style={hatchedStyle} />
-                  <td style={getScoreStyle(pct.ex3, 100, cellPBold, true)}>{pct.ex3 !== null ? `${pct.ex3}%` : ''}</td>
+                  <td style={getScoreStyle(pct.ex3, 100, { ...cellPBold, height: '14.5px' }, true)}>{pct.ex3 !== null ? `${pct.ex3}%` : ''}</td>
                   <td rowSpan={7} style={hatchedStyle} />
-                  <td style={getScoreStyle(pct.trim3, 100, { ...cellPBold, fontWeight: 900 }, true)}>{pct.trim3 !== null ? `${pct.trim3}%` : ''}</td>
+                  <td style={getScoreStyle(pct.trim3, 100, { ...cellPBold, fontWeight: 900, height: '14.5px' }, true)}>{pct.trim3 !== null ? `${pct.trim3}%` : ''}</td>
                   <td rowSpan={7} style={hatchedStyle} />
-                  <td style={getScoreStyle(pct.total, 100, { ...cellPBold, fontWeight: 900, background: '#f8fafc' }, true)}>
+                  <td style={getScoreStyle(pct.total, 100, { ...cellPBold, fontWeight: 900, height: '14.5px' }, true)}>
                     {pct.total !== null ? `${pct.total}%` : ''}
                   </td>
                 </tr>
 
-                <tr>
-                  <td style={{ ...cellPLeft, fontWeight: 700 }}>PLACE</td>
-                  <td style={cellP}>{classRanks.p1 || (student as any).rangP1 || ''}</td>
-                  <td style={cellP}>{classRanks.p2 || (student as any).rangP2 || ''}</td>
-                  <td style={cellP}>{classRanks.ex1 || (student as any).rangEx1 || ''}</td>
-                  <td style={cellPBold}>{classRanks.t1 || (student as any).rangT1 || ''}</td>
-                  <td style={cellP}>{classRanks.p3 || (student as any).rangP3 || ''}</td>
-                  <td style={cellP}>{classRanks.p4 || (student as any).rangP4 || ''}</td>
-                  <td style={cellP}>{classRanks.ex2 || (student as any).rangEx2 || ''}</td>
-                  <td style={cellPBold}>{classRanks.t2 || (student as any).rangT2 || ''}</td>
-                  <td style={cellP}>{classRanks.p5 || (student as any).rangP5 || ''}</td>
-                  <td style={cellP}>{classRanks.p6 || (student as any).rangP6 || ''}</td>
-                  <td style={cellP}>{classRanks.ex3 || (student as any).rangEx3 || ''}</td>
-                  <td style={cellPBold}>{classRanks.t3 || (student as any).rangT3 || ''}</td>
-                  <td style={cellPBold}>{classRanks.total || ((student as any).rang ? `${(student as any).rang}e` : '')}</td>
+                <tr style={{ height: '14.5px' }}>
+                  <td style={{ ...cellPLeft, paddingLeft: '7px', fontWeight: 700, height: '14.5px' }}>PLACE</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{classRanks.p1 || (student as any).rangP1 || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{classRanks.p2 || (student as any).rangP2 || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{classRanks.ex1 || (student as any).rangEx1 || ''}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{classRanks.t1 || (student as any).rangT1 || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{classRanks.p3 || (student as any).rangP3 || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{classRanks.p4 || (student as any).rangP4 || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{classRanks.ex2 || (student as any).rangEx2 || ''}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{classRanks.t2 || (student as any).rangT2 || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{classRanks.p5 || (student as any).rangP5 || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{classRanks.p6 || (student as any).rangP6 || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{classRanks.ex3 || (student as any).rangEx3 || ''}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{classRanks.t3 || (student as any).rangT3 || ''}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{classRanks.total || ((student as any).rang ? `${(student as any).rang}e` : '')}</td>
                 </tr>
 
-                <tr>
-                  <td style={{ ...cellPLeft, fontWeight: 700 }}>NBRE D&apos;ELEVES</td>
-                  <td style={cellP}>{eff || ''}</td>
-                  <td style={cellP}>{eff || ''}</td>
-                  <td style={cellP}>{eff || ''}</td>
-                  <td style={cellPBold}>{eff || ''}</td>
-                  <td style={cellP}>{eff || ''}</td>
-                  <td style={cellP}>{eff || ''}</td>
-                  <td style={cellP}>{eff || ''}</td>
-                  <td style={cellPBold}>{eff || ''}</td>
-                  <td style={cellP}>{eff || ''}</td>
-                  <td style={cellP}>{eff || ''}</td>
-                  <td style={cellP}>{eff || ''}</td>
-                  <td style={cellPBold}>{eff || ''}</td>
-                  <td style={cellPBold}>{eff || ''}</td>
+                <tr style={{ height: '14.5px' }}>
+                  <td style={{ ...cellPLeft, paddingLeft: '7px', fontWeight: 700, height: '14.5px' }}>NBRE D&apos;ELEVES</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{eff || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{eff || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{eff || ''}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{eff || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{eff || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{eff || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{eff || ''}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{eff || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{eff || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{eff || ''}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{eff || ''}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{eff || ''}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{eff || ''}</td>
                 </tr>
 
-                <tr>
-                  <td style={{ ...cellPLeft, fontWeight: 700 }}>APPLICATION</td>
-                  <td style={cellP}>{getAppVal('p1', pct.p1, (student as any).applicationP1)}</td>
-                  <td style={cellP}>{getAppVal('p2', pct.p2, (student as any).applicationP2)}</td>
-                  <td style={cellP}>{getAppVal('ex1', pct.ex1, (student as any).applicationEx1)}</td>
-                  <td style={cellPBold}>{getAppVal('t1', pct.trim1, (student as any).applicationT1)}</td>
-                  <td style={cellP}>{getAppVal('p3', pct.p3, (student as any).applicationP3)}</td>
-                  <td style={cellP}>{getAppVal('p4', pct.p4, (student as any).applicationP4)}</td>
-                  <td style={cellP}>{getAppVal('ex2', pct.ex2, (student as any).applicationEx2)}</td>
-                  <td style={cellPBold}>{getAppVal('t2', pct.trim2, (student as any).applicationT2)}</td>
-                  <td style={cellP}>{getAppVal('p5', pct.p5, (student as any).applicationP5)}</td>
-                  <td style={cellP}>{getAppVal('p6', pct.p6, (student as any).applicationP6)}</td>
-                  <td style={cellP}>{getAppVal('ex3', pct.ex3, (student as any).applicationEx3)}</td>
-                  <td style={cellPBold}>{getAppVal('t3', pct.trim3, (student as any).applicationT3)}</td>
-                  <td style={cellPBold}>{getAppVal('total', pct.total, (student as any).applicationTotal || (student as any).application)}</td>
+                <tr style={{ height: '14.5px' }}>
+                  <td style={{ ...cellPLeft, paddingLeft: '7px', fontWeight: 700, height: '14.5px' }}>APPLICATION</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getAppVal('p1', pct.p1, (student as any).applicationP1)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getAppVal('p2', pct.p2, (student as any).applicationP2)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getAppVal('ex1', pct.ex1, (student as any).applicationEx1)}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{getAppVal('t1', pct.trim1, (student as any).applicationT1)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getAppVal('p3', pct.p3, (student as any).applicationP3)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getAppVal('p4', pct.p4, (student as any).applicationP4)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getAppVal('ex2', pct.ex2, (student as any).applicationEx2)}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{getAppVal('t2', pct.trim2, (student as any).applicationT2)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getAppVal('p5', pct.p5, (student as any).applicationP5)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getAppVal('p6', pct.p6, (student as any).applicationP6)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getAppVal('ex3', pct.ex3, (student as any).applicationEx3)}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{getAppVal('t3', pct.trim3, (student as any).applicationT3)}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{getAppVal('total', pct.total, (student as any).applicationTotal || (student as any).application)}</td>
                 </tr>
 
-                <tr>
-                  <td style={{ ...cellPLeft, fontWeight: 700 }}>CONDUITE</td>
-                  <td style={cellP}>{getCondVal('p1', pct.p1 !== null, (student as any).conduiteP1)}</td>
-                  <td style={cellP}>{getCondVal('p2', pct.p2 !== null, (student as any).conduiteP2)}</td>
-                  <td style={cellP}>{getCondVal('ex1', pct.ex1 !== null, (student as any).conduiteEx1)}</td>
-                  <td style={cellPBold}>{getCondVal('t1', pct.trim1 !== null, (student as any).conduiteT1)}</td>
-                  <td style={cellP}>{getCondVal('p3', pct.p3 !== null, (student as any).conduiteP3)}</td>
-                  <td style={cellP}>{getCondVal('p4', pct.p4 !== null, (student as any).conduiteP4)}</td>
-                  <td style={cellP}>{getCondVal('ex2', pct.ex2 !== null, (student as any).conduiteEx2)}</td>
-                  <td style={cellPBold}>{getCondVal('t2', pct.trim2 !== null, (student as any).conduiteT2)}</td>
-                  <td style={cellP}>{getCondVal('p5', pct.p5 !== null, (student as any).conduiteP5)}</td>
-                  <td style={cellP}>{getCondVal('p6', pct.p6 !== null, (student as any).conduiteP6)}</td>
-                  <td style={cellP}>{getCondVal('ex3', pct.ex3 !== null, (student as any).conduiteEx3)}</td>
-                  <td style={cellPBold}>{getCondVal('t3', pct.trim3 !== null, (student as any).conduiteT3)}</td>
-                  <td style={cellPBold}>{getCondVal('total', pct.total !== null, (student as any).conduiteTotal || (student as any).conduite)}</td>
+                <tr style={{ height: '14.5px' }}>
+                  <td style={{ ...cellPLeft, paddingLeft: '7px', fontWeight: 700, height: '14.5px' }}>CONDUITE</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getCondVal('p1', pct.p1 !== null, (student as any).conduiteP1)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getCondVal('p2', pct.p2 !== null, (student as any).conduiteP2)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getCondVal('ex1', pct.ex1 !== null, (student as any).conduiteEx1)}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{getCondVal('t1', pct.trim1 !== null, (student as any).conduiteT1)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getCondVal('p3', pct.p3 !== null, (student as any).conduiteP3)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getCondVal('p4', pct.p4 !== null, (student as any).conduiteP4)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getCondVal('ex2', pct.ex2 !== null, (student as any).conduiteEx2)}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{getCondVal('t2', pct.trim2 !== null, (student as any).conduiteT2)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getCondVal('p5', pct.p5 !== null, (student as any).conduiteP5)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getCondVal('p6', pct.p6 !== null, (student as any).conduiteP6)}</td>
+                  <td style={{ ...cellP, height: '14.5px' }}>{getCondVal('ex3', pct.ex3 !== null, (student as any).conduiteEx3)}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{getCondVal('t3', pct.trim3 !== null, (student as any).conduiteT3)}</td>
+                  <td style={{ ...cellPBold, height: '14.5px' }}>{getCondVal('total', pct.total !== null, (student as any).conduiteTotal || (student as any).conduite)}</td>
                 </tr>
 
-                <tr style={{ height: '21px' }}>
-                  <td style={{ ...cellPLeft, fontWeight: 700 }}>SIGNAT. DE L&apos;INST.</td>
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
+                <tr style={{ height: '14.5px' }}>
+                  <td style={{ ...cellPLeft, paddingLeft: '7px', fontWeight: 700, height: '14.5px' }}>SIGNAT. DE L&apos;INST.</td>
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
                 </tr>
 
-                <tr style={{ height: '21px' }}>
-                  <td style={{ ...cellPLeft, fontWeight: 700 }}>SIGNAT. DU RESP.</td>
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
-                  <td style={cellP} />
+                <tr style={{ height: '14.5px' }}>
+                  <td style={{ ...cellPLeft, paddingLeft: '7px', fontWeight: 700, height: '14.5px' }}>SIGNAT. DU RESP.</td>
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
+                  <td style={{ ...cellP, height: '14.5px' }} />
                 </tr>
               </tbody>
             </table>
@@ -1613,57 +1625,69 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
               />
             </div>
 
-            <div style={{ position: 'relative', zIndex: 1, padding: '6px 14px 4px 14px', fontSize: '8.5px', lineHeight: 1.35, fontFamily: FONT_SERIF }}>
+            <div style={{ position: 'relative', zIndex: 1, padding: '8px 14px 3px 14px', fontSize: '8.5px', lineHeight: 1.35, fontFamily: FONT_SERIF }}>
+              {/* Ligne 1 : Décisions à gauche (légèrement plus bas) & Fait à ... le ... à droite */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div style={{ fontSize: '8.5px', lineHeight: 1.35 }}>
-                  <div style={{ textDecoration: isDouble ? 'line-through' : 'none', fontWeight: isAdmis ? 900 : 400 }}>
+                <div style={{ fontSize: '8.3px', lineHeight: 1.4, paddingLeft: '10px', marginTop: '6px' }}>
+                  <div style={{ textDecoration: isDouble ? 'line-through' : 'none', fontWeight: isAdmis ? 700 : 400 }}>
                     - L&apos;élève passe dans la classe supérieure (1)
                   </div>
-                  <div style={{ textDecoration: isAdmis ? 'line-through' : 'none', fontWeight: isDouble ? 900 : 400 }}>
+                  <div style={{ textDecoration: isAdmis ? 'line-through' : 'none', fontWeight: isDouble ? 700 : 400 }}>
                     - L&apos;élève double la classe (1)
                   </div>
                 </div>
-                <div style={{ fontSize: '8.5px', paddingRight: '8px' }}>
-                  Fait à <strong style={{ textTransform: 'uppercase' }}>{faitALabel}</strong>, le <strong>{dateEmissionLabel}</strong>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1.2fr', alignItems: 'flex-start', marginTop: '10px' }}>
-                <div>
-                  <div style={{ fontWeight: 900, fontSize: '9.5px' }}>Signature de l&apos;élève</div>
-                  <div style={{ height: '30px' }} />
-                </div>
-
-                <div style={{ textAlign: 'center' }}>
-                  <div style={{ fontWeight: 900, fontSize: '9.5px', textAlign: 'center' }}>Sceau de l&apos;Ecole</div>
-                  <div style={{ height: '30px' }} />
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', paddingRight: '28px' }}>
-                  <div style={{ fontWeight: 900, fontSize: '9.5px', textAlign: 'center' }}>Chef d&apos;Etablissement</div>
-                  <div style={{ fontWeight: 900, fontSize: '9px', marginTop: '6px', textAlign: 'center' }}>Noms &amp; Signature</div>
-                  <div style={{ height: '16px' }} />
-                  {chefNomLabel && (
-                    <div style={{ fontWeight: 700, fontSize: '8.5px', textTransform: 'uppercase', textAlign: 'center' }}>
-                      {chefNomLabel}
-                    </div>
+                <div style={{ fontSize: '8.5px', paddingRight: '52px', whiteSpace: 'nowrap' }}>
+                  {faitALabel || dateEmissionLabel ? (
+                    <>
+                      Fait à <strong style={{ textTransform: 'uppercase' }}>{faitALabel || '................................'}</strong> le{' '}
+                      <strong>{dateEmissionLabel || '......... / ........... / ..............'}</strong>
+                    </>
+                  ) : (
+                    <>Fait à ..................................................le ......... / ........... / ................</>
                   )}
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '2px', fontSize: '7.5px' }}>
-                <div style={{ lineHeight: 1.35 }}>
+              {/* Ligne 2 : Signature de l'élève | Sceau de l'Ecole | Chef d'Etablissement + Noms & Signature */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr 1.2fr', alignItems: 'flex-start', marginTop: '2px' }}>
+                <div style={{ paddingLeft: '44px', marginTop: '12px' }}>
+                  <div style={{ fontWeight: 900, fontSize: '9.8px' }}>Signature de l&apos;élève</div>
+                  <div style={{ height: '24px' }} />
+                </div>
+
+                <div style={{ textAlign: 'center', marginTop: '12px' }}>
+                  <div style={{ fontWeight: 900, fontSize: '9.8px', textAlign: 'center' }}>Sceau de l&apos;Ecole</div>
+                  <div style={{ height: '24px' }} />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', paddingRight: '34px', marginTop: '-2px' }}>
+                  <div style={{ fontWeight: 900, fontSize: '9.8px', textAlign: 'center' }}>Chef d&apos;Etablissement</div>
+                  <div style={{ fontWeight: 900, fontSize: '9.5px', marginTop: '15px', textAlign: 'center' }}>Noms &amp; Signature</div>
+                  {chefNomLabel ? (
+                    <div style={{ fontWeight: 700, fontSize: '8.5px', textTransform: 'uppercase', textAlign: 'center', marginTop: '4px' }}>
+                      {chefNomLabel}
+                    </div>
+                  ) : (
+                    <div style={{ height: '14px' }} />
+                  )}
+                </div>
+              </div>
+
+              {/* Ligne 3 : (1) Biffer la mention inutile + NOTE IMPORTANTE à gauche, IGE/P.S/001 en italique à droite */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '4px', fontSize: '7.8px' }}>
+                <div style={{ lineHeight: 1.4, paddingLeft: '16px' }}>
                   <div>(1) Biffer la mention inutile.</div>
-                  <div>
-                    <strong style={{ fontWeight: 900 }}>NOTE IMPORTANTE :</strong> Le bulletin est sans valeur s&apos;il est raturé ou surchargé.
+                  <div style={{ paddingLeft: '6px' }}>
+                    NOTE IMPORTANTE : Le bulletin est sans valeur s&apos;il est raturé ou surchargé.
                   </div>
                 </div>
-                <div style={{ fontWeight: 900, fontStyle: 'italic', fontSize: '8px', paddingRight: '6px' }}>
+                <div style={{ fontWeight: 700, fontStyle: 'italic', fontSize: '8.5px', paddingRight: '4px' }}>
                   IGE/P.S/001
                 </div>
               </div>
 
-              <div style={{ textAlign: 'center', fontWeight: 900, fontStyle: 'italic', fontSize: '8px', marginTop: '3px', paddingBottom: '1px' }}>
+              {/* Ligne 4 : Interdiction formelle centrée au tout bas */}
+              <div style={{ textAlign: 'center', fontWeight: 900, fontStyle: 'italic', fontSize: '8.5px', marginTop: '2px', paddingBottom: '1px' }}>
                 Interdiction formelle de reproduire ce bulletin sous peine des sanctions prévues par la loi.
               </div>
             </div>
