@@ -1,5 +1,5 @@
 import { LocalDatabaseService } from '../services/localDatabase';
-import type { Discipline, ClasseScolaire } from '../types';
+import type { Discipline, ClasseScolaire, Eleve, Cote } from '../types';
 
 export type ElementaryBulletinType = 'STANDARD' | 'ENSEIGNEMENT_SPECIAL';
 
@@ -635,4 +635,270 @@ export async function syncElementarySubjectsToDb(
     total: ELEMENTARY_BRANCHES_SPEC.length,
     classesLinked: elementaryClassNames,
   };
+}
+
+// ─── Classement automatique (PLACE) sur les 13 colonnes du Degré Élémentaire ───
+
+export interface ElementaryColumnRanks {
+  p1: string;
+  p2: string;
+  ex1: string;
+  t1: string;
+  p3: string;
+  p4: string;
+  ex2: string;
+  t2: string;
+  p5: string;
+  p6: string;
+  ex3: string;
+  t3: string;
+  total: string;
+  classSize: number;
+}
+
+export function formatFrenchRank(rank: number | null | undefined, exAequo = false): string {
+  if (!rank || rank <= 0) return '';
+  const suffix = rank === 1 ? 'er' : 'e';
+  return `${rank}${suffix}${exAequo ? ' ex' : ''}`;
+}
+
+export function getDefaultApplicationFromPct(pct: number | null | undefined): string {
+  if (pct === null || pct === undefined || isNaN(pct)) return '';
+  if (pct >= 80) return 'E';
+  if (pct >= 70) return 'TB';
+  if (pct >= 60) return 'B';
+  if (pct >= 50) return 'AB';
+  return 'M';
+}
+
+const PERIOD_ALIASES = {
+  p1: ['P1', '1ERE P', '1ERE_P', 'P.1', '1ERE PERIOD', '1ERE PERIODE', 'T1_P1'],
+  p2: ['P2', '2EME P', '2EME_P', 'P.2', '2EME PERIOD', '2EME PERIODE', 'T1_P2'],
+  ex1: ['EX1', 'EXAM1', 'EXAMEN1', 'EX_1', 'EXAMEN 1', 'T1_EX', 'EX_T1'],
+  p3: ['P3', '3EME P', '3EME_P', 'P.3', '3EME PERIOD', '3EME PERIODE', 'T2_P1'],
+  p4: ['P4', '4EME P', '4EME_P', 'P.4', '4EME PERIOD', '4EME PERIODE', 'T2_P2'],
+  ex2: ['EX2', 'EXAM2', 'EXAMEN2', 'EX_2', 'EXAMEN 2', 'T2_EX', 'EX_T2'],
+  p5: ['P5', '5EME P', '5EME_P', 'P.5', '5EME PERIOD', '5EME PERIODE', 'T3_P1'],
+  p6: ['P6', '6EME P', '6EME_P', 'P.6', '6EME PERIOD', '6EME PERIODE', 'T3_P2'],
+  ex3: ['EX3', 'EXAM3', 'EXAMEN3', 'EX_3', 'EXAMEN 3', 'T3_EX', 'EX_T3'],
+};
+
+/**
+ * Calcule la PLACE réelle d'un élève dans sa classe sur chacune des 13 colonnes
+ * du bulletin Degré Élémentaire (P1, P2, EX1, Trim 1, P3, P4, EX2, Trim 2, P5, P6, EX3, Trim 3, Total).
+ */
+export function computeElementaryClassRanks(
+  targetStudentId: string,
+  classStudents: Eleve[],
+  classCotes: Cote[],
+  allSubjects: Discipline[],
+  relevantSubjects: Discipline[]
+): ElementaryColumnRanks {
+  const empty: ElementaryColumnRanks = {
+    p1: '', p2: '', ex1: '', t1: '',
+    p3: '', p4: '', ex2: '', t2: '',
+    p5: '', p6: '', ex3: '', t3: '',
+    total: '',
+    classSize: classStudents.length,
+  };
+
+  if (!classStudents.length || !classCotes.length) return empty;
+
+  // Pré-résoudre l'association spec -> liste d'IDs de matières possibles
+  const specSubjectIds = new Map<string, Set<string>>();
+  for (const spec of ELEMENTARY_BRANCHES_SPEC) {
+    const ids = new Set<string>([spec.subjectId]);
+    for (const s of [...relevantSubjects, ...allSubjects]) {
+      const code = (s.code || '').toUpperCase();
+      const nom = (s.nom || '').toLowerCase();
+      if (
+        s.id === spec.subjectId ||
+        code === spec.subjectCode.toUpperCase() ||
+        spec.searchKeys.some((k) => nom === k || code.toLowerCase() === k || nom.includes(k))
+      ) {
+        ids.add(s.id);
+      }
+    }
+    specSubjectIds.set(spec.key, ids);
+  }
+
+  // Grouper les cotes par élève
+  const cotesByStudent = new Map<string, Cote[]>();
+  for (const c of classCotes) {
+    if (!c.eleveId) continue;
+    const arr = cotesByStudent.get(c.eleveId) || [];
+    arr.push(c);
+    cotesByStudent.set(c.eleveId, arr);
+  }
+
+  const normalizeAndClamp = (rawScore: number, maxFromCote: number | undefined, maxAllowed: number): number => {
+    let s = Number(rawScore);
+    const m = Number(maxFromCote || 0);
+    if (m > 0 && m !== maxAllowed) {
+      s = (s / m) * maxAllowed;
+    }
+    return Math.max(0, Math.min(maxAllowed, Math.round(s * 10) / 10));
+  };
+
+  type ColKey = 'p1' | 'p2' | 'ex1' | 't1' | 'p3' | 'p4' | 'ex2' | 't2' | 'p5' | 'p6' | 'ex3' | 't3' | 'total';
+  const studentTotals = new Map<string, Partial<Record<ColKey, number>>>();
+
+  const studentIds = Array.from(new Set([...classStudents.map((s) => s.id), targetStudentId]));
+
+  for (const sid of studentIds) {
+    const sCotes = cotesByStudent.get(sid) || [];
+    if (!sCotes.length) continue;
+
+    const totals: Partial<Record<ColKey, number>> = {};
+
+    const findBranchVal = (spec: ElementaryBranchSpec, aliases: string[], maxAllowed: number): number | undefined => {
+      const validIds = specSubjectIds.get(spec.key)!;
+      for (const c of sCotes) {
+        const p = (c.periode || '').toUpperCase();
+        if (!aliases.includes(p)) continue;
+        if (validIds.has(c.matiereId || '')) {
+          return normalizeAndClamp(c.score, c.maxScore || (c as any).max_score, maxAllowed);
+        }
+      }
+      return undefined;
+    };
+
+    let p1Sum = 0, p1Has = false;
+    let p2Sum = 0, p2Has = false;
+    let ex1Sum = 0, ex1Has = false;
+    let t1Sum = 0, t1Has = false;
+
+    let p3Sum = 0, p3Has = false;
+    let p4Sum = 0, p4Has = false;
+    let ex2Sum = 0, ex2Has = false;
+    let t2Sum = 0, t2Has = false;
+
+    let p5Sum = 0, p5Has = false;
+    let p6Sum = 0, p6Has = false;
+    let ex3Sum = 0, ex3Has = false;
+    let t3Sum = 0, t3Has = false;
+
+    let totalSum = 0, totalHas = false;
+
+    for (const spec of ELEMENTARY_BRANCHES_SPEC) {
+      const p1 = findBranchVal(spec, PERIOD_ALIASES.p1, spec.maxPer);
+      const p2 = findBranchVal(spec, PERIOD_ALIASES.p2, spec.maxPer);
+      const ex1 = findBranchVal(spec, PERIOD_ALIASES.ex1, spec.maxEx);
+      if (p1 !== undefined) { p1Sum += p1; p1Has = true; }
+      if (p2 !== undefined) { p2Sum += p2; p2Has = true; }
+      if (ex1 !== undefined) { ex1Sum += ex1; ex1Has = true; }
+      const hasB1 = p1 !== undefined || p2 !== undefined || ex1 !== undefined;
+      const b1 = hasB1 ? Math.min(spec.maxTrim, (p1 || 0) + (p2 || 0) + (ex1 || 0)) : undefined;
+      if (b1 !== undefined) { t1Sum += b1; t1Has = true; }
+
+      const p3 = findBranchVal(spec, PERIOD_ALIASES.p3, spec.maxPer);
+      const p4 = findBranchVal(spec, PERIOD_ALIASES.p4, spec.maxPer);
+      const ex2 = findBranchVal(spec, PERIOD_ALIASES.ex2, spec.maxEx);
+      if (p3 !== undefined) { p3Sum += p3; p3Has = true; }
+      if (p4 !== undefined) { p4Sum += p4; p4Has = true; }
+      if (ex2 !== undefined) { ex2Sum += ex2; ex2Has = true; }
+      const hasB2 = p3 !== undefined || p4 !== undefined || ex2 !== undefined;
+      const b2 = hasB2 ? Math.min(spec.maxTrim, (p3 || 0) + (p4 || 0) + (ex2 || 0)) : undefined;
+      if (b2 !== undefined) { t2Sum += b2; t2Has = true; }
+
+      const p5 = findBranchVal(spec, PERIOD_ALIASES.p5, spec.maxPer);
+      const p6 = findBranchVal(spec, PERIOD_ALIASES.p6, spec.maxPer);
+      const ex3 = findBranchVal(spec, PERIOD_ALIASES.ex3, spec.maxEx);
+      if (p5 !== undefined) { p5Sum += p5; p5Has = true; }
+      if (p6 !== undefined) { p6Sum += p6; p6Has = true; }
+      if (ex3 !== undefined) { ex3Sum += ex3; ex3Has = true; }
+      const hasB3 = p5 !== undefined || p6 !== undefined || ex3 !== undefined;
+      const b3 = hasB3 ? Math.min(spec.maxTrim, (p5 || 0) + (p6 || 0) + (ex3 || 0)) : undefined;
+      if (b3 !== undefined) { t3Sum += b3; t3Has = true; }
+
+      if (b1 !== undefined || b2 !== undefined || b3 !== undefined) {
+        totalSum += Math.min(spec.maxAnnuel, (b1 || 0) + (b2 || 0) + (b3 || 0));
+        totalHas = true;
+      }
+    }
+
+    if (p1Has) totals.p1 = Math.round(p1Sum * 10) / 10;
+    if (p2Has) totals.p2 = Math.round(p2Sum * 10) / 10;
+    if (ex1Has) totals.ex1 = Math.round(ex1Sum * 10) / 10;
+    if (t1Has) totals.t1 = Math.round(t1Sum * 10) / 10;
+
+    if (p3Has) totals.p3 = Math.round(p3Sum * 10) / 10;
+    if (p4Has) totals.p4 = Math.round(p4Sum * 10) / 10;
+    if (ex2Has) totals.ex2 = Math.round(ex2Sum * 10) / 10;
+    if (t2Has) totals.t2 = Math.round(t2Sum * 10) / 10;
+
+    if (p5Has) totals.p5 = Math.round(p5Sum * 10) / 10;
+    if (p6Has) totals.p6 = Math.round(p6Sum * 10) / 10;
+    if (ex3Has) totals.ex3 = Math.round(ex3Sum * 10) / 10;
+    if (t3Has) totals.t3 = Math.round(t3Sum * 10) / 10;
+
+    if (totalHas) totals.total = Math.round(totalSum * 10) / 10;
+
+    studentTotals.set(sid, totals);
+  }
+
+  const rankForCol = (col: ColKey): string => {
+    const targetVal = studentTotals.get(targetStudentId)?.[col];
+    if (targetVal === undefined) return '';
+    const allVals: number[] = [];
+    studentTotals.forEach((t) => {
+      if (t[col] !== undefined) allVals.push(t[col]!);
+    });
+    if (!allVals.length) return '';
+    const strictlyBetter = allVals.filter((v) => v > targetVal).length;
+    const sameCount = allVals.filter((v) => v === targetVal).length;
+    return formatFrenchRank(strictlyBetter + 1, sameCount > 1);
+  };
+
+  return {
+    p1: rankForCol('p1'),
+    p2: rankForCol('p2'),
+    ex1: rankForCol('ex1'),
+    t1: rankForCol('t1'),
+    p3: rankForCol('p3'),
+    p4: rankForCol('p4'),
+    ex2: rankForCol('ex2'),
+    t2: rankForCol('t2'),
+    p5: rankForCol('p5'),
+    p6: rankForCol('p6'),
+    ex3: rankForCol('ex3'),
+    t3: rankForCol('t3'),
+    total: rankForCol('total'),
+    classSize: Math.max(classStudents.length, studentTotals.size),
+  };
+}
+
+// ─── Métadonnées complémentaires du bulletin (Application, Conduite, Date, Chef) ───
+
+export interface StudentBulletinExtras {
+  application?: Partial<Record<'p1' | 'p2' | 'ex1' | 't1' | 'p3' | 'p4' | 'ex2' | 't2' | 'p5' | 'p6' | 'ex3' | 't3' | 'total', string>>;
+  conduite?: Partial<Record<'p1' | 'p2' | 'ex1' | 't1' | 'p3' | 'p4' | 'ex2' | 't2' | 'p5' | 'p6' | 'ex3' | 't3' | 'total', string>>;
+  faitA?: string;
+  dateEmission?: string;
+  chefEtablissement?: string;
+  decisionOverride?: 'AUTO' | 'PASSE' | 'DOUBLE' | 'AUCUNE';
+}
+
+const EXTRAS_KEY_PREFIX = 'ecolisa_bulletin_extras_';
+
+export function loadStudentBulletinExtras(studentId: string, yearLabel: string): StudentBulletinExtras {
+  try {
+    const raw = localStorage.getItem(`${EXTRAS_KEY_PREFIX}${studentId}_${yearLabel}`);
+    if (raw) return JSON.parse(raw) as StudentBulletinExtras;
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+export function saveStudentBulletinExtras(
+  studentId: string,
+  yearLabel: string,
+  extras: StudentBulletinExtras
+): void {
+  try {
+    localStorage.setItem(`${EXTRAS_KEY_PREFIX}${studentId}_${yearLabel}`, JSON.stringify(extras));
+  } catch {
+    // ignore
+  }
 }

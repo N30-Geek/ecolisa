@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import { Award, Loader2, ArrowLeftRight } from 'lucide-react';
+import { Award, Loader2, ArrowLeftRight, SlidersHorizontal, Save } from 'lucide-react';
 import { DocumentViewerModal } from '../common/DocumentViewerModal';
 import { Eleve, Discipline, ClasseScolaire, Cote, AnneeScolaireConfig } from '../../types';
 import { LocalDatabaseService } from '../../services/localDatabase';
@@ -13,7 +13,12 @@ import {
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
 import {
   ELEMENTARY_BRANCHES_SPEC,
+  computeElementaryClassRanks,
+  getDefaultApplicationFromPct,
+  loadStudentBulletinExtras,
+  saveStudentBulletinExtras,
   type ElementaryBranchSpec,
+  type StudentBulletinExtras,
 } from '../../utils/elementaryBulletinConfig';
 
 // ─── Images officielles EPST / EDU-NC RDC ─────────────────────────────────
@@ -46,6 +51,8 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
   const { config } = useSchoolConfig();
   const [loading, setLoading] = useState(true);
   const [cotes, setCotes] = useState<Cote[]>([]);
+  const [classStudents, setClassStudents] = useState<Eleve[]>([]);
+  const [classCotes, setClassCotes] = useState<Cote[]>([]);
   const [subjects, setSubjects] = useState<Discipline[]>([]);
   const [classes, setClasses] = useState<ClasseScolaire[]>([]);
   const [schoolYears, setSchoolYears] = useState<AnneeScolaireConfig[]>([]);
@@ -53,6 +60,8 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
   const [savedOverrides, setSavedOverrides] = useState<Record<string, string>>({});
   const [showRibbon, setShowRibbon] = useState(false);
   const [ribbonPeriod, setRibbonPeriod] = useState('BROUILLON');
+  const [showExtrasEditor, setShowExtrasEditor] = useState(false);
+  const [extras, setExtras] = useState<StudentBulletinExtras>({});
 
   const currentStudentIndex = useMemo(
     () => studentsList.findIndex((s) => s.id === student.id),
@@ -76,14 +85,18 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
     (async () => {
       setLoading(true);
       try {
-        const [c, s, cl, y, delibs] = await Promise.all([
+        const [c, clsStudents, clsCotes, s, cl, y, delibs] = await Promise.all([
           LocalDatabaseService.getCotes({ eleveId: student.id }),
+          student.classId ? LocalDatabaseService.getEleves({ classId: student.classId }).catch(() => []) : Promise.resolve([]),
+          student.classId ? LocalDatabaseService.getCotes({ classeId: student.classId }).catch(() => []) : Promise.resolve([]),
           LocalDatabaseService.getSubjects(),
           LocalDatabaseService.getClasses(),
           LocalDatabaseService.getSchoolYears(),
           LocalDatabaseService.getDeliberations({ classId: student.classId }).catch(() => []),
         ]);
         setCotes(c || []);
+        setClassStudents(clsStudents || []);
+        setClassCotes(clsCotes || []);
         setSubjects(s || []);
         setClasses(cl || []);
         setSchoolYears(y || []);
@@ -123,6 +136,19 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
   );
 
   const yearLabel = anneeScolaire || activeYear?.nom || '2025-2026';
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setExtras(loadStudentBulletinExtras(student.id, yearLabel));
+  }, [isOpen, student.id, yearLabel]);
+
+  const updateExtras = (patch: Partial<StudentBulletinExtras>) => {
+    setExtras((prev) => {
+      const next = { ...prev, ...patch };
+      saveStudentBulletinExtras(student.id, yearLabel, next);
+      return next;
+    });
+  };
 
   const { cotesMap, cotesDetailMap } = useMemo(() => {
     const map: Record<string, Record<string, number>> = {};
@@ -392,6 +418,19 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
     }
   }, [student, relevantSubjects, cotes, savedRules, savedOverrides]);
 
+  // Calcul automatique des places (rangs réels dans la classe) sur les 13 colonnes
+  const classRanks = useMemo(
+    () =>
+      computeElementaryClassRanks(
+        student.id,
+        classStudents.length > 0 ? classStudents : studentsList,
+        classCotes.length > 0 ? classCotes : cotes,
+        subjects,
+        relevantSubjects
+      ),
+    [student.id, classStudents, studentsList, classCotes, cotes, subjects, relevantSubjects]
+  );
+
   if (!isOpen) return null;
 
   // ── Impression instantanée ──
@@ -578,8 +617,47 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
   } = specialData;
 
   const isAdmis =
-    deliberationResult?.decision === 'ADMIS' || deliberationResult?.decision === 'ADMIS_DISTINCTION';
-  const isDouble = deliberationResult?.decision === 'REDOUBLEMENT';
+    extras.decisionOverride === 'PASSE'
+      ? true
+      : extras.decisionOverride === 'DOUBLE' || extras.decisionOverride === 'AUCUNE'
+        ? false
+        : deliberationResult?.decision === 'ADMIS' || deliberationResult?.decision === 'ADMIS_DISTINCTION';
+  const isDouble =
+    extras.decisionOverride === 'DOUBLE'
+      ? true
+      : extras.decisionOverride === 'PASSE' || extras.decisionOverride === 'AUCUNE'
+        ? false
+        : deliberationResult?.decision === 'REDOUBLEMENT';
+
+  const todayFormatted = (() => {
+    const d = new Date();
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    return `${dd} / ${mm} / ${yyyy}`;
+  })();
+
+  const faitALabel = extras.faitA?.trim() || schoolVille || 'KINSHASA';
+  const dateEmissionLabel = extras.dateEmission?.trim() || todayFormatted;
+  const chefNomLabel =
+    extras.chefEtablissement?.trim() ||
+    ((config as any)?.directorName as string) ||
+    ((config as any)?.promoterName as string) ||
+    '';
+
+  type EvalColKey = 'p1' | 'p2' | 'ex1' | 't1' | 'p3' | 'p4' | 'ex2' | 't2' | 'p5' | 'p6' | 'ex3' | 't3' | 'total';
+  const getAppVal = (col: EvalColKey, pctVal: number | null, fallbackField?: string) => {
+    const custom = extras.application?.[col];
+    if (custom !== undefined && custom !== '') return custom;
+    if (fallbackField) return fallbackField;
+    return getDefaultApplicationFromPct(pctVal);
+  };
+  const getCondVal = (col: EvalColKey, hasScore: boolean, fallbackField?: string) => {
+    const custom = extras.conduite?.[col];
+    if (custom !== undefined && custom !== '') return custom;
+    if (fallbackField) return fallbackField;
+    return hasScore ? 'B' : '';
+  };
 
   const renderSpecialRow = (r: (typeof branchRows)[0]) => (
     <tr key={r.key}>
@@ -677,7 +755,7 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
     </tr>
   );
 
-  const eff = currentClass?.nombreEleves || studentsList.length || '';
+  const eff = classRanks.classSize || currentClass?.nombreEleves || studentsList.length || '';
 
   return (
     <DocumentViewerModal
@@ -713,6 +791,21 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
       }
       extraActions={
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowExtrasEditor((v) => !v)}
+            className={`flex items-center gap-1.5 border px-2 h-7 text-[11px] font-bold transition-colors cursor-pointer ${
+              showExtrasEditor
+                ? 'bg-indigo-600 text-white border-indigo-600'
+                : 'hover:bg-indigo-500/10 text-slate-700 dark:text-slate-200'
+            }`}
+            style={showExtrasEditor ? undefined : { borderColor: 'var(--border)', background: 'var(--bg-surface)' }}
+            title="Compléter Application, Conduite, Lieu/Date et Chef d'Établissement"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Infos Bulletin</span>
+          </button>
+
           {onSwitchToStandard && (
             <button
               type="button"
@@ -788,6 +881,118 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
           <span className="text-xs font-bold">Chargement du bulletin Enseignement Spécial (IGE/P.S/001)...</span>
         </div>
       ) : (
+        <>
+          {showExtrasEditor && (
+            <div
+              className="mb-3 p-3 border text-xs space-y-2.5 print:hidden"
+              style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-black uppercase tracking-wider text-[11px] text-indigo-600 dark:text-indigo-400">
+                  Compléments du bulletin (sauvegardés automatiquement pour cet élève)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowExtrasEditor(false)}
+                  className="px-2 py-0.5 text-[11px] font-bold bg-indigo-600 text-white cursor-pointer flex items-center gap-1"
+                >
+                  <Save className="w-3 h-3" />
+                  <span>Fermer</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Fait à (Ville)</label>
+                  <input
+                    type="text"
+                    value={extras.faitA ?? schoolVille}
+                    onChange={(e) => updateExtras({ faitA: e.target.value })}
+                    className="w-full px-2 py-1 border text-xs bg-white dark:bg-slate-900"
+                    style={{ borderColor: 'var(--border)' }}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Date d&apos;émission</label>
+                  <input
+                    type="text"
+                    value={extras.dateEmission ?? todayFormatted}
+                    onChange={(e) => updateExtras({ dateEmission: e.target.value })}
+                    placeholder="JJ / MM / AAAA"
+                    className="w-full px-2 py-1 border text-xs bg-white dark:bg-slate-900"
+                    style={{ borderColor: 'var(--border)' }}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Chef d&apos;Établissement</label>
+                  <input
+                    type="text"
+                    value={extras.chefEtablissement ?? chefNomLabel}
+                    onChange={(e) => updateExtras({ chefEtablissement: e.target.value })}
+                    placeholder="Nom complet"
+                    className="w-full px-2 py-1 border text-xs bg-white dark:bg-slate-900"
+                    style={{ borderColor: 'var(--border)' }}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Décision de fin d&apos;année</label>
+                  <select
+                    value={extras.decisionOverride || 'AUTO'}
+                    onChange={(e) => updateExtras({ decisionOverride: e.target.value as StudentBulletinExtras['decisionOverride'] })}
+                    className="w-full px-2 py-1 border text-xs bg-white dark:bg-slate-900"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <option value="AUTO">Automatique (Délibération)</option>
+                    <option value="PASSE">Passe dans la classe supérieure</option>
+                    <option value="DOUBLE">Double la classe</option>
+                    <option value="AUCUNE">Ne rien biffer (vierge)</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+                    Application (Annuelle — laisser vide pour calcul auto)
+                  </label>
+                  <select
+                    value={extras.application?.total || ''}
+                    onChange={(e) =>
+                      updateExtras({ application: { ...(extras.application || {}), total: e.target.value } })
+                    }
+                    className="w-full px-2 py-1 border text-xs bg-white dark:bg-slate-900"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <option value="">Auto selon pourcentage (E / TB / B / AB / M)</option>
+                    <option value="E">E — Élite</option>
+                    <option value="TB">TB — Très Bien</option>
+                    <option value="B">B — Bien</option>
+                    <option value="AB">AB — Assez Bien</option>
+                    <option value="M">M — Médiocre</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+                    Conduite (Annuelle)
+                  </label>
+                  <select
+                    value={extras.conduite?.total || ''}
+                    onChange={(e) =>
+                      updateExtras({ conduite: { ...(extras.conduite || {}), total: e.target.value } })
+                    }
+                    className="w-full px-2 py-1 border text-xs bg-white dark:bg-slate-900"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <option value="">Auto (B si cotes présentes)</option>
+                    <option value="E">E — Élite</option>
+                    <option value="TB">TB — Très Bien</option>
+                    <option value="B">B — Bien</option>
+                    <option value="AB">AB — Assez Bien</option>
+                    <option value="M">M — Médiocre</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+
         <div
           id="bulletin-elementaire-special-content"
           style={{
@@ -1276,19 +1481,19 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
 
                 <tr>
                   <td style={{ ...cellPLeft, fontWeight: 700 }}>PLACE</td>
-                  <td style={cellP}>{(student as any).rangP1 || ''}</td>
-                  <td style={cellP}>{(student as any).rangP2 || ''}</td>
-                  <td style={cellP}>{(student as any).rangEx1 || ''}</td>
-                  <td style={cellPBold}>{(student as any).rangT1 || ''}</td>
-                  <td style={cellP}>{(student as any).rangP3 || ''}</td>
-                  <td style={cellP}>{(student as any).rangP4 || ''}</td>
-                  <td style={cellP}>{(student as any).rangEx2 || ''}</td>
-                  <td style={cellPBold}>{(student as any).rangT2 || ''}</td>
-                  <td style={cellP}>{(student as any).rangP5 || ''}</td>
-                  <td style={cellP}>{(student as any).rangP6 || ''}</td>
-                  <td style={cellP}>{(student as any).rangEx3 || ''}</td>
-                  <td style={cellPBold}>{(student as any).rangT3 || ''}</td>
-                  <td style={cellPBold}>{(student as any).rang ? `${(student as any).rang}e` : ''}</td>
+                  <td style={cellP}>{classRanks.p1 || (student as any).rangP1 || ''}</td>
+                  <td style={cellP}>{classRanks.p2 || (student as any).rangP2 || ''}</td>
+                  <td style={cellP}>{classRanks.ex1 || (student as any).rangEx1 || ''}</td>
+                  <td style={cellPBold}>{classRanks.t1 || (student as any).rangT1 || ''}</td>
+                  <td style={cellP}>{classRanks.p3 || (student as any).rangP3 || ''}</td>
+                  <td style={cellP}>{classRanks.p4 || (student as any).rangP4 || ''}</td>
+                  <td style={cellP}>{classRanks.ex2 || (student as any).rangEx2 || ''}</td>
+                  <td style={cellPBold}>{classRanks.t2 || (student as any).rangT2 || ''}</td>
+                  <td style={cellP}>{classRanks.p5 || (student as any).rangP5 || ''}</td>
+                  <td style={cellP}>{classRanks.p6 || (student as any).rangP6 || ''}</td>
+                  <td style={cellP}>{classRanks.ex3 || (student as any).rangEx3 || ''}</td>
+                  <td style={cellPBold}>{classRanks.t3 || (student as any).rangT3 || ''}</td>
+                  <td style={cellPBold}>{classRanks.total || ((student as any).rang ? `${(student as any).rang}e` : '')}</td>
                 </tr>
 
                 <tr>
@@ -1310,36 +1515,36 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
 
                 <tr>
                   <td style={{ ...cellPLeft, fontWeight: 700 }}>APPLICATION</td>
-                  <td style={cellP}>{(student as any).applicationP1 || ''}</td>
-                  <td style={cellP}>{(student as any).applicationP2 || ''}</td>
-                  <td style={cellP}>{(student as any).applicationEx1 || ''}</td>
-                  <td style={cellPBold}>{(student as any).applicationT1 || ''}</td>
-                  <td style={cellP}>{(student as any).applicationP3 || ''}</td>
-                  <td style={cellP}>{(student as any).applicationP4 || ''}</td>
-                  <td style={cellP}>{(student as any).applicationEx2 || ''}</td>
-                  <td style={cellPBold}>{(student as any).applicationT2 || ''}</td>
-                  <td style={cellP}>{(student as any).applicationP5 || ''}</td>
-                  <td style={cellP}>{(student as any).applicationP6 || ''}</td>
-                  <td style={cellP}>{(student as any).applicationEx3 || ''}</td>
-                  <td style={cellPBold}>{(student as any).applicationT3 || ''}</td>
-                  <td style={cellPBold}>{(student as any).applicationTotal || (student as any).application || ''}</td>
+                  <td style={cellP}>{getAppVal('p1', pct.p1, (student as any).applicationP1)}</td>
+                  <td style={cellP}>{getAppVal('p2', pct.p2, (student as any).applicationP2)}</td>
+                  <td style={cellP}>{getAppVal('ex1', pct.ex1, (student as any).applicationEx1)}</td>
+                  <td style={cellPBold}>{getAppVal('t1', pct.trim1, (student as any).applicationT1)}</td>
+                  <td style={cellP}>{getAppVal('p3', pct.p3, (student as any).applicationP3)}</td>
+                  <td style={cellP}>{getAppVal('p4', pct.p4, (student as any).applicationP4)}</td>
+                  <td style={cellP}>{getAppVal('ex2', pct.ex2, (student as any).applicationEx2)}</td>
+                  <td style={cellPBold}>{getAppVal('t2', pct.trim2, (student as any).applicationT2)}</td>
+                  <td style={cellP}>{getAppVal('p5', pct.p5, (student as any).applicationP5)}</td>
+                  <td style={cellP}>{getAppVal('p6', pct.p6, (student as any).applicationP6)}</td>
+                  <td style={cellP}>{getAppVal('ex3', pct.ex3, (student as any).applicationEx3)}</td>
+                  <td style={cellPBold}>{getAppVal('t3', pct.trim3, (student as any).applicationT3)}</td>
+                  <td style={cellPBold}>{getAppVal('total', pct.total, (student as any).applicationTotal || (student as any).application)}</td>
                 </tr>
 
                 <tr>
                   <td style={{ ...cellPLeft, fontWeight: 700 }}>CONDUITE</td>
-                  <td style={cellP}>{(student as any).conduiteP1 || ''}</td>
-                  <td style={cellP}>{(student as any).conduiteP2 || ''}</td>
-                  <td style={cellP}>{(student as any).conduiteEx1 || ''}</td>
-                  <td style={cellPBold}>{(student as any).conduiteT1 || ''}</td>
-                  <td style={cellP}>{(student as any).conduiteP3 || ''}</td>
-                  <td style={cellP}>{(student as any).conduiteP4 || ''}</td>
-                  <td style={cellP}>{(student as any).conduiteEx2 || ''}</td>
-                  <td style={cellPBold}>{(student as any).conduiteT2 || ''}</td>
-                  <td style={cellP}>{(student as any).conduiteP5 || ''}</td>
-                  <td style={cellP}>{(student as any).conduiteP6 || ''}</td>
-                  <td style={cellP}>{(student as any).conduiteEx3 || ''}</td>
-                  <td style={cellPBold}>{(student as any).conduiteT3 || ''}</td>
-                  <td style={cellPBold}>{(student as any).conduiteTotal || (student as any).conduite || ''}</td>
+                  <td style={cellP}>{getCondVal('p1', pct.p1 !== null, (student as any).conduiteP1)}</td>
+                  <td style={cellP}>{getCondVal('p2', pct.p2 !== null, (student as any).conduiteP2)}</td>
+                  <td style={cellP}>{getCondVal('ex1', pct.ex1 !== null, (student as any).conduiteEx1)}</td>
+                  <td style={cellPBold}>{getCondVal('t1', pct.trim1 !== null, (student as any).conduiteT1)}</td>
+                  <td style={cellP}>{getCondVal('p3', pct.p3 !== null, (student as any).conduiteP3)}</td>
+                  <td style={cellP}>{getCondVal('p4', pct.p4 !== null, (student as any).conduiteP4)}</td>
+                  <td style={cellP}>{getCondVal('ex2', pct.ex2 !== null, (student as any).conduiteEx2)}</td>
+                  <td style={cellPBold}>{getCondVal('t2', pct.trim2 !== null, (student as any).conduiteT2)}</td>
+                  <td style={cellP}>{getCondVal('p5', pct.p5 !== null, (student as any).conduiteP5)}</td>
+                  <td style={cellP}>{getCondVal('p6', pct.p6 !== null, (student as any).conduiteP6)}</td>
+                  <td style={cellP}>{getCondVal('ex3', pct.ex3 !== null, (student as any).conduiteEx3)}</td>
+                  <td style={cellPBold}>{getCondVal('t3', pct.trim3 !== null, (student as any).conduiteT3)}</td>
+                  <td style={cellPBold}>{getCondVal('total', pct.total !== null, (student as any).conduiteTotal || (student as any).conduite)}</td>
                 </tr>
 
                 <tr style={{ height: '21px' }}>
@@ -1419,7 +1624,7 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
                   </div>
                 </div>
                 <div style={{ fontSize: '8.5px', paddingRight: '8px' }}>
-                  Fait à ..................................................le ......... / ........... / ................
+                  Fait à <strong style={{ textTransform: 'uppercase' }}>{faitALabel}</strong>, le <strong>{dateEmissionLabel}</strong>
                 </div>
               </div>
 
@@ -1436,8 +1641,13 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
 
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', paddingRight: '28px' }}>
                   <div style={{ fontWeight: 900, fontSize: '9.5px', textAlign: 'center' }}>Chef d&apos;Etablissement</div>
-                  <div style={{ fontWeight: 900, fontSize: '9px', marginTop: '8px', textAlign: 'center' }}>Noms &amp; Signature</div>
-                  <div style={{ height: '22px' }} />
+                  <div style={{ fontWeight: 900, fontSize: '9px', marginTop: '6px', textAlign: 'center' }}>Noms &amp; Signature</div>
+                  <div style={{ height: '16px' }} />
+                  {chefNomLabel && (
+                    <div style={{ fontWeight: 700, fontSize: '8.5px', textTransform: 'uppercase', textAlign: 'center' }}>
+                      {chefNomLabel}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1459,6 +1669,7 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
             </div>
           </div>
         </div>
+        </>
       )}
     </DocumentViewerModal>
   );
