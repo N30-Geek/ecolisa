@@ -25,7 +25,6 @@ import { normalizeNiveau, GROUPE_MATERNELLE_LABELS, OFFICIAL_EPST_COURSES, BAREM
 import { filterSubjectsByContext } from '../../utils/academicContext';
 import { computeStudentAnnualResult, getDecisionLabel, DEFAULT_DELIBERATION_RULES, type DeliberationRules, type TypeDecisionDeliberation } from '../../utils/deliberation';
 import { useSchoolConfig } from '../../hooks/useSchoolConfig';
-import { computeElementaryClassRanks, getDefaultApplicationFromPct } from '../../utils/elementaryBulletinConfig';
 
 // ─── Images officielles EPST / RDC ─────────────────────────────────
 import { FLAG_RDC_BASE64 } from '../../assets/flagRDCData';
@@ -399,8 +398,6 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
 }) => {
   const { config } = useSchoolConfig();
   const [cotes, setCotes] = useState<Cote[]>([]);
-  const [classStudents, setClassStudents] = useState<Eleve[]>([]);
-  const [classCotes, setClassCotes] = useState<Cote[]>([]);
   const [subjects, setSubjects] = useState<Discipline[]>([]);
   const [classes, setClasses] = useState<ClasseScolaire[]>([]);
   const [schoolYears, setSchoolYears] = useState<AnneeScolaireConfig[]>([]);
@@ -461,18 +458,14 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
     (async () => {
       setLoading(true);
       try {
-        const [c, clsStudents, clsCotes, s, cl, y, delibs] = await Promise.all([
+        const [c, s, cl, y, delibs] = await Promise.all([
           LocalDatabaseService.getCotes({ eleveId: student.id }),
-          student.classId ? LocalDatabaseService.getEleves({ classId: student.classId }).catch(() => []) : Promise.resolve([]),
-          student.classId ? LocalDatabaseService.getCotes({ classeId: student.classId }).catch(() => []) : Promise.resolve([]),
           LocalDatabaseService.getSubjects(),
           LocalDatabaseService.getClasses(),
           LocalDatabaseService.getSchoolYears(),
           student.classId ? LocalDatabaseService.getDeliberations({ classId: student.classId }) : Promise.resolve([]),
         ]);
         setCotes(c || []);
-        setClassStudents(clsStudents || []);
-        setClassCotes(clsCotes || []);
         setSubjects(s || []);
         setClasses(cl || []);
         setSchoolYears(y || []);
@@ -2996,89 +2989,80 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                             </tr>
 
                             {/* 2. PLACE */}
-                            {(() => {
-                              const pRanks = computeElementaryClassRanks(
-                                student.id,
-                                classStudents.length > 0 ? classStudents : studentsList,
-                                classCotes.length > 0 ? classCotes : cotes,
-                                subjects,
-                                relevantSubjects
-                              );
-                              const eff = pRanks.classSize || currentClass?.nombreEleves || studentsList.length || '';
-                              return (
-                                <>
-                                  <tr>
-                                    <td style={{ ...cellPLeft, fontWeight: 700 }}>PLACE</td>
-                                    <td style={cellP}>{pRanks.p1 || (student as any).rangP1 || ''}</td>
-                                    <td style={cellP}>{pRanks.p2 || (student as any).rangP2 || ''}</td>
-                                    <td style={cellP}>{pRanks.ex1 || (student as any).rangEx1 || ''}</td>
-                                    <td style={cellPBold}>{pRanks.t1 || (student as any).rangT1 || ''}</td>
-                                    <td style={cellP}>{pRanks.p3 || (student as any).rangP3 || ''}</td>
-                                    <td style={cellP}>{pRanks.p4 || (student as any).rangP4 || ''}</td>
-                                    <td style={cellP}>{pRanks.ex2 || (student as any).rangEx2 || ''}</td>
-                                    <td style={cellPBold}>{pRanks.t2 || (student as any).rangT2 || ''}</td>
-                                    <td style={cellP}>{pRanks.p5 || (student as any).rangP5 || ''}</td>
-                                    <td style={cellP}>{pRanks.p6 || (student as any).rangP6 || ''}</td>
-                                    <td style={cellP}>{pRanks.ex3 || (student as any).rangEx3 || ''}</td>
-                                    <td style={cellPBold}>{pRanks.t3 || (student as any).rangT3 || ''}</td>
-                                    <td style={cellPBold}>{pRanks.total || ((student as any).rang ? `${(student as any).rang}e` : '')}</td>
-                                  </tr>
+                            <tr>
+                              <td style={{ ...cellPLeft, fontWeight: 700 }}>PLACE</td>
+                              <td style={cellP}>{(student as any).rangP1 || ''}</td>
+                              <td style={cellP}>{(student as any).rangP2 || ''}</td>
+                              <td style={cellP}>{(student as any).rangEx1 || ''}</td>
+                              <td style={cellPBold}>{(student as any).rangT1 || ''}</td>
+                              <td style={cellP}>{(student as any).rangP3 || ''}</td>
+                              <td style={cellP}>{(student as any).rangP4 || ''}</td>
+                              <td style={cellP}>{(student as any).rangEx2 || ''}</td>
+                              <td style={cellPBold}>{(student as any).rangT2 || ''}</td>
+                              <td style={cellP}>{(student as any).rangP5 || ''}</td>
+                              <td style={cellP}>{(student as any).rangP6 || ''}</td>
+                              <td style={cellP}>{(student as any).rangEx3 || ''}</td>
+                              <td style={cellPBold}>{(student as any).rangT3 || ''}</td>
+                              <td style={cellPBold}>{(student as any).rang ? `${(student as any).rang}e` : ''}</td>
+                            </tr>
 
-                                  {/* 3. NBRE D'ELEVES */}
-                                  <tr>
-                                    <td style={{ ...cellPLeft, fontWeight: 700 }}>NBRE D'ELEVES</td>
-                                    <td style={cellP}>{eff || ''}</td>
-                                    <td style={cellP}>{eff || ''}</td>
-                                    <td style={cellP}>{eff || ''}</td>
-                                    <td style={cellPBold}>{eff || ''}</td>
-                                    <td style={cellP}>{eff || ''}</td>
-                                    <td style={cellP}>{eff || ''}</td>
-                                    <td style={cellP}>{eff || ''}</td>
-                                    <td style={cellPBold}>{eff || ''}</td>
-                                    <td style={cellP}>{eff || ''}</td>
-                                    <td style={cellP}>{eff || ''}</td>
-                                    <td style={cellP}>{eff || ''}</td>
-                                    <td style={cellPBold}>{eff || ''}</td>
-                                    <td style={cellPBold}>{eff || ''}</td>
-                                  </tr>
-                                </>
+                            {/* 3. NBRE D'ELEVES */}
+                            {(() => {
+                              const eff = currentClass?.nombreEleves || studentsList.length || '';
+                              return (
+                                <tr>
+                                  <td style={{ ...cellPLeft, fontWeight: 700 }}>NBRE D'ELEVES</td>
+                                  <td style={cellP}>{eff || ''}</td>
+                                  <td style={cellP}>{eff || ''}</td>
+                                  <td style={cellP}>{eff || ''}</td>
+                                  <td style={cellPBold}>{eff || ''}</td>
+                                  <td style={cellP}>{eff || ''}</td>
+                                  <td style={cellP}>{eff || ''}</td>
+                                  <td style={cellP}>{eff || ''}</td>
+                                  <td style={cellPBold}>{eff || ''}</td>
+                                  <td style={cellP}>{eff || ''}</td>
+                                  <td style={cellP}>{eff || ''}</td>
+                                  <td style={cellP}>{eff || ''}</td>
+                                  <td style={cellPBold}>{eff || ''}</td>
+                                  <td style={cellPBold}>{eff || ''}</td>
+                                </tr>
                               );
                             })()}
 
                             {/* 4. APPLICATION */}
                             <tr>
                               <td style={{ ...cellPLeft, fontWeight: 700 }}>APPLICATION</td>
-                              <td style={cellP}>{(student as any).applicationP1 || getDefaultApplicationFromPct(pct.p1)}</td>
-                              <td style={cellP}>{(student as any).applicationP2 || getDefaultApplicationFromPct(pct.p2)}</td>
-                              <td style={cellP}>{(student as any).applicationEx1 || getDefaultApplicationFromPct(pct.ex1)}</td>
-                              <td style={cellPBold}>{(student as any).applicationT1 || getDefaultApplicationFromPct(pct.trim1)}</td>
-                              <td style={cellP}>{(student as any).applicationP3 || getDefaultApplicationFromPct(pct.p3)}</td>
-                              <td style={cellP}>{(student as any).applicationP4 || getDefaultApplicationFromPct(pct.p4)}</td>
-                              <td style={cellP}>{(student as any).applicationEx2 || getDefaultApplicationFromPct(pct.ex2)}</td>
-                              <td style={cellPBold}>{(student as any).applicationT2 || getDefaultApplicationFromPct(pct.trim2)}</td>
-                              <td style={cellP}>{(student as any).applicationP5 || getDefaultApplicationFromPct(pct.p5)}</td>
-                              <td style={cellP}>{(student as any).applicationP6 || getDefaultApplicationFromPct(pct.p6)}</td>
-                              <td style={cellP}>{(student as any).applicationEx3 || getDefaultApplicationFromPct(pct.ex3)}</td>
-                              <td style={cellPBold}>{(student as any).applicationT3 || getDefaultApplicationFromPct(pct.trim3)}</td>
-                              <td style={cellPBold}>{(student as any).applicationTotal || (student as any).application || getDefaultApplicationFromPct(pct.total)}</td>
+                              <td style={cellP}>{(student as any).applicationP1 || ''}</td>
+                              <td style={cellP}>{(student as any).applicationP2 || ''}</td>
+                              <td style={cellP}>{(student as any).applicationEx1 || ''}</td>
+                              <td style={cellPBold}>{(student as any).applicationT1 || ''}</td>
+                              <td style={cellP}>{(student as any).applicationP3 || ''}</td>
+                              <td style={cellP}>{(student as any).applicationP4 || ''}</td>
+                              <td style={cellP}>{(student as any).applicationEx2 || ''}</td>
+                              <td style={cellPBold}>{(student as any).applicationT2 || ''}</td>
+                              <td style={cellP}>{(student as any).applicationP5 || ''}</td>
+                              <td style={cellP}>{(student as any).applicationP6 || ''}</td>
+                              <td style={cellP}>{(student as any).applicationEx3 || ''}</td>
+                              <td style={cellPBold}>{(student as any).applicationT3 || ''}</td>
+                              <td style={cellPBold}>{(student as any).applicationTotal || (student as any).application || ''}</td>
                             </tr>
 
                             {/* 5. CONDUITE */}
                             <tr>
                               <td style={{ ...cellPLeft, fontWeight: 700 }}>CONDUITE</td>
-                              <td style={cellP}>{(student as any).conduiteP1 || (pct.p1 !== null ? 'B' : '')}</td>
-                              <td style={cellP}>{(student as any).conduiteP2 || (pct.p2 !== null ? 'B' : '')}</td>
-                              <td style={cellP}>{(student as any).conduiteEx1 || (pct.ex1 !== null ? 'B' : '')}</td>
-                              <td style={cellPBold}>{(student as any).conduiteT1 || (pct.trim1 !== null ? 'B' : '')}</td>
-                              <td style={cellP}>{(student as any).conduiteP3 || (pct.p3 !== null ? 'B' : '')}</td>
-                              <td style={cellP}>{(student as any).conduiteP4 || (pct.p4 !== null ? 'B' : '')}</td>
-                              <td style={cellP}>{(student as any).conduiteEx2 || (pct.ex2 !== null ? 'B' : '')}</td>
-                              <td style={cellPBold}>{(student as any).conduiteT2 || (pct.trim2 !== null ? 'B' : '')}</td>
-                              <td style={cellP}>{(student as any).conduiteP5 || (pct.p5 !== null ? 'B' : '')}</td>
-                              <td style={cellP}>{(student as any).conduiteP6 || (pct.p6 !== null ? 'B' : '')}</td>
-                              <td style={cellP}>{(student as any).conduiteEx3 || (pct.ex3 !== null ? 'B' : '')}</td>
-                              <td style={cellPBold}>{(student as any).conduiteT3 || (pct.trim3 !== null ? 'B' : '')}</td>
-                              <td style={cellPBold}>{(student as any).conduiteTotal || (student as any).conduite || (pct.total !== null ? 'B' : '')}</td>
+                              <td style={cellP}>{(student as any).conduiteP1 || ''}</td>
+                              <td style={cellP}>{(student as any).conduiteP2 || ''}</td>
+                              <td style={cellP}>{(student as any).conduiteEx1 || ''}</td>
+                              <td style={cellPBold}>{(student as any).conduiteT1 || ''}</td>
+                              <td style={cellP}>{(student as any).conduiteP3 || ''}</td>
+                              <td style={cellP}>{(student as any).conduiteP4 || ''}</td>
+                              <td style={cellP}>{(student as any).conduiteEx2 || ''}</td>
+                              <td style={cellPBold}>{(student as any).conduiteT2 || ''}</td>
+                              <td style={cellP}>{(student as any).conduiteP5 || ''}</td>
+                              <td style={cellP}>{(student as any).conduiteP6 || ''}</td>
+                              <td style={cellP}>{(student as any).conduiteEx3 || ''}</td>
+                              <td style={cellPBold}>{(student as any).conduiteT3 || ''}</td>
+                              <td style={cellPBold}>{(student as any).conduiteTotal || (student as any).conduite || ''}</td>
                             </tr>
 
                             {/* 6. SIGNAT. DE L'INST. */}
@@ -3163,13 +3147,7 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                               </div>
                             </div>
                             <div style={{ fontSize: '8.5px', paddingRight: '8px' }}>
-                              Fait à <strong style={{ textTransform: 'uppercase' }}>{schoolVille || 'KINSHASA'}</strong>, le{' '}
-                              <strong>
-                                {(() => {
-                                  const d = new Date();
-                                  return `${String(d.getDate()).padStart(2, '0')} / ${String(d.getMonth() + 1).padStart(2, '0')} / ${d.getFullYear()}`;
-                                })()}
-                              </strong>
+                              Fait à ..................................................le ......... / ........... / ................
                             </div>
                           </div>
 
@@ -3192,13 +3170,8 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                             {/* Droite : Chef d'Etablissement décalé vers l'intérieur, Noms & Signature alignés au centre */}
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', paddingRight: '28px' }}>
                               <div style={{ fontWeight: 900, fontSize: '9.5px', textAlign: 'center' }}>Chef d'Etablissement</div>
-                              <div style={{ fontWeight: 900, fontSize: '9px', marginTop: '6px', textAlign: 'center' }}>Noms &amp; Signature</div>
-                              <div style={{ height: '16px' }} />
-                              {((config as any)?.directorName || (config as any)?.promoterName) && (
-                                <div style={{ fontWeight: 700, fontSize: '8.5px', textTransform: 'uppercase', textAlign: 'center' }}>
-                                  {(config as any)?.directorName || (config as any)?.promoterName}
-                                </div>
-                              )}
+                              <div style={{ fontWeight: 900, fontSize: '9px', marginTop: '8px', textAlign: 'center' }}>Noms &amp; Signature</div>
+                              <div style={{ height: '24px' }} />
                             </div>
                           </div>
 
