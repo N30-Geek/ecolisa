@@ -44,6 +44,14 @@ import {
   CourseReference,
   normalizeNiveau,
 } from '../../data/referentielEpstData';
+import {
+  getElementaryBulletinType,
+  loadElementaryBulletinType,
+  setElementaryBulletinType,
+  syncElementarySubjectsToDb,
+  ELEMENTARY_BULLETIN_CHANGE_EVENT,
+  type ElementaryBulletinType,
+} from '../../utils/elementaryBulletinConfig';
 
 const uuid = () => {
   if (typeof window !== 'undefined' && (window as any).crypto?.randomUUID) {
@@ -110,6 +118,48 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [importSuccess, setImportSuccess] = useState(false);
+  const [elementaryBulletinType, setElementaryBulletinTypeState] = useState<ElementaryBulletinType>(() =>
+    getElementaryBulletinType()
+  );
+  const [syncingElementary, setSyncingElementary] = useState(false);
+  const [elementarySyncMsg, setElementarySyncMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    void loadElementaryBulletinType().then(setElementaryBulletinTypeState);
+    const onTypeChange = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (detail === 'STANDARD' || detail === 'ENSEIGNEMENT_SPECIAL') {
+        setElementaryBulletinTypeState(detail);
+      } else {
+        setElementaryBulletinTypeState(getElementaryBulletinType());
+      }
+    };
+    window.addEventListener(ELEMENTARY_BULLETIN_CHANGE_EVENT, onTypeChange);
+    return () => window.removeEventListener(ELEMENTARY_BULLETIN_CHANGE_EVENT, onTypeChange);
+  }, []);
+
+  const handleSyncElementaryProgram = async (modeOverride?: ElementaryBulletinType) => {
+    const targetMode = modeOverride || elementaryBulletinType;
+    setSyncingElementary(true);
+    setElementarySyncMsg(null);
+    try {
+      if (modeOverride && modeOverride !== elementaryBulletinType) {
+        setElementaryBulletinTypeState(modeOverride);
+        await setElementaryBulletinType(modeOverride);
+      }
+      const res = await syncElementarySubjectsToDb(targetMode);
+      await loadData();
+      setElementarySyncMsg(
+        `Matières Degré Élémentaire (${targetMode === 'ENSEIGNEMENT_SPECIAL' ? 'Enseignement Spécial IGE/P.S/001' : 'Standard IGE/P.S/004'}) actualisées : ${res.updated} mise(s) à jour, ${res.created} ajoutée(s) sur ${res.total} branches (Total 280 pts/période).`
+      );
+      setTimeout(() => setElementarySyncMsg(null), 7000);
+    } catch (err) {
+      console.error(err);
+      alert('Erreur lors de l’actualisation des matières du Degré Élémentaire.');
+    } finally {
+      setSyncingElementary(false);
+    }
+  };
 
   // Filtres
   const [classFilter, setClassFilter] = useState<string>('ALL');
@@ -667,6 +717,40 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
             </div>
           ) : (
             <>
+              <div
+                className="flex items-center rounded-lg border overflow-hidden"
+                style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+                title="Actualiser les 19 matières officielles du Degré Élémentaire (1ère & 2e Année)"
+              >
+                <select
+                  value={elementaryBulletinType}
+                  onChange={(e) => {
+                    const nextMode = e.target.value as ElementaryBulletinType;
+                    setElementaryBulletinTypeState(nextMode);
+                    void setElementaryBulletinType(nextMode);
+                  }}
+                  className="px-2.5 py-2 text-[11px] font-bold bg-transparent focus:outline-none cursor-pointer border-r"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}
+                  aria-label="Modèle de bulletin Degré Élémentaire"
+                >
+                  <option value="STANDARD" className="bg-white dark:bg-slate-900">
+                    Élémentaire Standard (IGE/P.S/004)
+                  </option>
+                  <option value="ENSEIGNEMENT_SPECIAL" className="bg-white dark:bg-slate-900">
+                    Élémentaire / Ens. Spécial (IGE/P.S/001)
+                  </option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleSyncElementaryProgram()}
+                  disabled={syncingElementary}
+                  className="px-3 py-2 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingElementary ? 'animate-spin' : ''}`} />
+                  <span>{syncingElementary ? 'Actualisation...' : 'Actualiser 1ère/2e'}</span>
+                </button>
+              </div>
+
               <button
                 onClick={handleLoadOfficialProgram}
                 disabled={importing}
@@ -698,6 +782,13 @@ export const SubjectsManager: React.FC<SubjectsManagerProps> = ({ activeSchoolYe
         <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-xs font-bold flex items-center gap-2 animate-scale-in">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>Le référentiel officiel complet des cours EPST RDC a été chargé et synchronisé avec succès dans la base de données.</span>
+        </div>
+      )}
+
+      {elementarySyncMsg && (
+        <div className="p-3.5 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-800 dark:text-indigo-200 text-xs font-bold flex items-center gap-2 animate-scale-in">
+          <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />
+          <span>{elementarySyncMsg}</span>
         </div>
       )}
 

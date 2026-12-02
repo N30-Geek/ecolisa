@@ -49,6 +49,13 @@ import { useThemeConfig, contrastOnColor } from '../../hooks/useThemeConfig';
 import { getGlobalPageSize, setGlobalPageSize, MIN_TABLE_PAGE_SIZE } from '../../hooks/usePagination';
 import { ROLE_DETAILS, getDefaultTabForRole } from '../../utils/permissions';
 import { WorkstationAssignModal } from '../auth/WorkstationAssignModal';
+import {
+  getElementaryBulletinType,
+  loadElementaryBulletinType,
+  setElementaryBulletinType,
+  syncElementarySubjectsToDb,
+  type ElementaryBulletinType,
+} from '../../utils/elementaryBulletinConfig';
 import type { AppSettings, ThemeConfig, BackupConfig, UserPreferences, BackupEntry, RôleSystème, WorkstationAssignment, UserAccount } from '../../types';
 
 const PROVINCE_OPTIONS: SelectOption[] = PROVINCES_RDC.map((p) => ({
@@ -136,6 +143,39 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
   const [isSavingCards, setIsSavingCards] = useState(false);
   const [cardsDirty, setCardsDirty] = useState(false);
   const [systemPrinters, setSystemPrinters] = useState<SelectOption[]>([]);
+  const [elementaryBulletinType, setElementaryBulletinTypeState] = useState<ElementaryBulletinType>(() => getElementaryBulletinType());
+  const [syncingElementarySubjects, setSyncingElementarySubjects] = useState(false);
+
+  useEffect(() => {
+    void loadElementaryBulletinType().then(setElementaryBulletinTypeState);
+  }, []);
+
+  const handleSelectElementaryBulletinType = async (mode: ElementaryBulletinType) => {
+    setElementaryBulletinTypeState(mode);
+    await setElementaryBulletinType(mode);
+    showToast(
+      mode === 'ENSEIGNEMENT_SPECIAL'
+        ? 'Bulletin Degré Élémentaire / Enseignement Spécial (IGE/P.S/001) activé pour la 1ère et 2e Année.'
+        : 'Bulletin Degré Élémentaire Standard (IGE/P.S/004) activé pour la 1ère et 2e Année.',
+      'success'
+    );
+  };
+
+  const handleSyncElementarySubjects = async () => {
+    setSyncingElementarySubjects(true);
+    try {
+      const res = await syncElementarySubjectsToDb(elementaryBulletinType);
+      showToast(
+        `${res.total} branches du Degré Élémentaire synchronisées (${res.updated} mise(s) à jour, ${res.created} ajoutée(s)).`,
+        'success'
+      );
+    } catch (err) {
+      console.error(err);
+      showToast('Erreur lors de la synchronisation des matières du Degré Élémentaire.', 'error');
+    } finally {
+      setSyncingElementarySubjects(false);
+    }
+  };
 
   // Modale de confirmation de sécurité stricte contre la perte accidentelle
   const [securityModal, setSecurityModal] = useState<{
@@ -1301,6 +1341,87 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onOpenOnboardi
                   </button>
                 );
               })}
+            </div>
+
+            {/* ── Sélecteur de format de bulletin — Degré Élémentaire (1ère & 2e Année) ── */}
+            <div
+              className="mt-6 pt-5 border-t space-y-3"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider">
+                    Bulletin Officiel — Degré Élémentaire (1ère &amp; 2e Année Primaire)
+                  </h4>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Choisissez le modèle officiel utilisé par l&apos;établissement pour les classes de 1ère et 2e Année Primaire.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSyncElementarySubjects}
+                  disabled={syncingElementarySubjects}
+                  className="px-3 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 disabled:opacity-50 shrink-0"
+                  style={{ borderColor: 'var(--border)', background: 'var(--bg-sunken)' }}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingElementarySubjects ? 'animate-spin' : ''}`} />
+                  <span>
+                    {syncingElementarySubjects
+                      ? 'Actualisation...'
+                      : 'Actualiser les matières (19 branches)'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {[
+                  {
+                    value: 'STANDARD' as ElementaryBulletinType,
+                    title: 'Degré Élémentaire Standard',
+                    code: 'IGE/P.S/004',
+                    desc: 'Branches classiques du Degré Élémentaire (1ère, 2e Année) — 280 pts/période.',
+                  },
+                  {
+                    value: 'ENSEIGNEMENT_SPECIAL' as ElementaryBulletinType,
+                    title: 'Degré Élémentaire / Enseignement Spécial',
+                    code: 'IGE/P.S/001',
+                    desc: 'Inclut Langue des Signes, Braille Int., Art & Parole, Lecture Labiale, Mobilité et Act. V.J.',
+                  },
+                ].map((opt) => {
+                  const selected = elementaryBulletinType === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => handleSelectElementaryBulletinType(opt.value)}
+                      className={`p-3.5 rounded-xl border text-left flex items-start justify-between gap-3 transition-all cursor-pointer ${
+                        selected
+                          ? 'border-indigo-600 bg-indigo-500/10 ring-1 ring-indigo-500/20'
+                          : 'border-slate-500/20 hover:bg-slate-500/5'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className={`text-xs font-black ${selected ? 'text-indigo-500 dark:text-indigo-300' : ''}`} style={!selected ? { color: 'var(--text-primary)' } : undefined}>
+                            {opt.title}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-500/15 text-slate-500 dark:text-slate-300">
+                            {opt.code}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 leading-snug">{opt.desc}</p>
+                      </div>
+                      <div
+                        className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                          selected ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-500/30'
+                        }`}
+                      >
+                        {selected && <CheckCircle2 className="w-3.5 h-3.5" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}

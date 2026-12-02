@@ -65,7 +65,16 @@ import { Pagination } from '../common/Pagination';
 import { usePagination } from '../../hooks/usePagination';
 import { PrintableGradeSheetModal } from './PrintableGradeSheetModal';
 import { BulletinCTBEModal } from './BulletinCTBEModal';
+import { BulletinElementaireSpecialModal } from './BulletinElementaireSpecialModal';
 import { EpreuvesManagerModal, EpreuveItem } from './EpreuvesManagerModal';
+import {
+  getElementaryBulletinType,
+  loadElementaryBulletinType,
+  setElementaryBulletinType,
+  isElementaryDegreeClass,
+  ELEMENTARY_BULLETIN_CHANGE_EVENT,
+  type ElementaryBulletinType,
+} from '../../utils/elementaryBulletinConfig';
 
 const uuid = () => {
   if (typeof window !== 'undefined' && (window as any).crypto?.randomUUID) {
@@ -296,6 +305,23 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
   const [bulletinModalOpen, setBulletinModalOpen] = useState(false);
   const [epreuvesModalOpen, setEpreuvesModalOpen] = useState(false);
   const [selectedStudentForBulletin, setSelectedStudentForBulletin] = useState<Eleve | null>(null);
+  const [elementaryBulletinType, setElementaryBulletinTypeState] = useState<ElementaryBulletinType>(() =>
+    getElementaryBulletinType()
+  );
+
+  useEffect(() => {
+    void loadElementaryBulletinType().then(setElementaryBulletinTypeState);
+    const onTypeChange = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (detail === 'STANDARD' || detail === 'ENSEIGNEMENT_SPECIAL') {
+        setElementaryBulletinTypeState(detail);
+      } else {
+        setElementaryBulletinTypeState(getElementaryBulletinType());
+      }
+    };
+    window.addEventListener(ELEMENTARY_BULLETIN_CHANGE_EVENT, onTypeChange);
+    return () => window.removeEventListener(ELEMENTARY_BULLETIN_CHANGE_EVENT, onTypeChange);
+  }, []);
 
   // Gestion des espaces et Plein Écran (Focus Mode)
   const [isFilterCollapsed, setIsFilterCollapsed] = useState<boolean>(false);
@@ -2811,6 +2837,47 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
               </div>
             </div>
 
+            {currentClassObj && isElementaryDegreeClass(currentClassObj.nom, currentClassObj.cycleId) && (
+              <div
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2 border"
+                style={{ background: 'var(--bg-sunken)', borderColor: 'var(--border)' }}
+              >
+                <div className="text-[11px] font-bold" style={{ color: 'var(--text-primary)' }}>
+                  Format de bulletin Degré Élémentaire ({currentClassObj.nom}) :
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setElementaryBulletinTypeState('STANDARD');
+                      void setElementaryBulletinType('STANDARD');
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-bold border transition-colors cursor-pointer ${
+                      elementaryBulletinType === 'STANDARD'
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'text-slate-600 dark:text-slate-300 border-slate-500/30 hover:bg-slate-500/10'
+                    }`}
+                  >
+                    Standard (IGE/P.S/004)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setElementaryBulletinTypeState('ENSEIGNEMENT_SPECIAL');
+                      void setElementaryBulletinType('ENSEIGNEMENT_SPECIAL');
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-bold border transition-colors cursor-pointer ${
+                      elementaryBulletinType === 'ENSEIGNEMENT_SPECIAL'
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'text-slate-600 dark:text-slate-300 border-slate-500/30 hover:bg-slate-500/10'
+                    }`}
+                  >
+                    Enseignement Spécial (IGE/P.S/001)
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {[
                 { label: 'Élèves', value: bulletinStats.total, icon: Users, tone: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400' },
@@ -3052,16 +3119,39 @@ export const GradesManager: React.FC<GradesManagerProps> = ({ activeSchoolYear }
         />
       )}
 
-      {/* MODALE BULLETIN CTBE / EPST RDC */}
-      {bulletinModalOpen && selectedStudentForBulletin && (
-        <BulletinCTBEModal
-          isOpen={bulletinModalOpen}
-          onClose={() => setBulletinModalOpen(false)}
-          student={selectedStudentForBulletin}
-          studentsList={activeTab === 'bulletins' ? filteredBulletinRows.map(r => r.student) : filteredStudents}
-          onSelectStudent={(st) => setSelectedStudentForBulletin(st)}
-        />
-      )}
+      {/* MODALE BULLETIN CTBE / EPST RDC OU ENSEIGNEMENT SPÉCIAL (IGE/P.S/001) */}
+      {bulletinModalOpen && selectedStudentForBulletin && (() => {
+        const studentClass = classes.find((c) => c.id === selectedStudentForBulletin.classId) || currentClassObj;
+        const useSpecialElementary =
+          elementaryBulletinType === 'ENSEIGNEMENT_SPECIAL' &&
+          isElementaryDegreeClass(studentClass?.nom, studentClass?.cycleId);
+
+        if (useSpecialElementary) {
+          return (
+            <BulletinElementaireSpecialModal
+              isOpen={bulletinModalOpen}
+              onClose={() => setBulletinModalOpen(false)}
+              student={selectedStudentForBulletin}
+              studentsList={activeTab === 'bulletins' ? filteredBulletinRows.map(r => r.student) : filteredStudents}
+              onSelectStudent={(st) => setSelectedStudentForBulletin(st)}
+              onSwitchToStandard={() => {
+                setElementaryBulletinTypeState('STANDARD');
+                void setElementaryBulletinType('STANDARD');
+              }}
+            />
+          );
+        }
+
+        return (
+          <BulletinCTBEModal
+            isOpen={bulletinModalOpen}
+            onClose={() => setBulletinModalOpen(false)}
+            student={selectedStudentForBulletin}
+            studentsList={activeTab === 'bulletins' ? filteredBulletinRows.map(r => r.student) : filteredStudents}
+            onSelectStudent={(st) => setSelectedStudentForBulletin(st)}
+          />
+        );
+      })()}
     </div>
   );
 };
