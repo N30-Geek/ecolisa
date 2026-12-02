@@ -2264,22 +2264,31 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                     const FONT_SERIF = '"Times New Roman", Times, Georgia, serif';
                     const FONT_GOTHIC = FONT_AGENCY;
 
-                    // Styles de cellules spécifiques
+                    // Styles de cellules spécifiques (confinement strict anti-débordement + rendu fidèle au modèle officiel)
                     const cellP: React.CSSProperties = {
                       border: bd,
                       padding: '1px 1px',
                       textAlign: 'center',
-                      fontSize: '8px',
+                      fontSize: '7.8px',
                       fontFamily: FONT_SERIF,
                       lineHeight: 1.1,
-                      height: '13px',
+                      height: '13.5px',
+                      background: 'transparent',
+                      overflow: 'hidden',
+                      whiteSpace: 'nowrap',
+                      textOverflow: 'clip',
+                      boxSizing: 'border-box',
+                      maxWidth: 0,
+                      fontVariantNumeric: 'tabular-nums',
                     };
                     const cellPLeft: React.CSSProperties = {
                       ...cellP,
                       textAlign: 'left',
                       paddingLeft: '4px',
-                      fontSize: '8px',
+                      paddingRight: '2px',
+                      fontSize: '7.8px',
                       fontFamily: FONT_SERIF,
+                      textOverflow: 'ellipsis',
                     };
                     const cellPBold: React.CSSProperties = {
                       ...cellP,
@@ -2287,14 +2296,29 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                     };
                     const cellPMax: React.CSSProperties = {
                       ...cellP,
-                      fontWeight: 900,
-                      fontFamily: FONT_AGENCY,
+                      fontWeight: 400,
+                      fontFamily: FONT_SERIF,
                     };
                     const cellPSubTotal: React.CSSProperties = {
                       ...cellP,
-                      fontWeight: 900,
-                      fontFamily: FONT_AGENCY,
-                      background: '#f8fafc',
+                      fontWeight: 700,
+                      fontFamily: FONT_SERIF,
+                      background: 'transparent',
+                    };
+                    const cellPct: React.CSSProperties = {
+                      ...cellP,
+                      fontWeight: 700,
+                      fontSize: '6.7px',
+                      letterSpacing: '-0.3px',
+                      padding: '0 0.5px',
+                      height: '15px',
+                    };
+                    const cellEval: React.CSSProperties = {
+                      ...cellP,
+                      fontSize: '7.2px',
+                      letterSpacing: '-0.2px',
+                      padding: '0 0.5px',
+                      height: '15px',
                     };
                     const cellHeaderGothic: React.CSSProperties = {
                       ...cellP,
@@ -2305,6 +2329,46 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                       background: '#ffffff',
                       padding: '1px 0',
                       lineHeight: 1.05,
+                    };
+
+                    // Formateurs compacts anti-débordement pour les cellules du bulletin
+                    const formatScoreCell = (val: number | undefined | null): string => {
+                      if (val === undefined || val === null || isNaN(val)) return '';
+                      const rounded = Math.round(val * 10) / 10;
+                      return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+                    };
+
+                    const formatPctCell = (val: number | null): string => {
+                      if (val === null || val === undefined || isNaN(val)) return '';
+                      const rounded = Math.round(val * 10) / 10;
+                      return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}%`;
+                    };
+
+                    const formatMentionCode = (val: string | undefined | null): string => {
+                      if (!val) return '';
+                      const clean = String(val).trim();
+                      if (clean.length <= 3) return clean;
+                      const low = clean.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                      if (low.includes('excel')) return 'E';
+                      if (low.includes('tres bien') || low === 'tb') return 'TB';
+                      if (low.includes('assez bien') || low === 'ab') return 'AB';
+                      if (low.includes('bien')) return 'B';
+                      if (low.includes('mediocre')) return 'M';
+                      if (low.includes('mauvais')) return 'Ma';
+                      return clean.slice(0, 3);
+                    };
+
+                    const renderBranchLabel = (label: string) => {
+                      if (label.endsWith('(1)')) {
+                        const base = label.slice(0, -3).trimEnd();
+                        return (
+                          <>
+                            {base}{' '}
+                            <sup style={{ fontSize: '5.8px' }}>(1)</sup>
+                          </>
+                        );
+                      }
+                      return label;
                     };
 
                     // Helper pour colorer en rouge (#dc2626) les points / pourcentages en échec (< 50%)
@@ -2321,63 +2385,66 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
 
                     const renderPrimaryRow = (r: (typeof branchRows)[0]) => (
                       <tr key={r.key}>
-                        <td style={cellPLeft}>{r.nom}</td>
+                        <td style={cellPLeft} title={r.nom}>{renderBranchLabel(r.nom)}</td>
                         <td style={cellPMax}>{r.maxPer}</td>
-                        <td style={getScoreStyle(r.p1, r.maxPer, cellP)}>{r.p1 ?? ''}</td>
-                        <td style={getScoreStyle(r.p2, r.maxPer, cellP)}>{r.p2 ?? ''}</td>
+                        <td style={getScoreStyle(r.p1, r.maxPer, cellP)}>{formatScoreCell(r.p1)}</td>
+                        <td style={getScoreStyle(r.p2, r.maxPer, cellP)}>{formatScoreCell(r.p2)}</td>
                         <td style={cellPMax}>{r.maxEx}</td>
-                        <td style={getScoreStyle(r.ex1, r.maxEx, cellP)}>{r.ex1 ?? ''}</td>
+                        <td style={getScoreStyle(r.ex1, r.maxEx, cellP)}>{formatScoreCell(r.ex1)}</td>
                         <td style={cellPMax}>{r.maxTrim}</td>
-                        <td style={getScoreStyle(r.ptsTrim1, r.maxTrim, cellPBold)}>{r.ptsTrim1 ?? ''}</td>
-                        <td style={getScoreStyle(r.p3, r.maxPer, cellP)}>{r.p3 ?? ''}</td>
-                        <td style={getScoreStyle(r.p4, r.maxPer, cellP)}>{r.p4 ?? ''}</td>
+                        <td style={getScoreStyle(r.ptsTrim1, r.maxTrim, cellPBold)}>{formatScoreCell(r.ptsTrim1)}</td>
+                        <td style={getScoreStyle(r.p3, r.maxPer, cellP)}>{formatScoreCell(r.p3)}</td>
+                        <td style={getScoreStyle(r.p4, r.maxPer, cellP)}>{formatScoreCell(r.p4)}</td>
                         <td style={cellPMax}>{r.maxEx}</td>
-                        <td style={getScoreStyle(r.ex2, r.maxEx, cellP)}>{r.ex2 ?? ''}</td>
+                        <td style={getScoreStyle(r.ex2, r.maxEx, cellP)}>{formatScoreCell(r.ex2)}</td>
                         <td style={cellPMax}>{r.maxTrim}</td>
-                        <td style={getScoreStyle(r.ptsTrim2, r.maxTrim, cellPBold)}>{r.ptsTrim2 ?? ''}</td>
-                        <td style={getScoreStyle(r.p5, r.maxPer, cellP)}>{r.p5 ?? ''}</td>
-                        <td style={getScoreStyle(r.p6, r.maxPer, cellP)}>{r.p6 ?? ''}</td>
+                        <td style={getScoreStyle(r.ptsTrim2, r.maxTrim, cellPBold)}>{formatScoreCell(r.ptsTrim2)}</td>
+                        <td style={getScoreStyle(r.p5, r.maxPer, cellP)}>{formatScoreCell(r.p5)}</td>
+                        <td style={getScoreStyle(r.p6, r.maxPer, cellP)}>{formatScoreCell(r.p6)}</td>
                         <td style={cellPMax}>{r.maxEx}</td>
-                        <td style={getScoreStyle(r.ex3, r.maxEx, cellP)}>{r.ex3 ?? ''}</td>
+                        <td style={getScoreStyle(r.ex3, r.maxEx, cellP)}>{formatScoreCell(r.ex3)}</td>
                         <td style={cellPMax}>{r.maxTrim}</td>
-                        <td style={getScoreStyle(r.ptsTrim3, r.maxTrim, cellPBold)}>{r.ptsTrim3 ?? ''}</td>
+                        <td style={getScoreStyle(r.ptsTrim3, r.maxTrim, cellPBold)}>{formatScoreCell(r.ptsTrim3)}</td>
                         <td style={cellPMax}>{r.maxAnnuel}</td>
-                        <td style={getScoreStyle(r.ptsTotal, r.maxAnnuel, cellPBold)}>{r.ptsTotal ?? ''}</td>
+                        <td style={getScoreStyle(r.ptsTotal, r.maxAnnuel, cellPBold)}>{formatScoreCell(r.ptsTotal)}</td>
                       </tr>
                     );
 
                     const renderSubTotalRow = (label: string, sub: typeof subLanguesCongolaises) => (
-                      <tr style={{ background: '#f8fafc' }}>
-                        <td style={{ ...cellPLeft, fontWeight: 900 }}>{label}</td>
+                      <tr style={{ background: 'transparent' }}>
+                        <td style={{ ...cellPLeft, fontWeight: 700 }}>{label}</td>
                         <td style={cellPSubTotal}>{sub.maxPer}</td>
-                        <td style={getScoreStyle(sub.p1, sub.maxPer, cellPSubTotal)}>{sub.p1 ?? ''}</td>
-                        <td style={getScoreStyle(sub.p2, sub.maxPer, cellPSubTotal)}>{sub.p2 ?? ''}</td>
+                        <td style={getScoreStyle(sub.p1, sub.maxPer, cellPSubTotal)}>{formatScoreCell(sub.p1)}</td>
+                        <td style={getScoreStyle(sub.p2, sub.maxPer, cellPSubTotal)}>{formatScoreCell(sub.p2)}</td>
                         <td style={cellPSubTotal}>{sub.maxEx}</td>
-                        <td style={getScoreStyle(sub.ex1, sub.maxEx, cellPSubTotal)}>{sub.ex1 ?? ''}</td>
+                        <td style={getScoreStyle(sub.ex1, sub.maxEx, cellPSubTotal)}>{formatScoreCell(sub.ex1)}</td>
                         <td style={cellPSubTotal}>{sub.maxTrim}</td>
-                        <td style={getScoreStyle(sub.ptsTrim1, sub.maxTrim, { ...cellPSubTotal, fontWeight: 900 })}>{sub.ptsTrim1 ?? ''}</td>
-                        <td style={getScoreStyle(sub.p3, sub.maxPer, cellPSubTotal)}>{sub.p3 ?? ''}</td>
-                        <td style={getScoreStyle(sub.p4, sub.maxPer, cellPSubTotal)}>{sub.p4 ?? ''}</td>
+                        <td style={getScoreStyle(sub.ptsTrim1, sub.maxTrim, { ...cellPSubTotal, fontWeight: 900 })}>{formatScoreCell(sub.ptsTrim1)}</td>
+                        <td style={getScoreStyle(sub.p3, sub.maxPer, cellPSubTotal)}>{formatScoreCell(sub.p3)}</td>
+                        <td style={getScoreStyle(sub.p4, sub.maxPer, cellPSubTotal)}>{formatScoreCell(sub.p4)}</td>
                         <td style={cellPSubTotal}>{sub.maxEx}</td>
-                        <td style={getScoreStyle(sub.ex2, sub.maxEx, cellPSubTotal)}>{sub.ex2 ?? ''}</td>
+                        <td style={getScoreStyle(sub.ex2, sub.maxEx, cellPSubTotal)}>{formatScoreCell(sub.ex2)}</td>
                         <td style={cellPSubTotal}>{sub.maxTrim}</td>
-                        <td style={getScoreStyle(sub.ptsTrim2, sub.maxTrim, { ...cellPSubTotal, fontWeight: 900 })}>{sub.ptsTrim2 ?? ''}</td>
-                        <td style={getScoreStyle(sub.p5, sub.maxPer, cellPSubTotal)}>{sub.p5 ?? ''}</td>
-                        <td style={getScoreStyle(sub.p6, sub.maxPer, cellPSubTotal)}>{sub.p6 ?? ''}</td>
+                        <td style={getScoreStyle(sub.ptsTrim2, sub.maxTrim, { ...cellPSubTotal, fontWeight: 900 })}>{formatScoreCell(sub.ptsTrim2)}</td>
+                        <td style={getScoreStyle(sub.p5, sub.maxPer, cellPSubTotal)}>{formatScoreCell(sub.p5)}</td>
+                        <td style={getScoreStyle(sub.p6, sub.maxPer, cellPSubTotal)}>{formatScoreCell(sub.p6)}</td>
                         <td style={cellPSubTotal}>{sub.maxEx}</td>
-                        <td style={getScoreStyle(sub.ex3, sub.maxEx, cellPSubTotal)}>{sub.ex3 ?? ''}</td>
+                        <td style={getScoreStyle(sub.ex3, sub.maxEx, cellPSubTotal)}>{formatScoreCell(sub.ex3)}</td>
                         <td style={cellPSubTotal}>{sub.maxTrim}</td>
-                        <td style={getScoreStyle(sub.ptsTrim3, sub.maxTrim, { ...cellPSubTotal, fontWeight: 900 })}>{sub.ptsTrim3 ?? ''}</td>
+                        <td style={getScoreStyle(sub.ptsTrim3, sub.maxTrim, { ...cellPSubTotal, fontWeight: 900 })}>{formatScoreCell(sub.ptsTrim3)}</td>
                         <td style={cellPSubTotal}>{sub.maxAnnuel}</td>
-                        <td style={getScoreStyle(sub.ptsTotal, sub.maxAnnuel, { ...cellPSubTotal, fontWeight: 900 })}>{sub.ptsTotal ?? ''}</td>
+                        <td style={getScoreStyle(sub.ptsTotal, sub.maxAnnuel, { ...cellPSubTotal, fontWeight: 900 })}>{formatScoreCell(sub.ptsTotal)}</td>
                       </tr>
                     );
 
-                    // Hachures officielles noir et blanc vertical (lignes d'évaluation)
+                    // Hachures officielles noir et blanc vertical encadrées (exactement conformes au modèle officiel)
                     const hatchedStyle: React.CSSProperties = {
                       border: bd,
-                      background: 'repeating-linear-gradient(90deg, #000000 0px, #000000 1.5px, #ffffff 1.5px, #ffffff 3.5px)',
-                      padding: 0,
+                      padding: '2px 2px',
+                      backgroundColor: '#ffffff',
+                      backgroundImage: 'repeating-linear-gradient(90deg, #000000 0px, #000000 1.6px, #ffffff 1.6px, #ffffff 3.2px)',
+                      backgroundClip: 'content-box',
+                      boxSizing: 'border-box',
                     };
 
                     // Décision délibération
@@ -2628,32 +2695,32 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
 
                           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', position: 'relative', zIndex: 1 }}>
                             <colgroup>
-                              <col style={{ width: '25%' }} />  {/* Branches */}
-                              {/* PREMIER TRIMESTRE (7 cols) */}
-                              <col style={{ width: '3.8%' }} /> {/* MAX per */}
+                              <col style={{ width: '21.0%' }} />  {/* Branches */}
+                              {/* PREMIER TRIMESTRE (7 cols = 25.9%) */}
+                              <col style={{ width: '3.6%' }} /> {/* MAX per */}
                               <col style={{ width: '3.5%' }} /> {/* 1ère P. */}
                               <col style={{ width: '3.5%' }} /> {/* 2e P. */}
                               <col style={{ width: '3.6%' }} /> {/* MAX EX */}
-                              <col style={{ width: '3.8%' }} /> {/* PTS OBT. */}
-                              <col style={{ width: '4.2%' }} /> {/* MAX TRIM. */}
-                              <col style={{ width: '4.2%' }} /> {/* PTS OBT. */}
-                              {/* DEUXIEME TRIMESTRE (6 cols) */}
+                              <col style={{ width: '3.7%' }} /> {/* PTS OBT. */}
+                              <col style={{ width: '4.0%' }} /> {/* MAX TRIM. */}
+                              <col style={{ width: '4.0%' }} /> {/* PTS OBT. */}
+                              {/* DEUXIEME TRIMESTRE (6 cols = 22.3%) */}
                               <col style={{ width: '3.5%' }} /> {/* 3e P. */}
                               <col style={{ width: '3.5%' }} /> {/* 4e P. */}
                               <col style={{ width: '3.6%' }} /> {/* MAX EX */}
-                              <col style={{ width: '3.8%' }} /> {/* PTS OBT. */}
-                              <col style={{ width: '4.2%' }} /> {/* MAX TRIM. */}
-                              <col style={{ width: '4.2%' }} /> {/* PTS OBT. */}
-                              {/* TROISIEME TRIMESTRE (6 cols) */}
+                              <col style={{ width: '3.7%' }} /> {/* PTS OBT. */}
+                              <col style={{ width: '4.0%' }} /> {/* MAX TRIM. */}
+                              <col style={{ width: '4.0%' }} /> {/* PTS OBT. */}
+                              {/* TROISIEME TRIMESTRE (6 cols = 22.3%) */}
                               <col style={{ width: '3.5%' }} /> {/* 5e P. */}
                               <col style={{ width: '3.5%' }} /> {/* 6e P. */}
                               <col style={{ width: '3.6%' }} /> {/* MAX EX */}
-                              <col style={{ width: '3.8%' }} /> {/* PTS OBT. */}
-                              <col style={{ width: '4.2%' }} /> {/* MAX TRIM. */}
-                              <col style={{ width: '4.2%' }} /> {/* PTS OBT. */}
-                              {/* TOTAL (2 cols) */}
+                              <col style={{ width: '3.7%' }} /> {/* PTS OBT. */}
+                              <col style={{ width: '4.0%' }} /> {/* MAX TRIM. */}
+                              <col style={{ width: '4.0%' }} /> {/* PTS OBT. */}
+                              {/* TOTAL (2 cols = 8.5%) */}
                               <col style={{ width: '4.2%' }} /> {/* MAX. */}
-                              <col style={{ width: '4.8%' }} /> {/* PTS OBT. */}
+                              <col style={{ width: '4.3%' }} /> {/* PTS OBT. */}
                             </colgroup>
                             <thead>
                               {/* LIGNE 1 D'EN-TÊTE : TRIMESTRES (STYLE OFFICIEL VERSION B) */}
@@ -2690,7 +2757,7 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                                 <th style={cellHeaderGothic}>6<sup>e</sup>P.</th>
                                 <th style={cellHeaderGothic}>MAX<br />EX.</th>
                                 <th style={cellHeaderGothic}>PTS<br />OBT.</th>
-                                <th style={cellHeaderGothic}>MAX.<br />EX.</th>
+                                <th style={cellHeaderGothic}>MAX.<br />TRIM.</th>
                                 <th style={cellHeaderGothic}>PTS<br />OBT.</th>
                                 {/* Total */}
                                 <th style={cellHeaderGothic}>MAX.</th>
@@ -2779,26 +2846,26 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                                     <div>LANGUES CONGOLAISES</div>
                                   </td>
                                   <td style={{ ...cellPMax, height: '20px' }}>{r.maxPer}</td>
-                                  <td style={getScoreStyle(r.p1, r.maxPer, { ...cellP, height: '20px' })}>{r.p1 ?? ''}</td>
-                                  <td style={getScoreStyle(r.p2, r.maxPer, { ...cellP, height: '20px' })}>{r.p2 ?? ''}</td>
+                                  <td style={getScoreStyle(r.p1, r.maxPer, { ...cellP, height: '20px' })}>{formatScoreCell(r.p1)}</td>
+                                  <td style={getScoreStyle(r.p2, r.maxPer, { ...cellP, height: '20px' })}>{formatScoreCell(r.p2)}</td>
                                   <td style={{ ...cellPMax, height: '20px' }}>{r.maxEx}</td>
-                                  <td style={getScoreStyle(r.ex1, r.maxEx, { ...cellP, height: '20px' })}>{r.ex1 ?? ''}</td>
+                                  <td style={getScoreStyle(r.ex1, r.maxEx, { ...cellP, height: '20px' })}>{formatScoreCell(r.ex1)}</td>
                                   <td style={{ ...cellPMax, height: '20px' }}>{r.maxTrim}</td>
-                                  <td style={getScoreStyle(r.ptsTrim1, r.maxTrim, { ...cellPBold, height: '20px' })}>{r.ptsTrim1 ?? ''}</td>
-                                  <td style={getScoreStyle(r.p3, r.maxPer, { ...cellP, height: '20px' })}>{r.p3 ?? ''}</td>
-                                  <td style={getScoreStyle(r.p4, r.maxPer, { ...cellP, height: '20px' })}>{r.p4 ?? ''}</td>
+                                  <td style={getScoreStyle(r.ptsTrim1, r.maxTrim, { ...cellPBold, height: '20px' })}>{formatScoreCell(r.ptsTrim1)}</td>
+                                  <td style={getScoreStyle(r.p3, r.maxPer, { ...cellP, height: '20px' })}>{formatScoreCell(r.p3)}</td>
+                                  <td style={getScoreStyle(r.p4, r.maxPer, { ...cellP, height: '20px' })}>{formatScoreCell(r.p4)}</td>
                                   <td style={{ ...cellPMax, height: '20px' }}>{r.maxEx}</td>
-                                  <td style={getScoreStyle(r.ex2, r.maxEx, { ...cellP, height: '20px' })}>{r.ex2 ?? ''}</td>
+                                  <td style={getScoreStyle(r.ex2, r.maxEx, { ...cellP, height: '20px' })}>{formatScoreCell(r.ex2)}</td>
                                   <td style={{ ...cellPMax, height: '20px' }}>{r.maxTrim}</td>
-                                  <td style={getScoreStyle(r.ptsTrim2, r.maxTrim, { ...cellPBold, height: '20px' })}>{r.ptsTrim2 ?? ''}</td>
-                                  <td style={getScoreStyle(r.p5, r.maxPer, { ...cellP, height: '20px' })}>{r.p5 ?? ''}</td>
-                                  <td style={getScoreStyle(r.p6, r.maxPer, { ...cellP, height: '20px' })}>{r.p6 ?? ''}</td>
+                                  <td style={getScoreStyle(r.ptsTrim2, r.maxTrim, { ...cellPBold, height: '20px' })}>{formatScoreCell(r.ptsTrim2)}</td>
+                                  <td style={getScoreStyle(r.p5, r.maxPer, { ...cellP, height: '20px' })}>{formatScoreCell(r.p5)}</td>
+                                  <td style={getScoreStyle(r.p6, r.maxPer, { ...cellP, height: '20px' })}>{formatScoreCell(r.p6)}</td>
                                   <td style={{ ...cellPMax, height: '20px' }}>{r.maxEx}</td>
-                                  <td style={getScoreStyle(r.ex3, r.maxEx, { ...cellP, height: '20px' })}>{r.ex3 ?? ''}</td>
+                                  <td style={getScoreStyle(r.ex3, r.maxEx, { ...cellP, height: '20px' })}>{formatScoreCell(r.ex3)}</td>
                                   <td style={{ ...cellPMax, height: '20px' }}>{r.maxTrim}</td>
-                                  <td style={getScoreStyle(r.ptsTrim3, r.maxTrim, { ...cellPBold, height: '20px' })}>{r.ptsTrim3 ?? ''}</td>
+                                  <td style={getScoreStyle(r.ptsTrim3, r.maxTrim, { ...cellPBold, height: '20px' })}>{formatScoreCell(r.ptsTrim3)}</td>
                                   <td style={{ ...cellPMax, height: '20px' }}>{r.maxAnnuel}</td>
-                                  <td style={getScoreStyle(r.ptsTotal, r.maxAnnuel, { ...cellPBold, height: '20px' })}>{r.ptsTotal ?? ''}</td>
+                                  <td style={getScoreStyle(r.ptsTotal, r.maxAnnuel, { ...cellPBold, height: '20px' })}>{formatScoreCell(r.ptsTotal)}</td>
                                 </tr>
                               );
                             })()}
@@ -2922,8 +2989,8 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                             {renderSubTotalRow('Sous-total', subArts)}
 
                             {/* ── 5. DOMAINE DU DÉVELOPPEMENT PERSONNEL ───────────────────────── */}
-                            <tr style={{ background: '#ffffff', fontWeight: 900, textAlign: 'center', height: '14px' }}>
-                              <td colSpan={22} style={{ border: bd, padding: '1px 0', letterSpacing: '0.4px', fontFamily: FONT_SERIF, fontWeight: 900, fontSize: '9px', color: '#000000', height: '14px' }}>
+                            <tr style={{ background: 'transparent', fontWeight: 900, textAlign: 'center', height: '14px' }}>
+                              <td colSpan={22} style={{ border: bd, borderBottom: bdHeavy, padding: '1px 0', letterSpacing: '0.4px', fontFamily: FONT_SERIF, fontWeight: 900, fontSize: '9px', color: '#000000', height: '14px', background: 'transparent' }}>
                                 DOMAINE DU DEVELOPPEMENT PERSONNEL
                               </td>
                             </tr>
@@ -2934,171 +3001,171 @@ export const BulletinCTBEModal: React.FC<BulletinCTBEModalProps> = ({
                             {renderSubTotalRow('Sous-total', subDevPerso)}
 
                             {/* ── MAXIMA GÉNÉRAUX ────────────────────────────────────────────── */}
-                            <tr style={{ background: '#f1f5f9', fontWeight: 900 }}>
-                              <td style={{ ...cellPLeft, fontWeight: 900 }}>Maxima généraux</td>
-                              <td style={cellPSubTotal}>{globalTotals.maxPer}</td>
-                              <td style={getScoreStyle(globalTotals.p1, globalTotals.maxPer, cellPSubTotal)}>{globalTotals.p1 ?? ''}</td>
-                              <td style={getScoreStyle(globalTotals.p2, globalTotals.maxPer, cellPSubTotal)}>{globalTotals.p2 ?? ''}</td>
-                              <td style={cellPSubTotal}>{globalTotals.maxEx}</td>
-                              <td style={getScoreStyle(globalTotals.ex1, globalTotals.maxEx, cellPSubTotal)}>{globalTotals.ex1 ?? ''}</td>
-                              <td style={cellPSubTotal}>{globalTotals.maxTrim}</td>
-                              <td style={getScoreStyle(globalTotals.ptsTrim1, globalTotals.maxTrim, { ...cellPSubTotal, fontWeight: 900 })}>{globalTotals.ptsTrim1 ?? ''}</td>
-                              <td style={getScoreStyle(globalTotals.p3, globalTotals.maxPer, cellPSubTotal)}>{globalTotals.p3 ?? ''}</td>
-                              <td style={getScoreStyle(globalTotals.p4, globalTotals.maxPer, cellPSubTotal)}>{globalTotals.p4 ?? ''}</td>
-                              <td style={cellPSubTotal}>{globalTotals.maxEx}</td>
-                              <td style={getScoreStyle(globalTotals.ex2, globalTotals.maxEx, cellPSubTotal)}>{globalTotals.ex2 ?? ''}</td>
-                              <td style={cellPSubTotal}>{globalTotals.maxTrim}</td>
-                              <td style={getScoreStyle(globalTotals.ptsTrim2, globalTotals.maxTrim, { ...cellPSubTotal, fontWeight: 900 })}>{globalTotals.ptsTrim2 ?? ''}</td>
-                              <td style={getScoreStyle(globalTotals.p5, globalTotals.maxPer, cellPSubTotal)}>{globalTotals.p5 ?? ''}</td>
-                              <td style={getScoreStyle(globalTotals.p6, globalTotals.maxPer, cellPSubTotal)}>{globalTotals.p6 ?? ''}</td>
-                              <td style={cellPSubTotal}>{globalTotals.maxEx}</td>
-                              <td style={getScoreStyle(globalTotals.ex3, globalTotals.maxEx, cellPSubTotal)}>{globalTotals.ex3 ?? ''}</td>
-                              <td style={cellPSubTotal}>{globalTotals.maxTrim}</td>
-                              <td style={getScoreStyle(globalTotals.ptsTrim3, globalTotals.maxTrim, { ...cellPSubTotal, fontWeight: 900 })}>{globalTotals.ptsTrim3 ?? ''}</td>
-                              <td style={cellPSubTotal}>{globalTotals.maxAnnuel}</td>
-                              <td style={getScoreStyle(globalTotals.ptsTotal, globalTotals.maxAnnuel, { ...cellPSubTotal, fontWeight: 900 })}>{globalTotals.ptsTotal ?? ''}</td>
+                            <tr style={{ background: 'transparent', fontWeight: 900, height: '15px' }}>
+                              <td style={{ ...cellPLeft, fontWeight: 900, fontSize: '8.2px', height: '15px' }}>Maxima généraux</td>
+                              <td style={{ ...cellPSubTotal, fontWeight: 900, height: '15px' }}>{globalTotals.maxPer}</td>
+                              <td style={getScoreStyle(globalTotals.p1, globalTotals.maxPer, { ...cellPSubTotal, height: '15px' })}>{formatScoreCell(globalTotals.p1)}</td>
+                              <td style={getScoreStyle(globalTotals.p2, globalTotals.maxPer, { ...cellPSubTotal, height: '15px' })}>{formatScoreCell(globalTotals.p2)}</td>
+                              <td style={{ ...cellPSubTotal, fontWeight: 900, height: '15px' }}>{globalTotals.maxEx}</td>
+                              <td style={getScoreStyle(globalTotals.ex1, globalTotals.maxEx, { ...cellPSubTotal, height: '15px' })}>{formatScoreCell(globalTotals.ex1)}</td>
+                              <td style={{ ...cellPSubTotal, fontWeight: 900, height: '15px' }}>{globalTotals.maxTrim}</td>
+                              <td style={getScoreStyle(globalTotals.ptsTrim1, globalTotals.maxTrim, { ...cellPSubTotal, fontWeight: 900, height: '15px' })}>{formatScoreCell(globalTotals.ptsTrim1)}</td>
+                              <td style={getScoreStyle(globalTotals.p3, globalTotals.maxPer, { ...cellPSubTotal, height: '15px' })}>{formatScoreCell(globalTotals.p3)}</td>
+                              <td style={getScoreStyle(globalTotals.p4, globalTotals.maxPer, { ...cellPSubTotal, height: '15px' })}>{formatScoreCell(globalTotals.p4)}</td>
+                              <td style={{ ...cellPSubTotal, fontWeight: 900, height: '15px' }}>{globalTotals.maxEx}</td>
+                              <td style={getScoreStyle(globalTotals.ex2, globalTotals.maxEx, { ...cellPSubTotal, height: '15px' })}>{formatScoreCell(globalTotals.ex2)}</td>
+                              <td style={{ ...cellPSubTotal, fontWeight: 900, height: '15px' }}>{globalTotals.maxTrim}</td>
+                              <td style={getScoreStyle(globalTotals.ptsTrim2, globalTotals.maxTrim, { ...cellPSubTotal, fontWeight: 900, height: '15px' })}>{formatScoreCell(globalTotals.ptsTrim2)}</td>
+                              <td style={getScoreStyle(globalTotals.p5, globalTotals.maxPer, { ...cellPSubTotal, height: '15px' })}>{formatScoreCell(globalTotals.p5)}</td>
+                              <td style={getScoreStyle(globalTotals.p6, globalTotals.maxPer, { ...cellPSubTotal, height: '15px' })}>{formatScoreCell(globalTotals.p6)}</td>
+                              <td style={{ ...cellPSubTotal, fontWeight: 900, height: '15px' }}>{globalTotals.maxEx}</td>
+                              <td style={getScoreStyle(globalTotals.ex3, globalTotals.maxEx, { ...cellPSubTotal, height: '15px' })}>{formatScoreCell(globalTotals.ex3)}</td>
+                              <td style={{ ...cellPSubTotal, fontWeight: 900, height: '15px' }}>{globalTotals.maxTrim}</td>
+                              <td style={getScoreStyle(globalTotals.ptsTrim3, globalTotals.maxTrim, { ...cellPSubTotal, fontWeight: 900, height: '15px' })}>{formatScoreCell(globalTotals.ptsTrim3)}</td>
+                              <td style={{ ...cellPSubTotal, fontWeight: 900, height: '15px' }}>{globalTotals.maxAnnuel}</td>
+                              <td style={getScoreStyle(globalTotals.ptsTotal, globalTotals.maxAnnuel, { ...cellPSubTotal, fontWeight: 900, height: '15px' })}>{formatScoreCell(globalTotals.ptsTotal)}</td>
                             </tr>
 
-                            {/* ── LIGNES D'ÉVALUATION & CONDUITE (HACHURES VERTICALES UNIFIÉES SANS QUADRILLAGE) ── */}
+                            {/* ── LIGNES D'ÉVALUATION & CONDUITE (HACHURES VERTICALES ENCADRÉES CONFORMES AU MODÈLE) ── */}
                             {/* 1. POURCENTAGE */}
-                            <tr>
-                              <td style={{ ...cellPLeft, fontWeight: 900 }}>POURCENTAGE</td>
+                            <tr style={{ height: '15px' }}>
+                              <td style={{ ...cellPLeft, fontWeight: 900, fontSize: '7.4px', height: '15px' }}>POURCENTAGE</td>
                               <td rowSpan={7} style={hatchedStyle} />
-                              <td style={getScoreStyle(pct.p1, 100, cellPBold, true)}>{pct.p1 !== null ? `${pct.p1}%` : ''}</td>
-                              <td style={getScoreStyle(pct.p2, 100, cellPBold, true)}>{pct.p2 !== null ? `${pct.p2}%` : ''}</td>
+                              <td style={getScoreStyle(pct.p1, 100, cellPct, true)}>{formatPctCell(pct.p1)}</td>
+                              <td style={getScoreStyle(pct.p2, 100, cellPct, true)}>{formatPctCell(pct.p2)}</td>
                               <td rowSpan={7} style={hatchedStyle} />
-                              <td style={getScoreStyle(pct.ex1, 100, cellPBold, true)}>{pct.ex1 !== null ? `${pct.ex1}%` : ''}</td>
+                              <td style={getScoreStyle(pct.ex1, 100, cellPct, true)}>{formatPctCell(pct.ex1)}</td>
                               <td rowSpan={7} style={hatchedStyle} />
-                              <td style={getScoreStyle(pct.trim1, 100, { ...cellPBold, fontWeight: 900 }, true)}>{pct.trim1 !== null ? `${pct.trim1}%` : ''}</td>
-                              <td style={getScoreStyle(pct.p3, 100, cellPBold, true)}>{pct.p3 !== null ? `${pct.p3}%` : ''}</td>
-                              <td style={getScoreStyle(pct.p4, 100, cellPBold, true)}>{pct.p4 !== null ? `${pct.p4}%` : ''}</td>
+                              <td style={getScoreStyle(pct.trim1, 100, { ...cellPct, fontWeight: 900 }, true)}>{formatPctCell(pct.trim1)}</td>
+                              <td style={getScoreStyle(pct.p3, 100, cellPct, true)}>{formatPctCell(pct.p3)}</td>
+                              <td style={getScoreStyle(pct.p4, 100, cellPct, true)}>{formatPctCell(pct.p4)}</td>
                               <td rowSpan={7} style={hatchedStyle} />
-                              <td style={getScoreStyle(pct.ex2, 100, cellPBold, true)}>{pct.ex2 !== null ? `${pct.ex2}%` : ''}</td>
+                              <td style={getScoreStyle(pct.ex2, 100, cellPct, true)}>{formatPctCell(pct.ex2)}</td>
                               <td rowSpan={7} style={hatchedStyle} />
-                              <td style={getScoreStyle(pct.trim2, 100, { ...cellPBold, fontWeight: 900 }, true)}>{pct.trim2 !== null ? `${pct.trim2}%` : ''}</td>
-                              <td style={getScoreStyle(pct.p5, 100, cellPBold, true)}>{pct.p5 !== null ? `${pct.p5}%` : ''}</td>
-                              <td style={getScoreStyle(pct.p6, 100, cellPBold, true)}>{pct.p6 !== null ? `${pct.p6}%` : ''}</td>
+                              <td style={getScoreStyle(pct.trim2, 100, { ...cellPct, fontWeight: 900 }, true)}>{formatPctCell(pct.trim2)}</td>
+                              <td style={getScoreStyle(pct.p5, 100, cellPct, true)}>{formatPctCell(pct.p5)}</td>
+                              <td style={getScoreStyle(pct.p6, 100, cellPct, true)}>{formatPctCell(pct.p6)}</td>
                               <td rowSpan={7} style={hatchedStyle} />
-                              <td style={getScoreStyle(pct.ex3, 100, cellPBold, true)}>{pct.ex3 !== null ? `${pct.ex3}%` : ''}</td>
+                              <td style={getScoreStyle(pct.ex3, 100, cellPct, true)}>{formatPctCell(pct.ex3)}</td>
                               <td rowSpan={7} style={hatchedStyle} />
-                              <td style={getScoreStyle(pct.trim3, 100, { ...cellPBold, fontWeight: 900 }, true)}>{pct.trim3 !== null ? `${pct.trim3}%` : ''}</td>
+                              <td style={getScoreStyle(pct.trim3, 100, { ...cellPct, fontWeight: 900 }, true)}>{formatPctCell(pct.trim3)}</td>
                               <td rowSpan={7} style={hatchedStyle} />
-                              <td style={getScoreStyle(pct.total, 100, { ...cellPBold, fontWeight: 900, background: '#f8fafc' }, true)}>
-                                {pct.total !== null ? `${pct.total}%` : ''}
+                              <td style={getScoreStyle(pct.total, 100, { ...cellPct, fontWeight: 900 }, true)}>
+                                {formatPctCell(pct.total)}
                               </td>
                             </tr>
 
                             {/* 2. PLACE */}
-                            <tr>
-                              <td style={{ ...cellPLeft, fontWeight: 700 }}>PLACE</td>
-                              <td style={cellP}>{(student as any).rangP1 || ''}</td>
-                              <td style={cellP}>{(student as any).rangP2 || ''}</td>
-                              <td style={cellP}>{(student as any).rangEx1 || ''}</td>
-                              <td style={cellPBold}>{(student as any).rangT1 || ''}</td>
-                              <td style={cellP}>{(student as any).rangP3 || ''}</td>
-                              <td style={cellP}>{(student as any).rangP4 || ''}</td>
-                              <td style={cellP}>{(student as any).rangEx2 || ''}</td>
-                              <td style={cellPBold}>{(student as any).rangT2 || ''}</td>
-                              <td style={cellP}>{(student as any).rangP5 || ''}</td>
-                              <td style={cellP}>{(student as any).rangP6 || ''}</td>
-                              <td style={cellP}>{(student as any).rangEx3 || ''}</td>
-                              <td style={cellPBold}>{(student as any).rangT3 || ''}</td>
-                              <td style={cellPBold}>{(student as any).rang ? `${(student as any).rang}e` : ''}</td>
+                            <tr style={{ height: '15px' }}>
+                              <td style={{ ...cellPLeft, fontWeight: 700, fontSize: '7.4px', height: '15px' }}>PLACE</td>
+                              <td style={cellEval}>{(student as any).rangP1 || ''}</td>
+                              <td style={cellEval}>{(student as any).rangP2 || ''}</td>
+                              <td style={cellEval}>{(student as any).rangEx1 || ''}</td>
+                              <td style={{ ...cellEval, fontWeight: 700 }}>{(student as any).rangT1 || ''}</td>
+                              <td style={cellEval}>{(student as any).rangP3 || ''}</td>
+                              <td style={cellEval}>{(student as any).rangP4 || ''}</td>
+                              <td style={cellEval}>{(student as any).rangEx2 || ''}</td>
+                              <td style={{ ...cellEval, fontWeight: 700 }}>{(student as any).rangT2 || ''}</td>
+                              <td style={cellEval}>{(student as any).rangP5 || ''}</td>
+                              <td style={cellEval}>{(student as any).rangP6 || ''}</td>
+                              <td style={cellEval}>{(student as any).rangEx3 || ''}</td>
+                              <td style={{ ...cellEval, fontWeight: 700 }}>{(student as any).rangT3 || ''}</td>
+                              <td style={{ ...cellEval, fontWeight: 700 }}>{(student as any).rang ? `${(student as any).rang}e` : ''}</td>
                             </tr>
 
                             {/* 3. NBRE D'ELEVES */}
                             {(() => {
                               const eff = currentClass?.nombreEleves || studentsList.length || '';
                               return (
-                                <tr>
-                                  <td style={{ ...cellPLeft, fontWeight: 700 }}>NBRE D'ELEVES</td>
-                                  <td style={cellP}>{eff || ''}</td>
-                                  <td style={cellP}>{eff || ''}</td>
-                                  <td style={cellP}>{eff || ''}</td>
-                                  <td style={cellPBold}>{eff || ''}</td>
-                                  <td style={cellP}>{eff || ''}</td>
-                                  <td style={cellP}>{eff || ''}</td>
-                                  <td style={cellP}>{eff || ''}</td>
-                                  <td style={cellPBold}>{eff || ''}</td>
-                                  <td style={cellP}>{eff || ''}</td>
-                                  <td style={cellP}>{eff || ''}</td>
-                                  <td style={cellP}>{eff || ''}</td>
-                                  <td style={cellPBold}>{eff || ''}</td>
-                                  <td style={cellPBold}>{eff || ''}</td>
+                                <tr style={{ height: '15px' }}>
+                                  <td style={{ ...cellPLeft, fontWeight: 700, fontSize: '7.3px', height: '15px' }}>NBRE D&apos;ELEVES</td>
+                                  <td style={cellEval}>{eff || ''}</td>
+                                  <td style={cellEval}>{eff || ''}</td>
+                                  <td style={cellEval}>{eff || ''}</td>
+                                  <td style={{ ...cellEval, fontWeight: 700 }}>{eff || ''}</td>
+                                  <td style={cellEval}>{eff || ''}</td>
+                                  <td style={cellEval}>{eff || ''}</td>
+                                  <td style={cellEval}>{eff || ''}</td>
+                                  <td style={{ ...cellEval, fontWeight: 700 }}>{eff || ''}</td>
+                                  <td style={cellEval}>{eff || ''}</td>
+                                  <td style={cellEval}>{eff || ''}</td>
+                                  <td style={cellEval}>{eff || ''}</td>
+                                  <td style={{ ...cellEval, fontWeight: 700 }}>{eff || ''}</td>
+                                  <td style={{ ...cellEval, fontWeight: 700 }}>{eff || ''}</td>
                                 </tr>
                               );
                             })()}
 
                             {/* 4. APPLICATION */}
-                            <tr>
-                              <td style={{ ...cellPLeft, fontWeight: 700 }}>APPLICATION</td>
-                              <td style={cellP}>{(student as any).applicationP1 || ''}</td>
-                              <td style={cellP}>{(student as any).applicationP2 || ''}</td>
-                              <td style={cellP}>{(student as any).applicationEx1 || ''}</td>
-                              <td style={cellPBold}>{(student as any).applicationT1 || ''}</td>
-                              <td style={cellP}>{(student as any).applicationP3 || ''}</td>
-                              <td style={cellP}>{(student as any).applicationP4 || ''}</td>
-                              <td style={cellP}>{(student as any).applicationEx2 || ''}</td>
-                              <td style={cellPBold}>{(student as any).applicationT2 || ''}</td>
-                              <td style={cellP}>{(student as any).applicationP5 || ''}</td>
-                              <td style={cellP}>{(student as any).applicationP6 || ''}</td>
-                              <td style={cellP}>{(student as any).applicationEx3 || ''}</td>
-                              <td style={cellPBold}>{(student as any).applicationT3 || ''}</td>
-                              <td style={cellPBold}>{(student as any).applicationTotal || (student as any).application || ''}</td>
+                            <tr style={{ height: '15px' }}>
+                              <td style={{ ...cellPLeft, fontWeight: 700, fontSize: '7.3px', height: '15px' }}>APPLICATION</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).applicationP1)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).applicationP2)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).applicationEx1)}</td>
+                              <td style={{ ...cellEval, fontWeight: 700 }}>{formatMentionCode((student as any).applicationT1)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).applicationP3)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).applicationP4)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).applicationEx2)}</td>
+                              <td style={{ ...cellEval, fontWeight: 700 }}>{formatMentionCode((student as any).applicationT2)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).applicationP5)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).applicationP6)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).applicationEx3)}</td>
+                              <td style={{ ...cellEval, fontWeight: 700 }}>{formatMentionCode((student as any).applicationT3)}</td>
+                              <td style={{ ...cellEval, fontWeight: 700 }}>{formatMentionCode((student as any).applicationTotal || (student as any).application)}</td>
                             </tr>
 
                             {/* 5. CONDUITE */}
-                            <tr>
-                              <td style={{ ...cellPLeft, fontWeight: 700 }}>CONDUITE</td>
-                              <td style={cellP}>{(student as any).conduiteP1 || ''}</td>
-                              <td style={cellP}>{(student as any).conduiteP2 || ''}</td>
-                              <td style={cellP}>{(student as any).conduiteEx1 || ''}</td>
-                              <td style={cellPBold}>{(student as any).conduiteT1 || ''}</td>
-                              <td style={cellP}>{(student as any).conduiteP3 || ''}</td>
-                              <td style={cellP}>{(student as any).conduiteP4 || ''}</td>
-                              <td style={cellP}>{(student as any).conduiteEx2 || ''}</td>
-                              <td style={cellPBold}>{(student as any).conduiteT2 || ''}</td>
-                              <td style={cellP}>{(student as any).conduiteP5 || ''}</td>
-                              <td style={cellP}>{(student as any).conduiteP6 || ''}</td>
-                              <td style={cellP}>{(student as any).conduiteEx3 || ''}</td>
-                              <td style={cellPBold}>{(student as any).conduiteT3 || ''}</td>
-                              <td style={cellPBold}>{(student as any).conduiteTotal || (student as any).conduite || ''}</td>
+                            <tr style={{ height: '15px' }}>
+                              <td style={{ ...cellPLeft, fontWeight: 700, fontSize: '7.3px', height: '15px' }}>CONDUITE</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).conduiteP1)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).conduiteP2)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).conduiteEx1)}</td>
+                              <td style={{ ...cellEval, fontWeight: 700 }}>{formatMentionCode((student as any).conduiteT1)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).conduiteP3)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).conduiteP4)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).conduiteEx2)}</td>
+                              <td style={{ ...cellEval, fontWeight: 700 }}>{formatMentionCode((student as any).conduiteT2)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).conduiteP5)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).conduiteP6)}</td>
+                              <td style={cellEval}>{formatMentionCode((student as any).conduiteEx3)}</td>
+                              <td style={{ ...cellEval, fontWeight: 700 }}>{formatMentionCode((student as any).conduiteT3)}</td>
+                              <td style={{ ...cellEval, fontWeight: 700 }}>{formatMentionCode((student as any).conduiteTotal || (student as any).conduite)}</td>
                             </tr>
 
                             {/* 6. SIGNAT. DE L'INST. */}
-                            <tr style={{ height: '22px' }}>
-                              <td style={{ ...cellPLeft, fontWeight: 700 }}>SIGNAT. DE L'INST.</td>
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
+                            <tr style={{ height: '15px' }}>
+                              <td style={{ ...cellPLeft, fontWeight: 700, fontSize: '6.6px', height: '15px' }}>SIGNAT. DE L&apos;INST.</td>
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
                             </tr>
 
                             {/* 7. SIGNAT. DU RESP. */}
-                            <tr style={{ height: '22px' }}>
-                              <td style={{ ...cellPLeft, fontWeight: 700 }}>SIGNAT. DU RESP.</td>
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
-                              <td style={cellP} />
+                            <tr style={{ height: '15px' }}>
+                              <td style={{ ...cellPLeft, fontWeight: 700, fontSize: '6.6px', height: '15px' }}>SIGNAT. DU RESP.</td>
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
+                              <td style={cellEval} />
                             </tr>
                           </tbody>
                         </table>

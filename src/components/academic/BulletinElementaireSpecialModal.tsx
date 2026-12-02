@@ -545,17 +545,25 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
     border: bd,
     padding: '1px 1px',
     textAlign: 'center',
-    fontSize: '8px',
+    fontSize: '7.8px',
     fontFamily: FONT_SERIF,
     lineHeight: 1.1,
     height: '13.5px',
+    overflow: 'hidden',
+    whiteSpace: 'nowrap',
+    textOverflow: 'clip',
+    boxSizing: 'border-box',
+    maxWidth: 0,
+    fontVariantNumeric: 'tabular-nums',
   };
   const cellPLeft: React.CSSProperties = {
     ...cellP,
     textAlign: 'left',
     paddingLeft: '4px',
+    paddingRight: '2px',
     fontSize: '7.8px',
     fontFamily: FONT_SERIF,
+    textOverflow: 'ellipsis',
   };
   const cellPBold: React.CSSProperties = {
     ...cellP,
@@ -1258,32 +1266,32 @@ export const BulletinElementaireSpecialModal: React.FC<BulletinElementaireSpecia
 
             <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', position: 'relative', zIndex: 1 }}>
               <colgroup>
-                <col style={{ width: '26%' }} />
-                {/* PREMIER TRIMESTRE (7 cols) */}
-                <col style={{ width: '3.7%' }} />
-                <col style={{ width: '3.4%' }} />
-                <col style={{ width: '3.4%' }} />
+                <col style={{ width: '21.0%' }} />
+                {/* PREMIER TRIMESTRE (7 cols = 25.9%) */}
+                <col style={{ width: '3.6%' }} />
                 <col style={{ width: '3.5%' }} />
-                <col style={{ width: '3.7%' }} />
-                <col style={{ width: '4.1%' }} />
-                <col style={{ width: '4.1%' }} />
-                {/* DEUXIEME TRIMESTRE (6 cols) */}
-                <col style={{ width: '3.4%' }} />
-                <col style={{ width: '3.4%' }} />
                 <col style={{ width: '3.5%' }} />
+                <col style={{ width: '3.6%' }} />
                 <col style={{ width: '3.7%' }} />
-                <col style={{ width: '4.1%' }} />
-                <col style={{ width: '4.1%' }} />
-                {/* TROISIEME TRIMESTRE (6 cols) */}
-                <col style={{ width: '3.4%' }} />
-                <col style={{ width: '3.4%' }} />
+                <col style={{ width: '4.0%' }} />
+                <col style={{ width: '4.0%' }} />
+                {/* DEUXIEME TRIMESTRE (6 cols = 22.3%) */}
                 <col style={{ width: '3.5%' }} />
+                <col style={{ width: '3.5%' }} />
+                <col style={{ width: '3.6%' }} />
                 <col style={{ width: '3.7%' }} />
-                <col style={{ width: '4.1%' }} />
-                <col style={{ width: '4.1%' }} />
-                {/* TOTAL (2 cols) */}
-                <col style={{ width: '4.1%' }} />
-                <col style={{ width: '4.6%' }} />
+                <col style={{ width: '4.0%' }} />
+                <col style={{ width: '4.0%' }} />
+                {/* TROISIEME TRIMESTRE (6 cols = 22.3%) */}
+                <col style={{ width: '3.5%' }} />
+                <col style={{ width: '3.5%' }} />
+                <col style={{ width: '3.6%' }} />
+                <col style={{ width: '3.7%' }} />
+                <col style={{ width: '4.0%' }} />
+                <col style={{ width: '4.0%' }} />
+                {/* TOTAL (2 cols = 8.5%) */}
+                <col style={{ width: '4.2%' }} />
+                <col style={{ width: '4.3%' }} />
               </colgroup>
               <thead>
                 <tr style={{ background: '#ffffff', fontWeight: 900, color: '#000000' }}>
